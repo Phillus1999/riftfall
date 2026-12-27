@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 35 · Schutz und Zerstörung</title>
+<title>RIFTFALL 36 · Arkane Kräfte</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -1051,6 +1051,30 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
  #rf-showroom :is(footer,header) :is(button,select,a){min-height:28px}
 }
 
+/* Q targeting. Never cover the crosshair with the target number. */
+#rf-focus{inset:0;pointer-events:none;color:var(--suit)}
+#rf-sight{position:absolute;top:calc(50% + 37px);left:50%;transform:translateX(-50%);white-space:nowrap;letter-spacing:.065em;text-transform:uppercase;font-size:.73em;font-weight:850;padding:.46em .92em;background:#081523d9;border-bottom:2px solid currentColor;clip-path:var(--cut)}
+#rf-focus b{position:absolute;transform:translate(10px,-130%);background:#071220d9;border-left:2px solid currentColor;line-height:1.55;text-align:center;min-width:1.55em;font-size:.78em;clip-path:var(--cut)}
+#rf-focus b[data-ally=yes]{color:#87ffd1}
+#rf-showroom header .magic{margin-left:auto;margin-right:.2em;color:var(--tone);border:1px solid currentColor;background:#0b1521ee}
+#rf-showroom .phases{position:absolute;display:flex;bottom:15%;left:63.4%;gap:3px;transform:translateX(-50%);white-space:nowrap;align-items:center}
+#rf-showroom .phases button{min-height:34px;background:#1a293beb;color:#dfe7ef;font-size:clamp(10px,1vw,14px)}
+#rf-showroom .phases button[aria-pressed=true]{color:#091524;background:var(--tone)}
+#rf-showroom .phases button:hover{box-shadow:inset 0 0 0 1px var(--tone)}
+#rf-showroom [hidden]{display:none!important}
+#rf-showroom[data-magic=on] .save{margin-left:auto}
+@media(max-aspect-ratio:11/10),(max-width:720px){
+ #rf-showroom .phases{left:50%;bottom:calc(var(--foot) + 10px)}
+ #rf-showroom .phases button{font-size:10px;padding:0 .72em;min-height:28px}
+ #rf-showroom header{gap:4px}
+ #rf-showroom header .magic{font-size:11px;padding:0 .6em}
+}
+@media(max-width:565px){
+ #rf-showroom header span{font-size:0}
+ #rf-showroom header span:before{content:'RIFTFALL';font-size:12px}
+ #rf-showroom[data-magic=on] .save{grid-column:1/-1;width:100%}
+}
+
 </style>
 </head>
 <body data-mode="menu">
@@ -1486,7 +1510,7 @@ return {KIT_PARAMETERS,createKitPilot,kitPursuit};
 })();
 
 // --- pveskills.js ---
-const {PVE_KITS,pveKit,tickPve,pveHurt,castPve}=(()=>{
+const {PVE_KITS,pveKit,tickPve,pveHurt,castPve,previewPve}=(()=>{
 
 
 // Q is a separate ruleset. A PvP transformation, instant kill, or movement
@@ -1515,8 +1539,8 @@ const PVE_KITS={
     detail:'Ein kurzer Kollaps trifft dein Ziel und bis zu zwei weitere Gegner in 5 m Umkreis.',
     range:20,duration:1,cast:0.36,cooldown:4.2,damage:[117,51,51],bossDamage:332,bossRange:28,waveDamage:[169,62,59],waveCooldown:3.8,arc:17},
   aegis:{name:'Aegis',role:'Wächter',ability:'Gruppenbarriere',color:'#76ffbc',
-    detail:'Lichtimpuls auf 20 m. 1 s Schutz für dich (40 %) und das Team in 6 m (18 %). Verbündete in Sichtweite bis 6 m erhalten 30 Schild für 4 s.',
-    range:20,duration:1,cast:0,cooldown:4.2,damage:[105],bossDamage:258,bossRange:28,waveDamage:[170],waveCooldown:3.8,arc:15,guard:.40,shared:.18,auraRange:6}
+    detail:'Lichtimpuls auf 20 m. 1,8 s Schutz für dich (55 %) und das Team (18 %). Verbündete in Sichtweite bis 6 m erhalten 60 Schildpunkte für 7 s.',
+    range:20,duration:1.8,cast:0,cooldown:4.2,damage:[105],bossDamage:258,bossRange:28,waveDamage:[170],waveCooldown:3.8,arc:15,guard:.55,shared:.18,auraRange:6}
 };
 function pveKit(value){
   return typeof value==='string'&&Object.hasOwn(PVE_KITS,value)?value:'ranger';
@@ -1608,12 +1632,24 @@ function acquire(kit,def,from,look,boxes,raid,bots){
 // only their Q intent. Targets, timers and HP are determined here.
 function castPve(p,{boxes=[],raid=null,bots=[]}={}){
   if(!p||!(p.hp>0)||p.active===false||p.pveCd>0||p.pveTime>0||raid?.pose.dead)return null;
+  const view=previewPve(p,{boxes,raid,bots});
+  if(!view)return null;
+  const {kit,def,from,look,selected}=view;
+  return releasePve(p,kit,def,from,look,selected,boxes,raid);
+}
+
+// No side effects. Focus and the referee each sample the same aiming
+// rules from the pose available to them, at preview time and at release.
+function previewPve(p,{boxes=[],raid=null,bots=[]}={}){
   const kit=pveKit(p.pveKit),def=PVE_KITS[kit];
   const yaw=p.yaw??0,pitch=p.pitch??0,eye=p.eye??1.62;
   if(![p.x,p.y,p.z,eye,yaw,pitch].every(Number.isFinite))return null;
   const from=new V(p.x,p.y+eye,p.z),flat=Math.cos(pitch);
   const look=new V(-Math.sin(yaw)*flat,Math.sin(pitch),-Math.cos(yaw)*flat);
   const selected=def.damage.length?acquire(kit,def,from,look,boxes,raid,bots):[];
+  return {kit,def,from,look,selected};
+}
+function releasePve(p,kit,def,from,look,selected,boxes,raid){
   p.pveCd=raid?def.cooldown:(def.waveCooldown??def.cooldown);p.pveTime=def.duration;
   const points=[],hits=[],robots=[];
   let robotDamage=0;
@@ -1638,18 +1674,18 @@ function castPve(p,{boxes=[],raid=null,bots=[]}={}){
   return {kit,from:from.toArray(),end,points,hits,robots,robotDamage};
 }
 
-return {PVE_KITS,pveKit,tickPve,pveHurt,castPve};
+return {PVE_KITS,pveKit,tickPve,pveHurt,castPve,previewPve};
 })();
 
 // --- charge.js ---
-const {ALLY_BARRIER,BARRIER_SECONDS,resetCharge,beginCharge,advanceCharge,grantBarrier,absorbBarrier}=(()=>{
+const {ALLY_BARRIER,BARRIER_SECONDS,resetCharge,beginCharge,advanceCharge,grantBarrier,barrierTargets,absorbBarrier}=(()=>{
 
 
 
 // PvE timers are in seconds. A charge snapshots no hit data. All targets,
 // aim and cover are resolved on the authoritative simulation at release.
-const ALLY_BARRIER=30;
-const BARRIER_SECONDS=4;
+const ALLY_BARRIER=60;
+const BARRIER_SECONDS=7;
 function resetCharge(p){
   p.castLeft=p.allyShield=p.shieldTime=0;
 }
@@ -1675,7 +1711,12 @@ function advanceCharge(p,dt){
 }
 function grantBarrier(caster,squad,boxes=[]){
   if(caster.pveKit!=='aegis'||!(caster.hp>0)||caster.active===false||!(caster.pveTime>0))return 0;
-  let n=0;
+  const allies=barrierTargets(caster,squad,boxes);
+  for(const p of allies){p.allyShield=ALLY_BARRIER;p.shieldTime=BARRIER_SECONDS}
+  return allies.length;
+}
+function barrierTargets(caster,squad,boxes=[]){
+  const allies=[];
   const a=new T.Vector3(caster.x,caster.y+1,caster.z),dir=new T.Vector3();
   for(const p of squad){
     if(caster===p||p.id!=null&&p.id===caster.id||p.active===false||!(p.hp>0))continue;
@@ -1683,9 +1724,9 @@ function grantBarrier(caster,squad,boxes=[]){
     const d=dir.length();
     if(!(d<=PVE_KITS.aegis.auraRange))continue;
     if(d>.001&&traceWorld(boxes,a,dir.normalize(),d)<d-.001)continue;
-    p.allyShield=ALLY_BARRIER;p.shieldTime=BARRIER_SECONDS;n++;
+    allies.push(p);
   }
-  return n;
+  return allies;
 }
 // Tear down the barrier before normal armour and health. A second impulse
 // can refresh it but never stacks. Core blast bypasses all class effects.
@@ -1697,7 +1738,7 @@ function absorbBarrier(p,n){
   return n-saved;
 }
 
-return {ALLY_BARRIER,BARRIER_SECONDS,resetCharge,beginCharge,advanceCharge,grantBarrier,absorbBarrier};
+return {ALLY_BARRIER,BARRIER_SECONDS,resetCharge,beginCharge,advanceCharge,grantBarrier,barrierTargets,absorbBarrier};
 })();
 
 // --- compression.js ---
@@ -10132,7 +10173,7 @@ function createTrails(scene,camera){
   }
   function take(mode,tint,ttl){
     const o=pool.find(p=>!p.root.visible)||(pool.length<32-BLAST_SLOTS?newItem():pool.reduce((a,b)=>a.age>b.age?a:b));
-    o.root.visible=true;o.mode=mode;o.ttl=ttl;o.age=0;
+    o.root.visible=true;o.skill=null;o.mode=mode;o.ttl=ttl;o.age=0;
     o.parts.forEach((m,i)=>{
       m.material.color.set(i===0?0xfff4da:tint);
     });
@@ -10150,7 +10191,7 @@ function createTrails(scene,camera){
     for(let i=0;i<3;i++){
       const m=o.parts[i],width=[.052,.137,.35][i]*(beam?(.4+.6*f):1);
       m.scale.set(width,width,len);m.position.z=-len*.5;
-      m.material.opacity=[.95,.49,.15][i]*(beam?f*f:1);
+      m.material.opacity=[.95,.49,.15][i]*(beam?f*f:o.skill==='cannon'?.13:1);
     }
   }
   function beam(a,b){
@@ -10179,7 +10220,7 @@ function createTrails(scene,camera){
       else paint(o);
     }
   }
-  return {beam,launch,impact,step,clear:()=>{blasts.clear();for(const o of pool)o.root.visible=false}};
+  return {beam,launch,impact,step,flights:pool,clear:()=>{blasts.clear();for(const o of pool)o.root.visible=false}};
 }
 
 return {ROCKET_SPEED,TANK_REDUCTION,CANNON_RADIUS,vehicle,hull,createArtillery,createTrails};
@@ -18155,7 +18196,7 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     camera.lookAt(look.lerp(v.set(cx,y-(air?.83:.07),cz),f));
     camera.fov=61;
   }
-  return {reset,step,feedback,collide,preview,inspect,frameDemo,get demo(){return demo},get encounter(){return encounter}};
+  return {reset,step,feedback,collide,preview,inspect,frameDemo,get demo(){return demo},get targeting(){return encounter||replica},get encounter(){return encounter}};
 }
 
 return {createRaidView};
@@ -19117,7 +19158,7 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-35-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const version='rf-arenas-36-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -21573,7 +21614,8 @@ function attachKits(el,read,save,session){
   return {remember,refresh,preview};
 }
 function abilityMarkup(){
-  return '<div id="rf-power" hidden><div id="rf-powerKey">Q</div><div class="power-meta"><b id="rf-ability"></b><span id="rf-powerTime"></span></div><i><em id="rf-powerBar"></em></i></div>'+
+  return '<div id="rf-focus" hidden><span id="rf-sight"></span>'+Array.from({length:8},(_,i)=>'<b hidden id="rf-sight'+i+'"></b>').join('')+'</div>'+
+  '<div id="rf-power" hidden><div id="rf-powerKey">Q</div><div class="power-meta"><b id="rf-ability"></b><span id="rf-powerTime"></span></div><i><em id="rf-powerBar"></em></i></div>'+
   '<div id="rf-suit" hidden><span id="rf-emblem"></span><b id="rf-kitLabel"></b></div>'+
   '<div id="rf-passive" hidden><span id="rf-passiveName"></span><b id="rf-passiveTime"></b></div>'+
   '<div id="rf-jetpack" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M3 4 6 1l3 3v10H3zm12 0 3-3 3 3v10h-6zM10 6h4v5h-4zM3 15h6l-3 8zm12 0h6l-3 8z"/></svg>'+
@@ -21600,6 +21642,19 @@ function abilityHUD(el,text,hide){
     const def=KITS[kit],info=KIT_INFO[kit];
     const charging=on&&(kit==='ace'||kit==='drake')&&s.power>def.duration;
     const flying=on&&kit==='drake'&&!charging;
+    const focus=s.targets&&s.hp>0&&!s.startIn;
+    hide('focus',!focus);
+    if(focus){
+      el.focus.style.setProperty('--suit',PVE_KITS[s.pveKit].color);
+      text('sight',s.sight);
+      for(let i=0;i<8;i++){
+        const key='sight'+i,mark=s.targets[i];
+        hide(key,!mark);if(!mark)continue;
+        const node=el[key];text(key,mark.label);
+        node.dataset.ally=mark.ally?'yes':'no';
+        node.style.left=mark.left+'%';node.style.top=mark.top+'%';
+      }
+    }
     const ward=s.raid&&s.hp>0&&s.allyShield>0&&s.shieldTime>0;
     hide('allyWard',!ward);
     if(ward){text('wardPoints','Aegis  +'+s.allyShield);text('wardTime',seconds(s.shieldTime))}
@@ -21729,6 +21784,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:36,title:'Arkane Kräfte',label:'Solo · Koop · Deathmatch',color:'#c89bff',items:[
+    ['Acht Arten von Magie','Plasma, Schattennebel und Kristalle bewegen sich in drei Dimensionen. Nach dem Einschlag verglühen Funken und Fragmente. Ab Hoch verzerren starke Zauber die Umgebung.'],
+    ['Ziele im Blick','Halte im PvE V, um die möglichen Ziele deiner nächsten Fähigkeit zu sehen. Bei Ace zeigen Zahlen die Reihenfolge der Blitze. Drücke Q zum Auslösen.'],
+    ['Aegis','Verbündete in Sichtweite bis 6 m erhalten 60 Schildpunkte für 7 s. Für 1,8 s fängt Aegis 55 % des eigenen Schadens ab. Die Kernexplosion erfordert weiterhin Deckung.'],
+    ['Magieansicht','Wähle in der Charakterauswahl Magie und drehe den Effekt. Mit Q siehst du die ganze Abfolge. Für gemeinsame Runden brauchen alle Version 36.']
+  ]},
   {id:35,title:'Schutz und Zerstörung',label:'Solo · Koop · Deathmatch',color:'#87f3c9',items:[
     ['Aegis schützt das Team','Die Gruppenbarriere gibt Verbündeten in Sichtweite bis 6 m einen Schild mit 30 Punkten für 4 s. Ein weiterer Schild erneuert den Schutz. Gegen die Kernexplosion hilft nur Deckung.'],
     ['Mehr Wucht für Q','Im PvE treffen die Fähigkeiten härter und brauchen länger zum Abklingen. Ranger, Ace, Drake und Nox laden kurz auf. Halte dein Ziel bis zum Auslösen im Visier.'],
@@ -21774,7 +21835,14 @@ const releases=[
 ];
 const PATCH_VERSION=releases[0].id;
 function insignia(id){
-  const art=id===35?`
+  const art=id===36?`
+    <g transform="rotate(-20 95 43)" stroke="currentColor">
+      <ellipse cx="95" cy="43" rx="33" ry="33" fill="#4a246b" stroke-width="2"/>
+      <ellipse cx="95" cy="43" rx="23" ry="23" fill="#0b1321" stroke-width="4"/>
+      <path d="M66 31C-22 40 56 70 153 48Q194 36 122 38Q171 43 114 47C62 54 16 42 66 31" fill="#ffb5fd"/>
+      <path d="M25 35q-7 12 13 17m109-19q40 7 11 15M57 31q31-56 70-12" fill="none" stroke-width="2"/>
+      <path fill="white" d="m141 20 2-7 2 7 6 2-6 2-2 7-2-7-6-2zM51 55l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
+    </g>`:id===35?`
     <g fill="#123d46" stroke="currentColor" stroke-width="2.8">
     <path d="M37 18 67 6l30 12v26q-1 23-30 37-29-14-30-37z"/>
     <path d="M48 25l19-8 19 8v17q0 17-19 26-19-9-19-26z"/></g>
@@ -22136,8 +22204,1305 @@ function createLobby({el,get,save,choosePve,selection=()=>'ranger',requestGame,r
 return {lobbyHTML,rankTable,createLobby};
 })();
 
+// --- fxranger.js ---
+const {FX_RANGER}=(()=>{
+// Ranger · Präzisionsschuss
+const FX_RANGER={
+  color:0xffae18,accent:0xfff3b4,shape:[.8,.8,1.5],warp:.33,
+  shader:`
+    float r=length(p);
+    float edge=1.-smoothstep(.76,.97,r);
+    vec3 stream=p*vec3(6.,6.,3.)+vec3(0.,0.,4.8*t);
+    float ember=riftNoise(stream)-.5;
+    float grain=riftNoise(2.4*stream+vec3(ember,-t,0.))-.5;
+    float ripple=.09*ember+.04*grain;
+    if(phase==4.){
+      float fleck=smoothstep(.22,.48,grain+.53*ember);
+      return vec4(uColor*(.9+1.6*fleck),edge*(.055+.65*fleck));
+    }
+    if(phase==3.){
+      // A thin flash perpendicular to the trajectory, pierced by four rays.
+      vec2 h=abs(rot(.38)*p.xy);
+      float crossRay=min(h.x,h.y);
+      float disc=length(vec2(crossRay,p.z*1.9));
+      float flash=1.-smoothstep(.05,.59,life);
+      float rays=1.-smoothstep(.015,.16+.15*flash,disc+ripple);
+      float flare=1.-smoothstep(.12,.52+.34*flash,length(vec3(p.xy,p.z*1.85))+ripple);
+      float punch=flash*(flare+rays);
+      return vec4(uColor*(1.+flare)+uAccent*3.4*punch,
+        edge*sat(punch+.3*flare+.21*rays));
+    }
+    // A diamond-cut point with a long, narrow white-gold tail.
+    float charge=1.-step(.5,phase);
+    float z=p.z-.23*(1.-charge);
+    vec2 h=abs(rot(t*3.)*p.xy);
+    float facet=max(h.x,h.y)+.41*min(h.x,h.y);
+    float taper=max(.83*z,-.47*z);
+    float d=mix(facet+taper,r*.84,charge)+ripple;
+    float heart=1.-smoothstep(.12,.37+.05*energy,d);
+    float mantle=1.-smoothstep(.22,.63,d);
+    float quill=1.-smoothstep(.038,.15,length(p.xy)+.045*abs(z));
+    // Same pitch as the two external ribbons in world space.
+    vec2 coil=rot(5.4*p.z-11.*t)*p.xy;
+    float radius=.21+.66*sin(2.4*sat((.88-1.5*p.z)/2.92));
+    float thread=length(vec2(abs(coil.x)-radius,coil.y))+ripple;
+    float braid=1.-smoothstep(.014,.16,thread);
+    float halo=1.-smoothstep(.05,.33,thread);
+    float glint=.5+.5*cos(p.z*18.+t*21.+ember*3.);
+    vec3 gold=uColor*(.86+mantle+.87*halo)+uAccent*(2.5*heart+quill+braid*(.43+glint));
+    return vec4(gold,edge*sat(heart+.54*mantle+.69*quill+.7*braid+.23*halo));
+  `,
+  draw({phase,t,progress,energy,detail,seed,stroke,shard}){
+    const tau=Math.PI*2,gain=.74+.26*energy;
+    if(phase===0){
+      // Four sights close around the aim axis as the shot loads.
+      const steps=detail===2?10:detail?6:3;
+      const r=1.12-.63*progress;
+      for(let i=0;i<4;i++){
+        const a=t*3+i*Math.PI*.5,c=Math.cos(a),s=Math.sin(a);
+        shard(c*r,s*r,0,-c*.29,-s*.29,.28,.108,0xfff7cc,gain);
+        let x=c*r,y=s*r,z=0;
+        for(let j=1;j<=steps;j++){
+          const u=j/steps,b=a-u*1.19,d=r+.22*u;
+          const X=d*Math.cos(b),Y=d*Math.sin(b),Z=-.62*u;
+          stroke(x,y,z,X,Y,Z,.085-.049*u,0xffbc22,gain*(1-.54*u));
+          x=X;y=Y;z=Z;
+        }
+      }
+      return;
+    }
+    if(phase===3||phase===4){
+      const ash=phase===4;
+      const age=ash?1+progress:progress;
+      const kick=1-(1-Math.min(1,age))**4;
+      const flash=Math.max(0,1-age*1.65)**2;
+      if(flash>0){
+        for(let i=0;i<4;i++){
+          const a=i*Math.PI*.5-.38,c=Math.cos(a),s=Math.sin(a);
+          const reach=1.65+.65*kick;
+          stroke(0,0,0,c*reach,s*reach,-.12,.22*flash+.036,0xfffaca,flash);
+        }
+      }
+      // Gold splinters ricochet back toward the shooter and drift apart.
+      const count=detail===2?34:detail?21:12;
+      for(let i=0;i<count;i++){
+        const a=i*2.399963+seed*tau,c=Math.cos(a),s=Math.sin(a);
+        const speed=.7+.29*Math.sin(13.71*i+seed);
+        const tilt=-.42+.56*Math.sin(9.3*i);
+        const radius=(.29+1.49*kick+.18*age)*speed/Math.sqrt(1+tilt*tilt);
+        const x=c*radius,y=s*radius,z=tilt*radius;
+        const len=(.09+.58*(1-kick)+.14*flash)*speed;
+        const fade=(1-age*.5)*(.61+.38*Math.cos(8*i+age*7));
+        shard(x,y,z,c*len,s*len,tilt*len,.043+.065*flash,
+          i%3?0xffbe24:0xfff8bf,fade);
+        if(detail&&!ash)stroke(x,y,z,x-c*len,y-s*len,z-tilt*len,.056,0xff8a0d,fade*.58);
+      }
+      return;
+    }
+    const spin=t*11;
+    shard(0,0,.24,0,0,2.38,.26,0xffba24,.76);
+    shard(0,0,.24,0,0,2.65,.115,0xffffda,gain);
+    const strands=detail?2:1,steps=detail===2?30:detail?19:14;
+    for(let i=0;i<strands;i++){
+      let x=0,y=0,z=0;
+      for(let j=0;j<=steps;j++){
+        const u=j/steps,Z=.88-2.92*u,a=spin-3.6*Z+i*Math.PI;
+        const r=.17+.53*Math.sin(2.4*u);
+        const X=Math.cos(a)*r,Y=Math.sin(a)*r;
+        if(j){
+          const shine=.5+.5*Math.cos(Z*12+t*21);
+          const tint=shine>.78?0xfff7b3:i?0xffa514:0xffd341;
+          stroke(x,y,z,X,Y,Z,(.096+.045*shine)*(1-.68*u),tint,gain*(1-.82*u*u));
+          if(detail===2&&j%3===0)shard(X*1.16,Y*1.16,Z,0,0,.19+.27*shine,
+            .044,0xffdc72,gain*(1-u));
+        }
+        x=X;y=Y;z=Z;
+      }
+    }
+  }
+};
+
+return {FX_RANGER};
+})();
+
+// --- fxace.js ---
+const {FX_ACE}=(()=>{
+// Ace · Zwielichtsturm
+const FX_ACE={
+  color:0x883bff,accent:0xefe9ff,shape:[.94,.94,1.18],warp:.48,
+  shader:`
+    float r=length(p);
+    float ash=step(3.5,phase);
+    float strike=step(2.5,phase)-ash;
+    float edge=1.-smoothstep(.72,.97,r);
+    float tick=floor(t*13.)*.37;
+    // Intersect two corrugated electric fields. Their zero contours split
+    // into pairs of filaments where the potential changes sign.
+    vec3 q=p;
+    q.xy=rot(t*1.3)*q.xy;
+    float a=riftNoise(q*3.1+vec3(tick,t*.7,-t*1.6))-.5;
+    float b=riftNoise(q.zxy*6.2+vec3(-t*2.,tick,5.7))-.5;
+    float c=riftNoise(q.yzx*13.4+vec3(3.3,-t*3.1,tick))-.5;
+    float field=a+.39*b+.15*c;
+    float fork=abs(abs(q.x+b*.35)-abs(q.z)*.46-.31*field);
+    float arc=length(vec2(fork,q.y+field*.83));
+    float seam=abs(field)*.72+abs(r-.55-.27*b)*.39;
+    float d=min(arc,seam);
+    float vein=1.-smoothstep(.005,.057,d);
+    float corona=1.-smoothstep(.015,.23,d);
+    float core=1.-smoothstep(.09,.36+.045*energy+.05*strike,r+.24*field);
+    float light=core+vein*(.65+.35*energy);
+    float gas=(.32+a*.45+b*.23)*(1.-smoothstep(.09,.89,r));
+    vec3 rgb=uColor*(.71+2.6*corona+gas)+uAccent*light*light*3.3;
+    float opacity=sat(.97*core+.75*vein+.39*corona+gas);
+    if(ash>.5){
+      rgb=uColor*(.75+corona)+uAccent*vein*.72;
+      opacity=(.35*corona+.31*vein)*smoothstep(-.19,.25,b);
+    }
+    return vec4(rgb,opacity*edge);
+  `,
+  draw({phase,t,progress,energy,detail,seed,stroke,shard}){
+    const charge=phase===0,flight=phase===1||phase===2,hit=phase===3,ash=phase===4;
+    const arms=detail===2?4:detail?3:2,steps=detail===2?6:detail?5:3;
+    const span=charge ? .78+.52*progress : hit ? 1.26+.85*Math.sin(progress*2.85) : ash ? 1.04+.56*progress : 1.26;
+    const gain=ash ? .62*(1-progress) : .8+.2*energy;
+    for(let i=0;i<arms;i++){
+      // Stagger the restrikes so only part of the tree jumps at once.
+      const clock=t*(ash?4:11+i*1.7)+i*.38197+seed;
+      const id=Math.floor(clock),age=clock-id,k=id*17.27+i*81.3+seed*357;
+      const angle=seed*6.283185+i*2.399963+t*.76+.36*Math.sin(k);
+      const c=Math.cos(angle),s=Math.sin(angle),tilt=.67*Math.sin(angle*2.7+i);
+      const radial=flight ? .76 : Math.sqrt(1-tilt*tilt);
+      const reach=span*(.88+.12*Math.sin(k*2.3));
+      const glow=gain*(1-.39*age);
+      let x=0,y=0,z=flight ? .41 : 0;
+      for(let j=1;j<=steps;j++){
+        const u=j/steps,v=1-u,h=k+j*9.39;
+        const zig=.19*Math.sin(h)*Math.cos(h*.37)+.034*Math.sin(43*t+h);
+        const r=reach*radial*u+(flight ? .27*Math.sin(u*Math.PI) : 0);
+        const X=c*r-s*zig,Y=s*r+c*zig;
+        const Z=(flight ? .41-u*1.56 : reach*tilt*u)+.14*Math.sin(h*2.53);
+        const width=(.021+.042*v)*(hit?1.24:1);
+        if(!ash||j%2===0){
+          stroke(x,y,z,X,Y,Z,width*3.3,0x7930ff,.36*glow);
+          stroke(x,y,z,X,Y,Z,width,ash?0xc598ff:0xfdfaff,glow);
+        }
+        // Branch from an actual bend, then send a thin spark off its tip.
+        if(j===2||(detail===2&&j===4)){
+          const side=(j===2?1:-1)*(i%2?1:-1);
+          const segments=detail?3:2;
+          let bx=X,by=Y,bz=Z;
+          for(let n=1;n<=segments;n++){
+            const dx=.09+.09*Math.sin(h+n*4.3),dy=side*(.14+.073*Math.cos(h*3+n));
+            const ex=bx+c*dx-s*dy,ey=by+s*dx+c*dy,ez=bz+.16*Math.sin(h+n*2.6);
+            stroke(bx,by,bz,ex,ey,ez,.047-.008*n,n===1?0xefe3ff:0xad70ff,glow*(1-.12*n));
+            if(detail&&n===segments)shard(ex,ey,ez,(ex-bx)*.84,(ey-by)*.84,(ez-bz)*.84,.041,0xe5ccff,glow);
+            bx=ex;by=ey;bz=ez;
+          }
+        }
+        x=X;y=Y;z=Z;
+      }
+    }
+  }
+};
+
+return {FX_ACE};
+})();
+
+// --- fxflux.js ---
+const {FX_FLUX}=(()=>{
+// Flux · Panzerkanone. Opposite poles pinch a plasma slug. The returning
+// field lines bulge at the equator and flatten into a piston on impact.
+const FX_FLUX={
+  color:0x00e3cd,accent:0xbafff7,shape:[1,1,1.08],warp:1.26,
+  shader:`
+    float r=length(p);
+    vec3 q=p;
+    q.xz=rot(0.41)*p.xz;
+    float rho=length(q.xy);
+    float beat=0.5+0.5*cos(10.0*t);
+    float squeeze=beat*beat*beat;
+    float ripple=riftNoise(q*4.8+vec3(t,-t,-t*2.7))-0.5;
+    float grit=riftNoise(q*12.0+vec3(ripple,t*2.0,-t))-0.5;
+    if(phase==4.){
+      float vapor=smoothstep(-0.02,0.36,ripple+grit*0.47);
+      return vec4(uColor*(0.6+vapor),vapor*0.37*(1.0-smoothstep(0.49,0.97,r)));
+    }
+    // A dense spindle between two bright pole caps, with a darker
+    // laminar sheath separating it from the outward moving fronts.
+    float dent=ripple*0.09+grit*0.036;
+    float d=length(vec2(rho*(1.16+0.23*squeeze),q.z*0.82))+dent;
+    float body=1.0-smoothstep(0.32,0.55,d);
+    float pole=1.0-smoothstep(0.04,0.21,length(vec2(rho,abs(q.z)-0.47)));
+    float hot=1.0-smoothstep(0.085,0.31,d);
+    float line=length(vec2(rho-0.31+dent,q.z*0.88));
+    float arc=1.0-smoothstep(0.0,0.085,abs(line-0.453+0.052*squeeze));
+    float flow=0.5+0.5*sin(q.z*15.0-t*13.0+ripple*4.0);
+    float front=0.5+0.5*cos(32.0*(r+dent*0.46)-t*10.0);
+    float shock=smoothstep(0.68,1.0,front)*smoothstep(0.35,0.59,r);
+    if(phase==3.)shock*=1.8;
+    float heat=hot*(1.4+energy+squeeze)+pole+flow*flow*arc;
+    vec3 rgb=uColor*(0.17+1.54*body+arc+1.1*shock)+uAccent*heat;
+    float opacity=body+pole+arc*(0.26+0.41*flow)+shock*0.38;
+    return vec4(rgb,sat(opacity)*(1.0-smoothstep(0.8,0.98,r)));
+  `,
+  draw({phase,t,progress,energy,detail,seed,stroke,shard}){
+    const tau=Math.PI*2,hit=phase===3,ash=phase===4,high=detail===2;
+    const beat=.5+.5*Math.cos(t*10),pinch=beat*beat*beat;
+    const spin=seed*tau+t*1.72,burst=progress*(2-progress);
+    const scale=phase===0?.73+.27*energy:1;
+    const c=Math.cos(.41),s=Math.sin(.41);
+    if(!hit&&!ash){
+      const lines=high?6:detail?4:3,steps=high?10:detail?8:5;
+      for(let i=0;i<lines;i++){
+        const a=spin+tau*i/lines,dx=Math.cos(a),dy=Math.sin(a);
+        const equator=scale*(1.17-.23*pinch+.09*Math.sin(3*a-t*7));
+        let x=0,y=0,z=0;
+        for(let j=0;j<=steps;j++){
+          const u=j*Math.PI/steps,b=Math.sin(u);
+          const radius=equator*b*b;
+          const axis=scale*Math.cos(u)*(.51+.66*b);
+          const X=c*radius*dx+s*axis,Y=radius*dy,Z=c*axis-s*radius*dx;
+          if(j){
+            const pulse=.5+.5*Math.cos(2*u-10*t+i*Math.PI);
+            const glow=pulse*pulse*pulse;
+            stroke(x,y,z,X,Y,Z,.036+.064*glow,glow>.68?0xc2fff9:0x00edd0,.39+.6*glow);
+          }
+          x=X;y=Y;z=Z;
+        }
+      }
+      if(!detail)return;
+    }
+    // Wide compression front followed by a narrower rebound. During
+    // flight one front sheds down the barrel and trails the projectile.
+    if(!ash){
+      const bands=hit&&detail?2:1,segments=high?(hit?28:20):detail?16:10;
+      for(let i=0;i<bands;i++){
+        const q=hit?Math.max(0,progress-.16*i):phase===1?progress:(t*1.6)%1;
+        const radius=scale*(hit?.44+1.79*q*(2-q):.61+.84*q);
+        const z=hit?.14-.47*i:.48-1.23*q;
+        const fade=hit?(1-q*q)*(i?Math.min(1,q*10):1):Math.sin(Math.PI*q);
+        let x=radius,y=0;
+        for(let j=1;j<=segments;j++){
+          const a=j*tau/segments,X=radius*Math.cos(a),Y=radius*Math.sin(a);
+          stroke(x,y,z,X,Y,z,(hit?.21-.09*i:.105)*(1-.56*q),i?0x00d4be:0x82fff0,.96*fade);
+          x=X;y=Y;
+        }
+      }
+    }
+    if(!hit&&!ash)return;
+    const count=high?24:detail?12:6;
+    for(let i=0;i<count;i++){
+      const a=seed*tau+i*2.399963+(ash?.43*progress:0),dx=Math.cos(a),dy=Math.sin(a);
+      const k=.5+.5*Math.sin(i*17.37+seed),dz=.46*Math.cos(i*1.72);
+      const r=ash?.74+(.47+.57*k)*burst:.53+(.93+.46*k)*burst;
+      const len=ash?.06+.14*k:.18+.31*k;
+      shard(dx*r,dy*r,dz*r, (ash?-dy:dx)*len,(ash?dx:dy)*len,dz*len,
+        .048+.063*k,i%3?0x00edd0:0xc2fff9,(ash?.49:.97)*(1-progress));
+    }
+  }
+};
+
+return {FX_FLUX};
+})();
+
+// --- fxronin.js ---
+const {FX_RONIN}=(()=>{
+// Ronin · Klingensturm. Bend the cutting edge in two axes so it retains
+// its hooked silhouette looking down the dash as well as across it.
+const FX_RONIN={
+  color:0xf30825,accent:0xffc7aa,shape:[1.13,1.13,1],warp:.87,
+  shader:`
+    float tilt=0.56+0.21*sin(t*3.1);
+    vec2 cut=rot(-tilt)*p.xy;
+    float x2=cut.x*cut.x;
+    vec2 edge=vec2(cut.y,p.z)-vec2(0.26-0.78*x2,0.29-0.98*x2);
+    // Across the flat of the blade and back from its sharpened edge.
+    float h=0.7071*(edge.x-edge.y);
+    float aft=-0.7071*(edge.x+edge.y);
+    float taper=sat(1.0-x2);
+    float ash=step(3.5,phase);
+    float hit=step(2.5,phase)-ash;
+    float speed=mix(1.6,4.7,step(0.5,phase))*(1.0-0.75*ash);
+    vec3 stream=vec3(cut.x*6.0,h*10.0,aft*3.8-t*speed);
+    float ripples=fbm(stream);
+    float tear=riftNoise(stream*2.7+vec3(t*1.6,5.0,0.0));
+    float flow=ripples-0.5+0.28*(tear-0.5);
+    float wake=sat(aft*1.8);
+    h+=flow*(0.058+0.41*wake);
+    float lip=abs(aft-0.04*flow);
+    float steel=1.0-smoothstep(0.01,0.06+0.11*taper,length(vec2(h,lip)));
+    float bevelDistance=abs(h)*(1.65-0.63*wake)+max(-aft*2.8,aft*0.49);
+    float blade=1.0-smoothstep(0.095*taper,0.11+0.28*taper,bevelDistance);
+    float vein=1.0-smoothstep(0.02,0.105,abs(h+0.058*sin(21.0*aft-10.0*t+cut.x*9.0)));
+    float plasma=smoothstep(0.19,0.73,ripples+0.36*flow);
+    float spray=smoothstep(0.58,0.8,tear+0.5*flow)*wake;
+    float red=blade*(0.78+plasma+vein*(0.42+energy))+0.55*spray;
+    float hot=steel*(0.9+0.83*energy+hit)+vein*blade*plasma*0.37;
+    vec3 rgb=uColor*red*1.67+uAccent*hot*hot;
+    float alpha=sat(blade*(0.59+0.52*plasma)+steel+0.51*spray);
+    alpha*=1.0-smoothstep(0.77,0.99,length(p));
+    return vec4(rgb,alpha*mix(1.0,0.53*plasma*tear,ash));
+  `,
+  draw({phase,t,progress,energy,detail,seed,stroke,shard}){
+    const charge=phase===0,hit=phase===3,ash=phase===4;
+    const tilt=.56+.21*Math.sin(t*3.1),c=Math.cos(tilt),s=Math.sin(tilt);
+    const burst=hit?progress*(2-progress):0;
+    const size=charge?.6+.4*energy:1+.16*burst;
+    const steps=detail===2?18:detail?12:8;
+    const waves=ash?0:detail===2?3:detail?2:1;
+    // The white bevel leads two thinner crimson wakes. The second wave
+    // shears off at impact while a widening fissure breaks the first.
+    for(let i=0;i<waves;i++){
+      const angle=tilt-i*(.065+.7*burst),ca=Math.cos(angle),sa=Math.sin(angle);
+      let x=0,y=0,z=0;
+      for(let j=0;j<=steps;j++){
+        const u=2*j/steps-1,taper=1-u*u;
+        const lag=i*(.17+.045*Math.sin(u*11-10*t+i)+.085*burst)*(.32+.68*taper);
+        const a=u*1.13*size,b=((.26-.78*u*u)*1.13-lag+.27*burst)*size;
+        const X=a*ca-b*sa,Y=a*sa+b*ca,Z=(.29-.98*u*u-lag*1.5)*size;
+        if(j&&Math.abs(u-1/steps)>=burst*.69){
+          const width=(.017+.112*taper)*size/(1+.53*i);
+          const light=.68+.28*Math.cos(8*u-16*t+i);
+          stroke(x,y,z,X,Y,Z,width,i===0?0xffe6d3:i===1?0xff0a30:0xce0028,
+            (i===0?.97:light)*(1-burst*.67));
+          if(i===0&&detail===2){
+            stroke(x,y,z-.055,X,Y,Z-.055,width*1.85,0xf40021,.55);
+          }
+        }
+        x=X;y=Y;z=Z;
+      }
+    }
+    // Rip slivers off individual points of the bevel. During the wind-up
+    // they run in reverse, assembling the edge from drifting splinters.
+    const count=detail===2?18:detail?12:8;
+    for(let i=0;i<count;i++){
+      const k=i*2.399963+seed*6.283185,side=i%2?1:-1;
+      const clock=t*(1.74+.54*Math.cos(3*k))+seed+i*.618034;
+      const age=hit||ash?progress:clock-Math.floor(clock);
+      const q=charge?1-age:age,u=.73*Math.sin(k);
+      const spread=hit?.90*burst:ash?.54+.33*q:q*q*.43;
+      const da=u*.74+.36*Math.sin(5*k),db=side*(.42+.68*Math.abs(Math.cos(k)));
+      const dz=hit||ash?.94*Math.sin(7*k):-.99;
+      const a=u*1.13*size+da*spread,b=(.26-.78*u*u)*1.13+db*spread;
+      const z=.29-.98*u*u+dz*spread-(hit||ash?0:.46*q);
+      const len=(.09+.13*Math.abs(Math.sin(k*2)))*(ash?.56:1+.57*burst);
+      const opacity=hit?1-.73*q:ash?.54*(1-q):Math.sin(age*Math.PI);
+      shard(c*a-s*b,s*a+c*b,z,(c*da-s*db)*len,(s*da+c*db)*len,dz*len,
+        .032+.037*opacity,i%4===0?0xffdfca:i%3===0?0xff4952:0xe50025,opacity);
+    }
+  }
+};
+
+return {FX_RONIN};
+})();
+
+// --- fxdrake.js ---
+const {FX_DRAKE}=(()=>{
+// Drake · Jadefeuer. The plume rises at rest and streams aft in flight.
+const FX_DRAKE={
+  color:0x20f886,accent:0xffbd36,shape:[1,1.08,1.27],warp:1.26,
+  shader:`
+    float jet = step(0.5,phase) * (1.0-step(2.5,phase));
+    float ash = step(3.5,phase);
+    vec3 q = mix(p,vec3(p.x,-p.z,p.y),jet);
+    float h = sat(q.y*0.68+0.38);
+    vec3 flow = q*vec3(3.45,1.9,3.45);
+    flow.y -= t*mix(2.15+1.6*jet,0.84,ash);
+
+    // Two convected eddies bend the low flame and split the tips.
+    vec2 bend = vec2(riftNoise(flow),riftNoise(flow.zxy+13.7))-0.5;
+    q.xz += bend*(0.25+0.67*h);
+    float folds = fbm(q*vec3(6.6,3.2,6.6)-vec3(0.0,t*(3.25+2.2*jet-2.1*ash),0.0));
+    float plume = length(vec3(q.xz*(0.93+0.32*h),0.78*q.y+0.10));
+    float fuel = 0.73-plume + (folds-0.5)*(0.72+0.55*h) + 0.14*bend.x;
+    float fire = smoothstep(-0.09,0.21,fuel);
+    float seam = 1.0-smoothstep(0.015,0.105,abs(folds-0.54));
+    float heat = smoothstep(0.19,0.55,fuel+0.16*seam);
+    vec3 flame = mix(uColor*(0.66+1.08*fire),uAccent*2.15,heat);
+    flame += vec3(1.48,1.28,0.52)*smoothstep(0.46,0.76,fuel);
+    flame += uAccent*seam*fire*(0.32+0.43*energy);
+
+    // Leave pockets of soot between the tongues and hot cinders in the smoke.
+    float smoke = smoothstep(0.27,0.69,folds+0.19*bend.y)*(0.28+0.68*h);
+    vec3 soot = mix(vec3(0.012,0.025,0.019),vec3(0.12,0.18,0.117),smoke);
+    fire = mix(fire,0.46*fire*smoothstep(0.62,0.79,folds),ash);
+    float fade = 1.0-smoothstep(0.73,0.99,length(p));
+    return vec4(mix(soot,flame,fire),fade*max(0.96*fire,smoke*(0.51+0.4*ash)));
+  `,
+  draw({phase,t,progress,energy,detail,seed,stroke,shard}){
+    const jet=phase===1||phase===2,hit=phase===3,ash=phase===4;
+    const tongues=ash?0:detail===2?10:detail?7:3,steps=detail===2?5:detail?4:3;
+    const base=seed*6.2831853,burst=hit?Math.sin(progress*2.74):0;
+    // Each twisting ribbon has an independent crest propagating up its length.
+    for(let i=0;i<tongues;i++){
+      const a=base+i*2.399963+t*.84,wave=8.1*t+i*4.73+base;
+      const height=(jet?1.58:1.32)+.23*Math.sin(wave)+.21*energy;
+      let x=.39*Math.cos(a),y=-.26,z=.39*Math.sin(a);
+      for(let j=1;j<=steps;j++){
+        const u=j/steps,v=1-u,w=wave-6.7*u;
+        const angle=a+u*(.87+.49*Math.sin(w));
+        const r=.39+u*(1.09*v+.18*Math.cos(w)+1.16*burst);
+        const nx=r*Math.cos(angle),ny=height*u*(1-.38*burst)-.26,nz=r*Math.sin(angle);
+        const width=(.033+.18*v)*(1+.27*Math.sin(w));
+        const color=i%3===0?(u<.7?0xffbe30:0xffee8d):(u<.7?0x13d864:0xaaff48);
+        stroke(x,jet?z:y,jet?-y:z,nx,jet?nz:ny,jet?-ny:nz,width,color,.32+.43*v);
+        x=nx;y=ny;z=nz;
+      }
+    }
+    // Launch sparks outwards at impact, then let the remaining embers drift up.
+    const count=detail===2?30:detail?16:7;
+    for(let i=0;i<count;i++){
+      const speed=(i*17%31)/31,a=base+i*2.399963;
+      const clock=seed+i*.618034+t*(.96+.77*speed)*(ash?.42:1);
+      const age=hit?progress:clock-Math.floor(clock),life=Math.sin(Math.PI*age);
+      const r=hit?.47+(.96+.72*speed)*age:.41+age*(.49+.42*speed);
+      const side=a+.31*Math.sin(t*3.1+a)+.43*age;
+      const c=Math.cos(side),s=Math.sin(side);
+      const h=hit?age*(speed*2.3-.21-age):age*(jet?1.92:1.68)-.29;
+      const out=hit?.21:.045,up=hit?.17*(speed*2.3-.21-2*age):ash?.046:.14;
+      shard(c*r,jet?s*r:h,jet?-h:s*r,c*out,jet?s*out:up,jet?-up:s*out,
+        .026+.036*life,i%4===0?0xc2ff61:i%3?0xffae24:0xfff3a5,life*(ash?.61:.98));
+    }
+  }
+};
+
+return {FX_DRAKE};
+})();
+
+// --- fxshade.js ---
+const {FX_SHADE}=(()=>{
+// Shade · Nebelmantel. The smoke climbs the body and streams aft in flight.
+const FX_SHADE={
+  color:0x792fea,accent:0xd19aff,shape:[.96,1.42,.96],warp:.79,
+  shader:`
+    bool flying=phase==1.0||phase==2.0;
+    bool cloak=phase==5.0;
+    bool residue=phase==4.0;
+    vec3 q=flying?vec3(p.x,-p.z,p.y):p;
+    float r=length(p);
+    float rho=length(q.xz);
+    float rise=q.y-t*(flying?1.32:0.63);
+    float curl=3.45*q.y-2.13*t+0.38*sin(5.2*rise);
+    q.xz=rot(-curl)*q.xz;
+
+    // Two banks of soot shear past one another. A second, finer current
+    // splits the violet edge of each fold as it lifts off the shoulders.
+    vec3 wind=vec3(q.x*3.1,rise*2.35,q.z*3.1);
+    float billow=riftNoise(wind)-0.5;
+    float folds=fbm(wind*1.72+vec3(billow*2.6,t*0.44,-billow*1.8))-0.5;
+    float lace=riftNoise(wind*4.8+folds*3.7)-0.5;
+    float crease=q.z+billow*0.61+folds*0.36;
+    float fray=smoothstep(0.08,0.88,q.y);
+    float bank=abs(crease)+0.13*fray-0.15*folds;
+    float soot=1.0-smoothstep(0.05,0.48,bank);
+    float cut=abs(bank-0.235+lace*0.089);
+    float thread=1.0-smoothstep(0.008,0.065,cut);
+    float haze=1.0-smoothstep(0.0,0.17,cut);
+    float spark=smoothstep(-0.15,0.24,folds+0.46*lace);
+    float sleeve=1.0-smoothstep(0.13,0.41,abs(rho-0.56-0.27*billow));
+    float core=cloak?sleeve:1.0-smoothstep(0.26,0.79,r+0.24*billow);
+    float fog=sat(0.45+billow*0.76+folds*1.13+lace*0.17-fray*0.29);
+    float a=core*(0.39+0.54*soot)+fog*(0.22+0.67*soot)+thread*(0.32+0.43*spark);
+    float glow=thread*spark;
+    vec3 ink=vec3(0.002,0.0007,0.005);
+    vec3 rgb=ink+uColor*(0.036*fog+haze*(0.12+0.56*spark)+glow*1.64);
+    rgb+=uAccent*glow*glow*(0.76+0.48*energy+(phase==3.0?1.1:0.0));
+    if(cloak) a*=0.72*smoothstep(0.11,0.36,rho);
+    if(residue) a*=0.54*smoothstep(0.19,0.76,fog+0.26*thread);
+    return vec4(rgb,sat(a)*(1.0-smoothstep(0.72,0.98,r)));
+  `,
+  draw({phase,t,progress,energy,detail,seed,stroke}){
+    const flying=phase===1||phase===2,cloak=phase===5,residue=phase===4;
+    const burst=phase===3?1-(1-progress)**3:0;
+    const lift=residue?progress:0;
+    const bands=detail===2?4:detail?3:2,steps=detail===2?13:detail?9:6;
+    const base=seed*2*Math.PI,gain=(.64+.24*energy)*(residue?1-.78*lift:1);
+    // Let the violet crests travel up the two main folds. The weaker folds
+    // slip out of phase and break away from the torso during the impact.
+    for(let i=0;i<bands;i++){
+      const offset=(i%2)*Math.PI+(i>1?1.27:0);
+      const drift=base+i*2.39;
+      let x=0,y=0,z=0;
+      for(let j=0;j<=steps;j++){
+        const u=j/steps,v=1-u;
+        const h=-.76+u*1.62+.092*Math.sin(t*2.7+drift);
+        const wave=5.2*(h-t*(flying?1.32:.63));
+        const a=offset+3.45*h-2.13*t+.38*Math.sin(wave)+.25*Math.sin(drift+wave*.7);
+        const r=.51+.22*Math.sin(Math.PI*u)+.115*Math.sin(wave+drift)+
+          u*u*(.28+.38*lift)+burst*(.4+.68*u);
+        const up=h*(cloak?1.48:1.16)+lift*.62+(flying?.72*u:0);
+        const X=Math.cos(a)*r,Y=flying?Math.sin(a)*r:up,Z=flying?-up:Math.sin(a)*r;
+        if(j){
+          const crest=.5+.5*Math.sin(wave*1.33+drift);
+          const opacity=gain*(i>1?.52:.83)*(.21+.79*crest)*Math.min(1,u*5,v*5+.13);
+          if(!residue||crest>.36+.36*lift)
+            stroke(x,y,z,X,Y,Z,(.017+.076*v*v)*(i>1?.55:1),
+              crest>.86?0xb275ff:crest>.56?0x7935d6:0x471183,opacity);
+        }
+        x=X;y=Y;z=Z;
+      }
+    }
+    // Detached smoke curls. Each rolls back on itself while drifting out,
+    // disappearing at both ends of its lifetime to hide the wraparound.
+    const tips=detail===2?6:detail?3:1,segments=detail===2?6:detail?5:4;
+    for(let i=0;i<tips;i++){
+      const clock=seed+i*.618034+t*(.74+.08*(i%4));
+      const age=clock-Math.floor(clock),fade=Math.sin(Math.PI*age);
+      const a=base+i*2.399963+age*1.27-t*.68;
+      const c=Math.cos(a),s=Math.sin(a),sign=i%2?1:-1;
+      const h=age*1.22-.68+lift*.48;
+      const r=.61+.37*age+burst*.9+lift*.36;
+      let x=c*r,y=flying?s*r:h,z=flying?-h:s*r;
+      for(let j=1;j<=segments;j++){
+        const u=j/segments,arc=u*(2.5+age*2.1);
+        const side=sign*(.23*(1-Math.cos(arc))+.11*u);
+        const up=h+.49*u+.24*Math.sin(arc)+(flying?.57*u:0);
+        const out=r+.22*u;
+        const X=c*out-s*side,Z0=s*out+c*side,Y=flying?Z0:up,Z=flying?-up:Z0;
+        stroke(x,y,z,X,Y,Z,.012+.049*(1-u),i%3?0x6327ad:0xaa62f2,
+          gain*fade*(.74-.57*u));
+        x=X;y=Y;z=Z;
+      }
+    }
+  }
+};
+
+return {FX_SHADE};
+})();
+
+// --- fxnox.js ---
+const {FX_NOX}=(()=>{
+// Nox: the two in-plane axes and the normal are shared by the gas and debris.
+const FX_NOX={
+  color:0x9b42ff,accent:0xffbcf9,shape:[1,1,1],warp:1.42,
+  shader:`
+    float r=length(p);
+    float remnant=step(3.5,phase);
+    float impact=step(2.5,phase)-remnant;
+    float beat=impact*pow(sat(0.5+0.5*cos(2.0*TAU*t)),4.0);
+    float horizon=0.495+0.038*energy+0.024*beat;
+    float shadow=(1.0-remnant)*(1.0-smoothstep(horizon-0.026,horizon+0.009,r));
+    if(shadow>0.999) return vec4(0.001,0.0002,0.003,1.0);
+
+    vec2 uv=vec2(dot(p,vec3(0.9397,-0.342,0.0)),dot(p,vec3(-0.1778,-0.4886,0.8542)));
+    float h=dot(p,vec3(0.2921,0.8027,0.52));
+    float rho=length(uv);
+    // Wind the plasma into two streams with a steep shear near the horizon.
+    float spin=3.1*t+3.6/(rho+0.24);
+    vec2 flow=vec2(dot(uv,vec2(cos(spin),sin(spin))),dot(uv,vec2(-sin(spin),cos(spin))));
+    float gas=fbm(vec3(flow*4.6,h*6.2+t*0.68));
+    float eddy=riftNoise(vec3(flow*11.0+gas*2.7,r*8.0+t*1.6));
+    float swirl=gas-0.5+0.32*(eddy-0.5);
+    float height=abs(h+0.115*swirl+0.038*flow.x);
+    float sheet=1.0-smoothstep(0.009,0.092+0.06*gas,height);
+    float plane=1.0-smoothstep(0.04,0.32,height);
+    float stream=1.0-smoothstep(0.035,0.23,abs(flow.y+swirl*0.42));
+    float dist=r-horizon;
+    float rim=(1.0-remnant)*(1.0-smoothstep(0.006,0.047,abs(dist-0.019)));
+    float plume=1.0-smoothstep(0.03,0.27,abs(dist-0.09+0.24*swirl));
+    float vein=1.0-smoothstep(0.02,0.115,abs(swirl+0.13*sin(42.0*r+6.0*t)));
+    float mist=(0.44*plane+0.56*plume)*smoothstep(0.17,0.76,gas+swirl*0.55);
+    float hot=sheet*(0.34+0.9*stream+0.48*vein)+rim*(0.56+0.86*gas);
+    float edge=1.0-smoothstep(0.79,0.98,r);
+    vec3 plasma=uColor*(0.35+2.7*mist+plume*vein+hot)+uAccent*hot*hot*(0.83+beat);
+    float a=sat(0.47*mist+0.81*hot+0.22*plume*vein)*edge;
+    a*=mix(1.0,0.48*smoothstep(0.28,0.66,gas),remnant);
+    return vec4(mix(plasma,vec3(0.001,0.0002,0.003),shadow),mix(a,1.0,shadow));
+  `,
+  draw({phase,t,progress,energy,detail,seed,stroke,shard}){
+    const residue=phase===4,impact=phase===3;
+    const pulse=impact?(0.5+0.5*Math.cos(t*4*Math.PI))**4:0;
+    const arms=detail===2?3:2,steps=detail===2?15:detail===1?10:5;
+    const spread=residue?1+progress*.27:1+.08*pulse;
+    const gain=residue ? .52*(1-progress) : .72+.24*energy;
+    // Thin broken arcs spiral from a hot inner orbit to the cool outer lip.
+    for(let i=0;i<arms;i++){
+      const start=i*Math.PI+3.1*t+3.6/(1.04+i*.07)+(i===2?1.52:0);
+      let x=0,y=0,z=0;
+      for(let j=0;j<=steps;j++){
+        const u=j/steps,angle=start-u*(i===2?1.74:2.55);
+        const radius=(.80+.07*i+u*(.42+.06*i))*spread;
+        const a=radius*Math.cos(angle),b=radius*Math.sin(angle);
+        const h=.035*Math.sin(3*angle+5*t)+.035*i+(residue ? .32*progress*(i-1) : 0);
+        const X=.9397*a-.1778*b+.2921*h,Y=-.342*a-.4886*b+.8027*h,Z=.8542*b+.52*h;
+        if(j&&(!residue||j%3)){
+          const flare=(1-u)*(.68+.32*Math.sin(angle*5-t*8));
+          stroke(x,y,z,X,Y,Z,(.014+.055*flare+.013*pulse)*(i===2 ? .55 : 1),
+            u<.27?0xffc2ff:u<.61?0xc777ff:0x8739ff,gain*(.26+.73*flare));
+        }
+        x=X;y=Y;z=Z;
+      }
+    }
+    // Each particle falls from above or below the plane, accelerates and
+    // flattens into the disk. Its long axis follows its own orbital tangent.
+    const count=detail===2?26:detail===1?15:6;
+    for(let i=0;i<count;i++){
+      const k=i*2.399963+seed*6.283185;
+      const age=t*(.84+.19*Math.sin(7*k))+i*.618034+seed;
+      const u=age-Math.floor(age),outer=1-u*u;
+      const angle=k+2.65*u+2.5*u*u,c=Math.cos(angle),s=Math.sin(angle);
+      const radius=.56+(impact ? 1.35 : .92)*outer+(residue ? .42*progress : 0);
+      const a=radius*c,b=radius*s,h=.74*Math.sin(k*4)*outer*outer;
+      const x=.9397*a-.1778*b+.2921*h,y=-.342*a-.4886*b+.8027*h,z=.8542*b+.52*h;
+      const len=.054+.113*u+.037*pulse;
+      const da=(-s-.5*u*c)*len,db=(c-.5*u*s)*len,dh=-h*len*u;
+      const dx=.9397*da-.1778*db+.2921*dh,dy=-.342*da-.4886*db+.8027*dh,dz=.8542*db+.52*dh;
+      const opacity=gain*Math.min(1,u*7,(1-u)*10);
+      shard(x,y,z,dx,dy,dz,.026+.026*u,i%3?0xbc72ff:0xffdcff,opacity);
+      if(detail&&i%2===0)stroke(x,y,z,x-dx*1.8,y-dy*1.8,z-dz*1.8,.014,0x9649ff,opacity*.6);
+    }
+  }
+};
+
+return {FX_NOX};
+})();
+
+// --- fxaegis.js ---
+const {FX_AEGIS}=(()=>{
+// Aegis • faceted emerald glass, gilded seams and travelling impact ripples.
+const FX_AEGIS={
+  color:0x19f69a,accent:0xffcb58,shape:[1,1,1],warp:.38,
+  shader:`
+    float r=length(p);
+    float edgeFade=1.0-smoothstep(.87,.982,r);
+    vec3 q=p;
+    q.xy=rot(t*(phase>4.5?.22:.68))*q.xy;
+    float grain=riftNoise(q*3.1+vec3(0.,0.,-.66*t));
+    float flow=riftNoise(q*7.7+vec3(.31*t,0.,-1.42*t));
+    // The nearest of two interleaved cubic lattices yields cut-glass cells.
+    vec3 grid=q*2.85+.085*vec3(grain,flow,grain-flow);
+    vec3 a=fract(grid+.5)-.5;
+    vec3 b=fract(grid)-.5;
+    vec3 cell=abs(dot(a,a)<dot(b,b)?a:b);
+    float cut=min(.5-max(cell.x,max(cell.y,cell.z)),(.75-cell.x-cell.y-cell.z)*.57735);
+    float seam=1.-smoothstep(.006,.048,cut);
+    float glint=smoothstep(.30,.87,.52*grain+.48*flow+.21*sin(11.*q.z-4.*t+grain*6.));
+    float gold=seam*(.12+glint*1.65);
+    vec3 mint=vec3(.52,1.,.79);
+    vec3 jade=mix(vec3(.002,.115,.056),uColor,.18+.78*grain+.26*glint);
+    if(phase>4.5){
+      // Two hollow membranes leave the wielder visible through the shield.
+      float skin=1.-smoothstep(.015,.102,abs(r-.883+.085*cut));
+      float lining=1.-smoothstep(.008,.066,abs(r-.757+.014*flow));
+      float glass=skin+.44*lining;
+      vec3 light=jade*(.75+.68*energy)+mint*.48*lining+uAccent*gold*2.4;
+      return vec4(light,edgeFade*glass*(.079+.092*flow+.21*seam+.11*gold));
+    }
+    if(phase>3.5){
+      float mist=smoothstep(.33,.86,.54*grain+.46*flow);
+      return vec4(jade*.72+uAccent*gold,edgeFade*mist*(.18+.45*seam));
+    }
+    // A pointed hexagonal jewel and offset layers of translucent crystal.
+    vec3 f=abs(q);
+    float hex=max(f.y,dot(f.xy,vec2(.8660254,.5)));
+    float jewel=max(hex+.39*f.z,.53*hex+.74*f.z);
+    float heart=1.-smoothstep(.085,.462,jewel);
+    float pane=1.-smoothstep(.016,.095,abs(jewel-.54-.04*grain));
+    float rim=1.-smoothstep(.006,.068,abs(jewel-.705+.052*flow));
+    float sweep=1.-smoothstep(.01,.135,abs(fract(jewel*1.65-.83*t)-.5));
+    float facets=.26+pane*.63+rim*.36+sweep*.21;
+    vec3 light=jade*(facets*1.54+heart)+mint*(heart*heart*2.4+sweep*.49);
+    light=mix(light,uAccent*(1.15+1.85*gold),sat(gold*(.46+facets)));
+    return vec4(light,edgeFade*sat(heart+.5*facets+.37*gold+.12*grain));
+  `,
+  draw({phase,t,progress,energy,detail,own,seed,stroke,shard}){
+    const turn=Math.PI*2,gold=0xffcb58,jade=0x16f594,mint=0xb3ffe0;
+    const shield=phase===5,impact=phase===3;
+    const spin=turn*seed+t*(shield?.22:.68);
+    const visibility=shield&&own?.27:1;
+    // The first wave travels across the spherical surface from its +Z pole.
+    // The second, narrower crest trails it. Free impacts expand into space.
+    if((shield||impact)&&progress<1){
+      const sides=detail===2?16:detail?12:8;
+      for(let j=0;j<(detail===2?2:1);j++){
+        const u=(progress-.145*j)/(1-.145*j);
+        if(u<0)continue;
+        const arc=.12+u*2.94;
+        const radius=shield?1.014*Math.sin(arc):.24+1.95*u*(2-u);
+        const z=shield?1.014*Math.cos(arc):.37-.58*u;
+        const alpha=visibility*(1-u*u)*(j?.58:.93);
+        let x=radius*Math.cos(spin),y=radius*Math.sin(spin);
+        for(let i=1;i<=sides;i++){
+          const a=spin+turn*i/sides,nx=radius*Math.cos(a),ny=radius*Math.sin(a);
+          stroke(x,y,z,nx,ny,z,(j?.026:.059)*(1-.55*u),j?mint:gold,alpha);
+          x=nx;y=ny;
+        }
+      }
+    }
+    if(shield){
+      // A folded belt of lozenges. The long edges dim as energy falls.
+      const sides=detail?8:4,step=turn/sides;
+      const pulse=1-progress;
+      for(let i=0;i<sides;i++){
+        const a=spin+i*step,c=Math.cos(a),s=Math.sin(a);
+        const x=.955*Math.cos(a-step*.5),y=.955*Math.sin(a-step*.5);
+        const nx=.955*Math.cos(a+step*.5),ny=.955*Math.sin(a+step*.5);
+        const shine=.5+.5*Math.sin(3*a-t*3.1);
+        const opacity=visibility*(.23+.36*energy+.32*shine);
+        const outer=.805+.035*pulse;
+        const depth=.535+.024*Math.sin(2*t+3*a);
+        for(let sign=-1;sign<=1;sign+=2){
+          const z=sign*depth,ink=(i+sign+1)%3?jade:gold;
+          stroke(x,y,0,outer*c,outer*s,z,.025,ink,opacity);
+          if(detail||progress===1)
+            stroke(outer*c,outer*s,z,nx,ny,0,.019,mint,opacity*.73);
+          if(detail===2)
+            shard(outer*c,outer*s,z,-.11*c,-.11*s,.17*sign,.072,gold,opacity);
+        }
+        if(detail)shard(x,y,0,0,0,.26+.22*energy,.105+.06*pulse,jade,opacity);
+      }
+      return;
+    }
+    if(phase===4){
+      const count=detail===2?30:detail?20:12;
+      for(let i=0;i<count;i++){
+        const a=seed*turn+i*2.399963+progress*.27;
+        const h=2*(i+.5)/count-1,r=Math.sqrt(1-h*h);
+        const d=(.51+.43*Math.abs(Math.sin(i*17+seed)))+progress*.76;
+        const size=(.26-.16*progress)*(.55+.45*r);
+        shard(Math.cos(a)*r*d,h*d-.41*progress*progress,Math.sin(a)*r*d,
+          size*Math.cos(a+t*3),size*h,size*Math.sin(a+t*3),size*.27,
+          i%4?jade:gold,.77*(1-progress));
+      }
+      return;
+    }
+    // Six angled crystal vanes lock together during charge and open on hit.
+    const spread=impact?progress*(2-progress):phase===0?.34*(1-progress):0;
+    const reach=.82+.91*spread+.056*Math.sin(4*t+seed*turn);
+    const tail=phase===2?-.49:-.21;
+    for(let i=0;i<6;i++){
+      const a=spin+turn*i/6,c=Math.cos(a),s=Math.sin(a);
+      const x=c*reach,y=s*reach,z=tail+.12*Math.sin(3*a+t*2)+spread*(i%2?.54:-.54);
+      const shine=.65+.33*Math.cos(t*4+i*turn/3);
+      shard(x,y,z,-.31*c,-.31*s,.92-.39*spread,.228,i%2?jade:mint,.84);
+      if(!impact||detail||i%3===0)stroke(x-.15*c,y-.15*s,z+.39,.34*c,.34*s,.79,.044,gold,.91);
+      if(!detail)continue;
+      for(let sign=-1;sign<=1;sign+=2){
+        const b=a+sign*turn/12,sx=Math.cos(b)*reach*.84,sy=Math.sin(b)*reach*.84;
+        stroke(x,y,z,sx,sy,.14,.031,jade,.85);
+        stroke(sx,sy,.14,.34*c,.34*s,.79,.022,sign<0?gold:mint,shine);
+        if(detail===2){
+          shard(x-.11*s*sign,y+.11*c*sign,z-.3,.13*c,.13*s,-.46,.056,gold,shine);
+          if(!impact)stroke(x,y,z,.56*c-.19*s*sign,.56*s+.19*c*sign,-.85,.024,jade,.68);
+        }
+      }
+      if(detail===2)shard(.34*c,.34*s,.79,-.08*c,-.08*s,.34,.086,mint,.87);
+    }
+  }
+};
+
+return {FX_AEGIS};
+})();
+
+// --- spellshader.js ---
+const {spellMaterial}=(()=>{
+
+// Integrate procedurally shaded density along the actual eye ray in local
+// spell space. Depth testing happens against the opaque world, no fullscreen pass.
+const vertex=`
+varying vec3 vSurface, vEye;
+uniform float timeS;
+void main(){
+  vec3 d=cameraPosition-modelMatrix[3].xyz;
+  vec3 i=modelMatrix[0].xyz,j=modelMatrix[1].xyz,k=modelMatrix[2].xyz;
+  vEye=vec3(dot(i,d)/dot(i,i),dot(j,d)/dot(j,j),dot(k,d)/dot(k,k));
+  float wave=sin(dot(position,vec3(7.,3.,5.))+timeS*4.4)*sin(position.y*9.-timeS*3.1);
+  vSurface=position*(1.09+.045*wave);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(vSurface,1.);
+}`;
+const prelude=`
+varying vec3 vSurface,vEye;
+uniform vec3 uColor,uAccent;
+uniform float timeS,stage,life,fade,powerS,warpS;
+uniform int samplesS;
+uniform sampler2D backdrop;
+uniform vec2 originS;
+const float PI=3.14159265359, TAU=6.28318530718;
+float sat(float x){return clamp(x,0.,1.);}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+float hash3(vec3 p){
+  p=fract(p*vec3(.1031,.11369,.13787));
+  p+=dot(p,p.yzx+19.19);
+  return fract((p.x+p.y)*p.z);
+}
+float riftNoise(vec3 p){
+  vec3 q=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  vec3 h=vec3(1.,0.,1.);
+  return mix(mix(mix(hash3(q),hash3(q+h.xyy),f.x),mix(hash3(q+h.yxy),hash3(q+h.xxy),f.x),f.y),
+    mix(mix(hash3(q+h.yyx),hash3(q+h.xyx),f.x),mix(hash3(q+h.yxx),hash3(q+h.xxx),f.x),f.y),f.z);
+}
+float fbm(vec3 p){return .57*riftNoise(p)+.29*riftNoise(p.yzx*2.08+5.23)+.14*riftNoise(p.zxy*4.17-11.2);}
+// Curl of the cyclic vector potential (sin(y+sin z), sin(z+sin x),
+// sin(x+sin y)), with a domain warp from a second octave.
+vec3 curlNoise(vec3 p){
+  vec3 a=p.yzx+sin(p.zxy);
+  vec3 c=cos(a);
+  return .72*(c.zxy*cos(p)-c.yzx)+.24*sin(2.07*p.yzx+cos(2.07*p.zxy));
+}
+vec4 hero(vec3 p,float t,float phase,float energy){
+`;
+const tail=`
+}
+void main(){
+  vec3 ray=normalize(vSurface-vEye);
+  vec3 nearAxis=vEye-ray*dot(ray,vEye);
+  float r2=dot(nearAxis,nearAxis);
+  if(r2>=1.08)discard;
+  float reach=sqrt(max(.0,1.08-r2));
+  float rim=1.-min(1.,reach);
+  float tt=timeS;
+  vec3 flow=curlNoise(nearAxis*3.8+vec3(.67,-1.2,.92)*tt);
+  float rimFog=1.-smoothstep(.72+.095*flow.x,1.06,r2);
+  vec3 density=vec3(0.);
+  float alpha=0.;
+  float shell=0.;
+  float noiseT=riftNoise(nearAxis*4.+flow*.7+tt*.4);
+  // A central sample keeps fine filaments in focus at lower quality.
+  for(int n=0;n<9;n++){
+    if(n>=samplesS)break;
+    float z=(1.-(float(n)+.5)*2./float(samplesS))*reach;
+    vec3 p=nearAxis+ray*z;
+    float r=length(p);
+    float eddy=.015+.095*r*r;
+    p+=eddy*flow*(stage==5.?.21:1.);
+    vec4 c=hero(p,tt,stage,powerS);
+    float opacity=sat(c.a);
+    float k=(1.-alpha)*opacity*min(1.,3.45/float(samplesS));
+    density+=k*max(vec3(0.),c.rgb);
+    alpha+=k;
+    // Two counter-rotating currents, differing in depth and angular velocity.
+    vec3 q=p;
+    q.xz=rot(tt*.93)*q.xz;q.yz=rot(-tt*.61)*q.yz;
+    float l=sin(dot(q,vec3(7.,4.,-5.))+flow.y*4.+tt);
+    q.xy=rot(-tt*1.72)*p.xy;
+    float b=sin(q.x*6.+q.y*5.+flow.x*3.-tt*1.1);
+    float silk=abs(r-.78-.09*l+.07*b);
+    shell+=.8*pow(max(0.,1.-silk*8.),2.)*sat(.45+.45*b+.25*l);
+    if(alpha>.99)break;
+  }
+  float frost=pow(rim,2.)*(.25+.75*noiseT);
+  float mist=(.066*noiseT+.22*frost+.32*shell/float(samplesS))*rimFog;
+  if(stage==5.)mist*=.44;
+  density+=mix(uColor,uAccent,noiseT*.36)*mist*(1.-alpha*.94);
+  alpha+=mist*(1.-alpha);
+  if(alpha<.001)discard;
+  vec3 rgb=density/max(.001,alpha);
+  float pulse=1.+.085*sin(tt*11.)+.047*cos(tt*16.5);
+  rgb=max(vec3(.0),rgb*pulse);
+  rgb=rgb/(1.+.19*rgb);
+  gl_FragColor=vec4(rgb,sat(alpha*rimFog*fade));
+  #include <colorspace_fragment>
+  if(warpS>0.){
+    vec2 uv=(gl_FragCoord.xy-originS)/512.;
+    float margin=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+    float lens=smoothstep(.0,.04,margin)*rimFog*warpS*(1.-alpha)*fade;
+    if(lens>.002){
+      vec2 d=(flow.xy*.7+vec2(.1,sin(tt*3.))*.3)*.0085*warpS;
+      vec3 bg=texture2D(backdrop,uv+d).rgb;
+      float w=sat(.74*lens)*(1.-gl_FragColor.a);
+      gl_FragColor.rgb=(gl_FragColor.rgb*gl_FragColor.a+bg*w)/(gl_FragColor.a+w);
+      gl_FragColor.a+=w;
+    }
+  }
+}`;
+function spellMaterial(def){
+  const val=value=>({value});
+  return new T.ShaderMaterial({transparent:true,depthTest:true,depthWrite:false,toneMapped:false,
+    uniforms:{uColor:val(new T.Color(def.color)),uAccent:val(new T.Color(def.accent)),timeS:val(0),
+      stage:val(0),life:val(0),fade:val(1),powerS:val(1),samplesS:val(3),warpS:val(0),backdrop:val(null),originS:val(new T.Vector2())},
+    vertexShader:vertex,fragmentShader:prelude+def.shader+tail});
+}
+
+return {spellMaterial};
+})();
+
+// --- spellmesh.js ---
+const {spellMesh}=(()=>{
+
+// Shared mesh for wakes, shards and filaments. True 3D cross sections stay
+// visible along the axis of a beam and when circling it in the gallery.
+function spellMesh(parent){
+  const max=3480,n=max*6,idx=new Uint16Array(max*24);
+  const pos=new T.BufferAttribute(new Float32Array(n*3),3).setUsage(T.DynamicDrawUsage);
+  const rgba=new T.BufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
+  const g=new T.BufferGeometry(),colors=new Map();
+  for(let i=0;i<max;i++){
+    let j=i*24;
+    for(let k=0;k<4;k++){
+      const a=i*6,b=a+2+k,c=a+2+(k+1)%4;
+      idx[j++]=a;idx[j++]=b;idx[j++]=c;
+      idx[j++]=a+1;idx[j++]=c;idx[j++]=b;
+    }
+  }
+  g.setIndex(new T.BufferAttribute(idx,1));g.setAttribute('position',pos);g.setAttribute('color',rgba);
+  const mat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,depthWrite:false,toneMapped:false,side:T.DoubleSide,forceSinglePass:true});
+  const mesh=new T.Mesh(g,mat);mesh.name='Magie · Kristalle und Strömung';mesh.visible=false;mesh.renderOrder=8;mesh.frustumCulled=false;parent.add(mesh);
+  const V=T.Vector3,mid=new V(),off=new V(),span=new V(),ax=new V(),ay=new V(),origin=new V();
+  const x=new V(),y=new V(),z=new V();
+  let count=0,opacity=1,scale=1;
+  function basis(p,normal,r,a){
+    origin.copy(p);scale=r;opacity=a;z.copy(normal);
+    if(!z.lengthSq())z.set(0,0,1);
+    z.normalize();
+    x.set(0,1,0);if(Math.abs(z.y)>.97)x.set(1,0,0);
+    x.cross(z).normalize();y.crossVectors(z,x);
+  }
+  function gem(px,py,pz,dx,dy,dz,w,hex,alpha,offset){
+    alpha*=opacity;
+    if(count>=n||alpha<.008||w<=0)return;
+    off.copy(origin).addScaledVector(x,px*scale).addScaledVector(y,py*scale).addScaledVector(z,pz*scale);
+    span.copy(x).multiplyScalar(dx).addScaledVector(y,dy).addScaledVector(z,dz).multiplyScalar(scale);
+    if(span.lengthSq()<1e-13)return;
+    ax.crossVectors(span,Math.abs(dy)>.85*Math.hypot(dx,dy,dz)?x:y).setLength(.5*w*scale);
+    ay.crossVectors(span,ax).setLength(.5*w*scale);
+    mid.copy(off).addScaledVector(span,offset);
+    let col=colors.get(hex);
+    if(!col){col=new T.Color(hex);if(colors.size<96)colors.set(hex,col)}
+    for(let j=0;j<6;j++){
+      const u=j<2?off:mid,v=j<2?span:j<4?ax:ay,d=j<2?j-.5:j%2?-1:1;
+      pos.setXYZ(count,u.x+v.x*d,u.y+v.y*d,u.z+v.z*d);
+      const k=j===3?.48:j===4?.74:1;
+      rgba.setXYZW(count++,col.r*k,col.g*k,col.b*k,Math.min(1,alpha)*(j===1?.59:1));
+    }
+  }
+  function stroke(a,b,c,d,e,f,w,tint,fade){gem((a+d)*.5,(b+e)*.5,(c+f)*.5,(d-a)*1.12,(e-b)*1.12,(f-c)*1.12,w,tint,fade,-.07)}
+  function shard(a,b,c,d,e,f,w,tint,fade){gem(a,b,c,d,e,f,w,tint,fade,0)}
+  function end(){
+    mesh.visible=count>0;
+    g.setDrawRange(0,count*4);
+    if(count)for(const a of [pos,rgba]){
+      a.clearUpdateRanges();a.addUpdateRange(0,count*a.itemSize);a.needsUpdate=true;
+    }
+    count=0;
+  }
+  return {basis,stroke,shard,end};
+}
+
+return {spellMesh};
+})();
+
+// --- arcana.js ---
+const {SPELLS,createArcana}=(()=>{
+
+
+
+
+
+
+
+
+
+
+
+
+const SPELLS={ranger:FX_RANGER,ace:FX_ACE,flux:FX_FLUX,ronin:FX_RONIN,drake:FX_DRAKE,shade:FX_SHADE,nox:FX_NOX,aegis:FX_AEGIS};
+
+const V=T.Vector3,Z=new V(0,0,1),Y=new V(0,1,0),sat=x=>Math.max(0,Math.min(1,x));
+const {sin,cos,min,max,sqrt}=Math;
+const radii={ranger:.235,ace:.268,ronin:.47,flux:.38,shade:.36,drake:.422,nox:.41,aegis:.32};
+// V35 transit times are visual. The authority still resolves Q on release.
+const flight={ranger:.5/2.45,ace:.7/3.86,ronin:.7/3.2,drake:.85/2.26,shade:.81/2.92,nox:1/3.35,aegis:.105,flux:.185};
+function createArcana(scene,camera,studio=false){
+  const group=new T.Group();group.name='Magie · Volumen';scene.add(group);
+  const mesh=spellMesh(group),{stroke,shard}=mesh;
+  const g=new T.IcosahedronGeometry(1,3);
+  const lamp=new T.PointLight(0xffffff,0,4.5,2);lamp.name='Zauberlicht';group.add(lamp);
+  const pool=[],embers=[],wards=new Map(),layers=new Map();
+  const view=new V(),a=new V(),b=new V(),dir=new V(),look=new V(),center=new V(),axis=new V(),mark=new V(),aim=new V();
+  const size=new T.Vector2(),uv=new T.Vector2(),projected=new V();
+  const tau=Math.PI*2;
+  let clock=0,quality=2,used=0,detail=2,scale=1,score=0,warp,warpScore=0,grab,canCopy=false;
+  const ctx={t:0,phase:0,progress:0,seed:0,energy:1,detail:2,own:false,stroke,shard};
+  // One bounded copy of the real opaque framebuffer, shared by overlapping
+  // lenses. No extra scene render or texture readback. Never sample outside it.
+  function capture(renderer){
+    if(!canCopy||!renderer.copyFramebufferToTexture||renderer.getRenderTarget?.())return;
+    canCopy=false;
+    renderer.getDrawingBufferSize(size);
+    if(size.x<512||size.y<512)return;
+    projected.copy(warp.position).project(camera);
+    if(Math.abs(projected.x)>1.2||Math.abs(projected.y)>1.2||projected.z>1)return;
+    uv.set(Math.floor(max(0,min(size.x-512,(projected.x+1)*size.x*.5-256))),
+           Math.floor(max(0,min(size.y-512,(projected.y+1)*size.y*.5-256))));
+    if(!grab){grab=new T.FramebufferTexture(512,512);grab.magFilter=grab.minFilter=T.LinearFilter}
+    renderer.copyFramebufferToTexture(grab,uv);
+    for(let i=0;i<used;i++){
+      const m=pool[i],u=m.material.uniforms;
+      u.backdrop.value=grab;u.originS.value.copy(uv);u.warpS.value=m.userData.lens;
+    }
+  }
+  function volume(kit,p,normal,r,phase,progress,fade,own=false,seed=0,energy=1){
+    const def=SPELLS[kit];
+    if(!def||fade<.012||used>=24||!(r>0)||!Number.isFinite(p.x+p.y+p.z))return;
+    const distance=view.subVectors(p,camera.position).dot(look);
+    if(distance<=.045||distance>80)return;
+    const h=distance*scale,guard=phase===5;
+    if(guard&&distance<1.09)return;
+    if(!studio)r=min(r,h*(guard?.83:phase===0?.139:phase===2?.165:phase===4?.31:.265));
+    if(r<.003)return;
+    let m=pool[used];
+    if(!m){
+      m=new T.Mesh(g,null);m.name='Fokus';m.renderOrder=6;m.onBeforeRender=capture;
+      pool.push(m);group.add(m);
+    }
+    // A material can be shared across frames but not between two visible
+    // instances with different uniforms in the same frame.
+    let store=layers.get(kit);
+    if(!store){store={n:0,list:[]};layers.set(kit,store)}
+    m.material=store.list[store.n++]??(store.list[store.n-1]=spellMaterial(def));
+    used++;m.visible=true;m.position.copy(p);
+    axis.copy(normal);if(axis.lengthSq()<1e-8)axis.copy(Z);
+    axis.normalize();m.quaternion.setFromUnitVectors(Z,axis);
+    const pulse=r*(1+.036*sin(clock*16+seed*9));
+    m.scale.fromArray(def.shape).multiplyScalar(pulse);
+    if(guard&&kit==='aegis')m.scale.set(pulse*.9,pulse*1.14,pulse*.9);
+    const u=m.material.uniforms;
+    u.timeS.value=clock+seed*4;u.stage.value=phase;u.life.value=progress;
+    u.fade.value=fade;u.powerS.value=energy;
+    // Near and isolated emitters gain ray steps, distant/overlapping
+    // particles use just three samples through the same density function.
+    u.samplesS.value=quality===3&&detail>1&&used<=4?9:quality>=2&&detail>0&&used<=8&&r/h>.023?5:3;
+    u.warpS.value=0;m.userData.lens=quality>=2&&!guard&&phase!==4?def.warp*fade:0;
+    const rank=m.userData.lens*r/h;
+    if(rank>warpScore){warp=m;warpScore=rank}
+    mesh.basis(p,axis,r,fade);
+    ctx.t=u.timeS.value;ctx.phase=phase;ctx.progress=progress;ctx.seed=seed;
+    ctx.detail=used>10?0:detail;ctx.own=own;ctx.energy=energy;
+    def.draw(ctx);
+    const near=distance<.86;
+    const power=guard?.12:phase===4?.085:phase===3?1.62:phase===1?1.22:.73;
+    const strength=fade*power*(.5+.5*energy)*min(1,r*3.2);
+    const priority=strength/(1+distance*.21);
+    if(quality>0&&priority>score){
+      lamp.position.copy(p);lamp.color.setHex(def.color);
+      lamp.intensity=(near?1.45:5.7)*strength*(kit==='shade'?.31:1);
+      lamp.distance=near?1.6:4.7;score=priority;
+    }
+    if(guard)return;
+    const n=detail===2?13:detail?8:4;
+    for(let i=0;i<n;i++){
+      const u=(i*.618+clock*(phase===4?.46:1.04)+seed)%1;
+      const theta=tau*u+i*2.39+seed,away=kit==='nox'||!phase?1-u:u;
+      const d=.65+away*away*1.36,heat=sin(u*Math.PI);
+      const y=cos(theta)*d+(phase===4?.83*u:0);
+      shard(sin(theta)*d,y,sin(i*12+clock)*.67-away*.42,.13*cos(theta),-.13*sin(theta),-.05,.057,i%3?def.color:def.accent,heat);
+    }
+    if(phase===3){
+      // A ragged, oblique wave with gaps and a raised leading edge.
+      const n=detail?22:12,k=1-(1-progress)**3,dist=.52+1.6*k;
+      for(let j=0;j<n;j++){
+        const angle=j*tau/n,end=angle+tau/n*.91;
+        const rad=dist*(1+.09*sin(j*4+seed));
+        stroke(cos(angle)*rad,sin(angle)*rad,-.21*k+sin(j)*.16,
+          cos(end)*dist,sin(end)*dist,-.2*k+sin(j+1)*.16,.104*(1-k*.7),j%3?def.color:def.accent,(1-progress)*.8);
+      }
+    }
+  }
+  function begin(dt,busy){
+    clock+=min(.1,max(0,dt||0));
+    quality=scene.userData.quality??2;
+    detail=busy?0:min(2,quality);
+    used=score=warpScore=0;warp=null;lamp.intensity=0;canCopy=false;
+    for(const store of layers.values())store.n=0;
+    camera.getWorldDirection(look);
+    scale=Math.tan(camera.fov*Math.PI/360)/(camera.zoom||1);
+    for(let i=embers.length-1;i>=0;i--){
+      const e=embers[i],age=clock-e.at;
+      if(age>=e.life){embers.splice(i,1);continue}
+      if(age<0)continue;
+      const k=age/e.life;
+      center.copy(e.atPos).addScaledVector(Y,e.r*k*.66);
+      volume(e.kit,center,e.dir,e.r*(.68+k*.78),4,k,.44*(1-k)**1.5,e.own,e.seed);
+    }
+    for(const w of wards.values())w.seen=false;
+  }
+  function finish(){
+    for(let i=used;i<pool.length;i++)pool[i].visible=false;
+    for(const [id,w] of wards)if(!w.seen)wards.delete(id);
+    canCopy=!!warp&&warpScore>.008;
+    mesh.end();
+  }
+  function clear(){wards.clear();embers.length=0;begin(0,false);finish()}
+  function shield(p,local){
+    const id=p.id,old=wards.get(id);
+    const hp=p.allyShield||0;
+    if(!hp&&!old)return;
+    const same=old&&old.life===p.life;
+    const impact=same&&hp<old.hp;
+    const at=impact||!same||hp>old.hp?clock:old.at;
+    if(!hp&&!impact&&clock-at>.36)return;
+    const k=sat((clock-at)*2.1);
+    const w=old??{};
+    Object.assign(w,{life:p.life,at,hp,seen:true});wards.set(id,w);
+    const strength=hp/ALLY_BARRIER,own=id===local;
+    const fade=hp?sat(p.shieldTime*3.2):1-k;
+    if(own){
+      if(k<1){
+        const h=.39*scale;
+        for(const s of [-1,1]){
+          center.copy(camera.position).addScaledVector(look,.39).addScaledVector(aim.set(s*.87*h*camera.aspect,-.12*h,0).applyQuaternion(camera.quaternion),1);
+          volume('aegis',center,look,h*.163,3,k,fade*(1-k),true,id*.13,strength);
+        }
+      }
+      return;
+    }
+    center.set(p.x,p.y+.99,p.z);
+    aim.set(-sin(p.yaw||0),0,-cos(p.yaw||0));
+    volume('aegis',center,aim,1.02,5,k,fade,false,id*.13,strength);
+  }
+  function charge(p,focus,progress,own){
+    if(!SPELLS[p.pveKit])return;
+    const r=(.32*scale*(own?.131:.18));
+    volume(p.pveKit,focus,look,own?r*(.28+progress*.72):.114+.113*progress,0,progress,1,own,p.id*.121,progress);
+  }
+  // Sample the immutable flight segment rather than the muzzle's next
+  // position. The wake therefore stays in space if the caster turns.
+  function path(kit,start,end,progress,age,r,seed,fade){
+    const def=SPELLS[kit],length=start.distanceTo(end);
+    if(length<.012||fade<=0)return;
+    const ace=kit==='ace',n=detail===0?7:detail===1?11:17;
+    const head=sat(progress),span=min(head,(ace?30:kit==='ronin'?2.9:5.7)/length);
+    if(span<.001)return;
+    dir.subVectors(end,start).normalize();
+    center.lerpVectors(start,end,head);
+    mesh.basis(center,dir,1,fade);
+    const strands=detail>0?3:2,roll=seed*4+age*(ace?32:11);
+    for(let i=0;i<strands;i++){
+      let px=0,py=0,pz=0;
+      for(let j=1;j<=n;j++){
+        const s=j/n,z=-s*length*span,angle=roll+z*2.7+i*tau/strands;
+        const rad=r*(.23+.6*sin(s*3.1))*(1-s*.8);
+        const kink=ace?sin(s*Math.PI)*min(.24,length*.14):0;
+        const jump=j*31.51+Math.floor(age*21)*5.317;
+        const x=rad*cos(angle)+kink*sin(jump),y=rad*sin(angle)+kink*cos(jump*1.62);
+        stroke(px,py,pz,x,y,z,r*(i?.128:.26)*(1-s*.84),i?def.color:def.accent,1-s*.9);
+        if(ace&&!i&&j%3===2){
+          stroke(x,y,z,x+.22*sin(jump*9),y+.32*cos(jump),z+.11,.027,0xe6c6ff,.82);
+        }
+        if(i===1&&j%2&&detail>0)shard(x*1.64,y*1.64,z,.012,.02,-r*.49,r*.068,def.accent,1-s);
+        px=x;py=y;pz=z;
+      }
+    }
+  }
+  function residue(f,i,p,normal,r){
+    f.spent??=new Set();
+    if(f.spent.has(i))return;
+    f.spent.add(i);
+    if(embers.length>=12)embers.shift();
+    embers.push({kit:f.kit,atPos:p.clone(),dir:normal.clone(),at:clock+.11,
+      life:f.kit==='ranger'?.38:f.kit==='drake'||f.kit==='shade'?.93:.67,r,own:f.own,seed:f.seed});
+  }
+  function draw(f,muzzle,root){
+    const {kit,kind,own,age}=f,def=SPELLS[kit];
+    if(!def)return;
+    const pve=kind==='pve';
+    const seed=f.seed??=(.136*f.id+clock*.735)%1,r=radii[kit];
+    const start=f.origin??=muzzle.clone();
+    const guard=kit==='aegis'||kit==='shade';
+    if(guard&&!own&&(pve||kind==='deploy')){
+      center.copy(root);center.y+=.99;
+      volume(kit,center,Z,kit==='shade'?.78:.97,5,sat(age*2.1),sat((f.duration-age)*6)*.85,own,seed);
+    }
+    const burst=kind==='impact'||kind==='void';
+    if(!pve&&kind!=='cut'&&!burst&&kind!=='ray'){
+      if(own){
+        center.copy(camera.position).addScaledVector(look,.41)
+          .add(aim.set(-.22*scale,-.108*scale,0).applyQuaternion(camera.quaternion));
+      }else center.copy(f.from);
+      const k=sat(age/.35);
+      volume(kit,center,Z,.58+.21*k,1,k,1-k,own,seed);
+      return;
+    }
+    const base=burst?0:kind==='ray'?.088:flight[kit];
+    if(!burst&&age<.135){
+      const k=age/.135;
+      // Instant Qs get a concentric intake in the first few frames, without
+      // delaying hit resolution or consuming a second input.
+      const prep=k<.43&&['aegis','shade','ronin','flux'].includes(kit);
+      volume(kit,start,look,r*(.5+k),prep?0:1,prep?k/.43:k,1-k*k,own,seed);
+    }
+    const targets=pve?f.path:[f.end];
+    for(let j=0;j<targets.length;j++){
+      const target=targets[j];
+      a.copy(j&&kit==='ace'?targets[j-1]:j&&kit==='nox'?targets[0]:start);
+      b.copy(target);
+      const delay=j&&kit==='ace'?base+(j-1)*.067:j&&kit==='nox'?base:j*.023;
+      if(age<delay)continue;
+      const travel=j&&(kit==='ace'||kit==='nox')?.067:base;
+      const progress=travel?(age-delay)/travel:1,after=age-delay-travel;
+      dir.subVectors(b,a);
+      if(dir.lengthSq()<1e-8)dir.copy(look);
+      else dir.normalize();
+      const rr=r*(j?.68:1);
+      if(!burst&&after<.177){
+        path(kit,a,b,progress,age,rr,seed,1-sat(after/.177));
+        if(progress<1){
+          center.lerpVectors(a,b,progress);
+          volume(kit,center,dir,rr,2,progress,1,own,seed);
+        }
+      }
+      if(after<0)continue;
+      // Misses only dissipate. No hit flash, fragments or invented contacts.
+      if(pve&&!f.targets.length){
+        if(after<.18)volume(kit,b,dir,rr,4,after/.18,.46*(1-after/.18),own,seed);
+        continue;
+      }
+      const k=sat(after/(kit==='ranger'?.19:kit==='nox'?.53:.315));
+      const skin=f.skins?.[j]||0;
+      center.copy(b).addScaledVector(dir,-min(skin,b.distanceTo(a)*.4));
+      const impactR=rr*(kit==='nox'?2.47:kit==='ranger'?1.61:1.75);
+      residue(f,j,center,dir,impactR);
+      if(k<1)volume(kit,center,dir,impactR*(.71+.53*sqrt(k)),3,k,1-k*k,own,seed);
+    }
+  }
+  function field(state,missiles){
+    for(const h of state?.holes||[]){
+      center.set(h[2],h[3],h[4]);
+      volume('nox',center,Z,.94,3,.43,min(1,h[1]/340),false,h[0]*.15);
+    }
+    for(const row of state?.beams||[]){
+      for(let j=2;j+1<row.length;j+=2){
+        center.set(row[j]*.01,1.4,row[j+1]*.01);
+        volume('ace',center,Y,.57,2,.56,min(1,row[1]/210),false,j*.124);
+        a.copy(center);a.y+=6.8;path('ace',a,center,1,clock,.34,j*.11,.89);
+      }
+    }
+    for(const m of missiles||[]){
+      if(!m.root.visible||m.skill!=='cannon')continue;
+      const p=m.root.position;
+      path('flux',m.origin,p,1,clock,.244,(m.serial||0)*.11,.91);
+      volume('flux',p,dir,.32,2,.5,1,false,.16);
+    }
+  }
+  // Follow the projectile in its local frame for a fully rotatable close-up.
+  // This uses the very same material, filaments, trail and impact as play.
+  function inspect(kit,phase,k,yaw,pitch){
+    const target=mark.set(0,0,0),d=aim.set(Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch),Math.sin(yaw)*Math.cos(pitch));
+    if(phase===2){
+      a.copy(d).multiplyScalar(-4.2);
+      path(kit,a,target,1,clock,.89,.23,.96);
+    }
+    const r=phase===0?.37+.53*k:phase===3?.5+.33*sqrt(k):phase===5?1.31:phase===4?.88+.29*k:.93;
+    volume(kit,target,d,r,phase,k,phase===4?1-k:phase===3?1-k*k*.72:1,false,.23,phase===0?k:1);
+  }
+  function dispose(){
+    grab?.dispose();
+    for(const slot of pool)slot.material=null;
+    for(const row of layers.values())for(const mat of row.list)mat.dispose();
+    layers.clear();
+    if(!pool.length)g.dispose();
+  }
+  return {begin,finish,draw,charge,shield,field,clear,inspect,dispose,get active(){return !!(used||embers.length||wards.size)}};
+}
+
+return {SPELLS,createArcana};
+})();
+
 // --- kitfx.js ---
 const {createKitFx}=(()=>{
+
+
 
 
 
@@ -22149,7 +23514,7 @@ const V=T.Vector3,TAU=Math.PI*2;
 const X=new V(1,0,0),Y=new V(0,1,0),Z=new V(0,0,1);
 const white=new T.Color(0xfff9df),ember=new T.Color(0xff9634),ink=new T.Color(0x201e44);
 const tones={
-  ranger:[0xffaf20,0xffedb2],ace:[0xffc549,0xd18aff],flux:[0x21dceb,0xb7ffff],
+  ranger:[0xffaf20,0xffedb2],ace:[0x975cff,0xeccfff],flux:[0x21dceb,0xb7ffff],
   ronin:[0xff3255,0xffd5a5],drake:[0x1af49e,0xffb647],shade:[0x9165ef,0xeedcff],
   nox:[0xbc6aff,0xffaeeb],aegis:[0x40ffb4,0xffce6e]
 };
@@ -22192,7 +23557,7 @@ function batch(scene){
   let count=0;
   function vertex(v,c,a){
     pos.setXYZ(count,v.x,v.y,v.z);
-    rgba.setXYZW(count++,c.r,c.g,c.b,a);
+    rgba.setXYZW(count++,c.r,c.g,c.b,a*.47);
   }
   // Sample the opaque texel for hard facets, a diameter for feathered
   // ribbons and the whole falloff for light. All three share the draw.
@@ -22217,6 +23582,9 @@ function batch(scene){
 
 function createKitFx(scene,camera,player){
   const queue=[],power=new Map();
+  // Allocate GPU resources on the first rendered frame. In particular,
+  // headless matches must not draw Three UUIDs from the simulation RNG.
+  let arc;
   let buffer,local=0,roster;
   const eye=camera.position,right=new V(),up=new V(),forward=new V(),root=new V();
   const axis=new V(),side=new V(),vertical=new V(),view=new V(),muzzle=new V();
@@ -22341,6 +23709,7 @@ function createKitFx(scene,camera,player){
       const flat=dist*Math.cos(pitch),cs=Math.cos(yaw),sn=Math.sin(yaw);
       focus.set(p.x+.095*cs-sn*flat,p.y+(p.eye??1.62)*.89+dist*Math.sin(pitch),p.z-.095*sn-cs*flat);
     }
+    arc.charge(p,focus,progress,own);
     const h=halfScreen(focus),r=Math.min(.246,h*(own?.115:.175));
     const spin=progress*5.7,size=r*(.31+.69*progress);
     for(let i=0;i<16;i++){
@@ -22713,7 +24082,7 @@ function createKitFx(scene,camera,player){
   }
   function flare(f,t,col,accent){
     const fade=1-t*t;
-    if(f.kind==='impact'){
+    if(f.kind==='impact'||f.kind==='ray'){
       const end=f.end,r=Math.min(.18*halfScreen(end),(f.kit==='flux'?1.04:.68)*(.7+.6*t));
       const n=f.kit==='flux'?6:f.kit==='ace'?3:f.kit==='drake'?5:4;
       core(end,r*.72,col,accent,fade*.73);
@@ -22793,7 +24162,8 @@ function createKitFx(scene,camera,player){
     else if(m.type==='shot'){
       const kit=m.skill==='cannon'?'flux':m.skill==='blade'?'ronin':m.skill;
       if(kit==='flux'||kit==='ace'||kit==='drake'||kit==='ronin'&&m.hits?.length){
-        add('impact',kit,m.id,self,m.end,m.end,.29);
+        if(kit==='drake'&&xyz(m.from))add('ray',kit,m.id,self,m.from,m.end,.31);
+        else add('impact',kit,m.id,self,m.end,m.end,.29);
       }
       for(const h of m.hits||[])if(h.absorbed&&h.id!==self){
         add('impact','aegis',h.id,self,h.at,h.at,h.broken?.36:.18);
@@ -22820,28 +24190,40 @@ function createKitFx(scene,camera,player){
     }
     for(const id of power.keys())if(!roster.some(p=>p.id===id))power.delete(id);
   }
-  function step(dt,players,self=0,raid=false){
+  function step(dt,players,self=0,raid=false,state=null,missiles=null,focusQ=0){
+    arc??=createArcana(scene,camera);
     roster=players;local=self;
     if(roster&&!raid)transitions();else power.clear();
     // At full party load retain all contacts and shield silhouettes,
     // saving vertices on curve subdivisions and loose embers instead.
     dense=queue.length>4;
-    const active=roster?.some(sustained);
-    if(!queue.length&&!active){buffer?.finish();return}
+    const charging=p=>!raid&&p.hp>0&&!p.paused&&(p.kit==='ace'||p.kit==='drake')&&p.power>KITS[p.kit].duration;
+    const active=roster?.some(p=>sustained(p)||charging(p)||focusQ&&p.id===self||p.previewCharge>0);
+    const fields=!raid&&(state?.holes?.length||state?.beams?.length||missiles?.some(m=>m.root.visible&&m.skill==='cannon'));
+    if(!queue.length&&!active&&!fields&&!arc.active){buffer?.finish();return}
+    arc.begin(dt,dense);
+    if(fields)arc.field(state,missiles);
     buffer??=batch(scene);
     right.copy(X).applyQuaternion(camera.quaternion);
     up.copy(Y).applyQuaternion(camera.quaternion);
     forward.copy(Z).applyQuaternion(camera.quaternion).negate();
     tan=Math.tan(camera.fov*Math.PI/360)/(camera.zoom||1);
-    if(active)for(const p of roster){
-      if(!sustained(p))continue;
+    if(roster)for(const p of roster){
+      if(p.hp<=0||p.active===false||p.paused||(!raid&&p.kit==='shade'&&p.power>0))continue;
+      if(raid)arc.shield(p,self);
+      const aim=p.id===self&&focusQ;
+      if(!sustained(p)&&!charging(p)&&!aim&&!p.previewCharge)continue;
       if(p.id!==self){
         if(!Number.isFinite(p.x+p.y+p.z))continue;
         if(root.set(p.x,p.y,p.z).distanceToSquared(eye)>far*far)continue;
       }
       if(p.allyShield>0&&p.shieldTime>0)barrier(p);
       const total=PVE_KITS[p.pveKit]?.cast;
-      if(p.castLeft>0&&total>0)charge(p,clamp(1-p.castLeft/total));
+      if(charging(p)){
+        const d=p.kit==='ace'?ACE_CAST:DRAKE_CAST;
+        charge({...p,pveKit:p.kit},clamp(1-(p.power-KITS[p.kit].duration)/d));
+      }else if(p.castLeft>0&&total>0)charge(p,clamp(1-p.castLeft/total));
+      else if((aim||p.previewCharge)&&PVE_KITS[p.pveKit])charge(p,p.previewCharge||aim);
     }
     let allied=0;
     for(let i=queue.length-1;i>=0;i--){
@@ -22866,6 +24248,8 @@ function createKitFx(scene,camera,player){
         const intensity=guard?Math.max(fade,.39+.115*Math.sin(f.age*6))*clamp((1-t)*6):fade;
         edge(kit,1-fade,intensity);
       }
+      source(f);
+      arc.draw(f,muzzle,root);
       if(f.kind==='cut')slash(f,t,col,accent);
       else if(f.kind==='void')well(f,t,col,accent);
       else if(!pve)flare(f,t,col,accent);
@@ -22882,12 +24266,12 @@ function createKitFx(scene,camera,player){
       }
     }
     if(allied)edge('aegis',1,allied);
-    buffer.finish();
+    buffer.finish();arc.finish();
   }
   function clear(){
-    queue.length=0;power.clear();roster=null;buffer?.finish();
+    arc?.clear();queue.length=0;power.clear();roster=null;buffer?.finish();
   }
-  return {pve,event,step,clear};
+  return {pve,event,step,clear,dispose:()=>arc?.dispose()};
 }
 
 return {createKitFx};
@@ -22994,7 +24378,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     room=session;life=0;resumeDrake=false;nextPose=0;killName='';localFlight=null;
     patientId=null;stats.rescue=null;kitFx.clear();
     stats.pveKit=room&&!raid?null:pveKit(restore?.pveKit??choice);
-    stats.pveTime=stats.pveCd=0;resetCharge(stats);
+    stats.pveTime=stats.pveCd=stats.focusQ=0;stats.targets=null;resetCharge(stats);
     stats.qDamage=restore?.qDamage??0;stats.waveDamage=0;
     player.pveKit=stats.pveKit;player.pveTime=0;
     stats.shields=null;stats.armorRegen=false;
@@ -23063,10 +24447,38 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     if(self){
       const def=PVE_KITS[m.kit];
       if(!m.points.length&&def.damage.length&&!def.guard)ui.toast(def.ability+'  ·  Kein Treffer');
-      else if(def.guard)ui.toast(def.ability+'  ·  '+def.duration+' s');
+      else if(def.guard)ui.toast(def.ability+'  ·  '+String(def.duration).replace('.',',')+' s');
       lightShake=.005;
     }
     for(const hit of m.hits)raid?.feedback(hit,self);
+  }
+  // V only previews. It never sends positions, targets or requests to the
+  // referee and cannot acquire through a shutter. Q always resamples.
+  function focusTargets(dt,held){
+    if(!held){stats.focusQ=0;stats.targets=null;return}
+    const p=player.position,id=room?.id??0;
+    stats.focusQ=Math.min(.92,(stats.focusQ||0)+dt*3.1);
+    const actor={id,pveKit:stats.pveKit,x:p.x,y:p.y,z:p.z,yaw,pitch,eye:player.eyeHeight};
+    const view=previewPve(actor,{boxes:arena.boxes,raid:raid?.targeting,bots:bots.bots});
+    if(!view)return;
+    const marks=stats.targets=[];
+    camera.updateMatrixWorld();
+    function mark(pos,label,ally){
+      pos.project(camera);
+      if(pos.z>=1||pos.z<=-1||Math.abs(pos.x)>.97||Math.abs(pos.y)>.96)return;
+      marks.push({left:50+50*pos.x,top:50-50*pos.y,label,ally});
+    }
+    view.selected.forEach(({pos},i)=>mark(pos,i+1,false));
+    let mates=0;
+    if(actor.pveKit==='aegis'&&room){
+      const team=barrierTargets(actor,room.state.players,arena.boxes);
+      mates=team.length;
+      for(const q of team)mark(new V(q.x,q.y+1,q.z),'+',true);
+    }
+    const n=view.selected.length;
+    const type={nox:'Sog',ace:'Kette',ronin:'Klingen',drake:'Feuerkegel',flux:'Impuls',aegis:'Lichtimpuls',ranger:'Präzision',shade:'Schatten'};
+    const count=n===1?'1 Ziel':n+' Ziele';
+    stats.sight=type[view.kit]+' · '+count+(actor.pveKit==='aegis'&&room?' · '+mates+(mates===1?' Schild':' Schilde'):'');
   }
   function abilityPve(release=false){
     if(stats.hp<=0||stats.countdown||stats.startIn||stats.raid?.pose?.dead)return;
@@ -23590,6 +25002,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   }
   function update(dt,keys,input={}){
     if(finished)return;
+    stats.targets=null;
     dt=Math.max(.00001,Math.min(dt,.07));
     time+=dt;padDelay-=dt;iframes-=dt;
     vortex?.step(dt,camera);trails.step(dt);grenadeView?.step(dt);pulse?.step(dt);stats.go=Math.max(0,stats.go-dt);
@@ -23735,7 +25148,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     const special=helping||room&&((stats.kit!=='shade'&&stats.kit!=='aegis'&&stats.power>0)||stats.burst>0||stats.swing>0||heldAfterBlade||releaseCast);
     const w=stats.weapon=guns.update(dt,{
       ...input,toss:time-thrownAt,blocked:!!special,fire:special?false:input.fire,aim:special?false:input.aim,
-      focusQ:stats.castLeft>0?1-stats.castLeft/PVE_KITS[stats.pveKit].cast:0,
+      focusQ:stats.castLeft>0?1-stats.castLeft/PVE_KITS[stats.pveKit].cast:(stats.focusQ||0)*.45,
       moving:player.speed>.2,speed:player.speed,grounded:player.grounded,vertical:player.velocity.y
     });
     if(!special&&!w.ammo&&!w.reserve&&input.fire&&time%2<.08)ui.toast(raid?'Leer  ·  E für gelbe Munitionskisten':'Leer  ·  Neue Waffe mit E aufnehmen');
@@ -23743,6 +25156,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     camera.rotation.set(clamp(pitch+w.pitch+shake,-MAX_PITCH,MAX_PITCH),yaw+w.yaw,Math.sin(time*47)*lightShake,'YXZ');
     const fov=localFlight?Math.min(112,settings.fov+14):2*Math.atan(Math.tan(settings.fov*Math.PI/360)/w.zoom)*180/Math.PI;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+    focusTargets(dt,(!room||raid)&&!helping&&!stats.countdown&&stats.hp>0&&!stats.pveCd&&keys.has('KeyV'));
     if(room){
       if(time>=nextPose){send('pose',helping?{aid:patientId}:{});nextPose=time+(localFlight?.025:.033)}
       updateRangers(dt);
@@ -23788,7 +25202,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     if(camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix()}
     const dt=clamp(time-fireTime,0,.1);
     if(!room)Object.assign(soloPose[0],{x:player.position.x,y:player.position.y,z:player.position.z,eye:player.eyeHeight,hp:stats.hp,pveKit:stats.pveKit,castLeft:stats.castLeft,pveTime:stats.pveTime,yaw,pitch});
-    kitFx.step(dt,room?.state?.players??soloPose,room?.id??0,!room||!!raid);
+    kitFx.step(dt,room?.state?.players??soloPose,room?.id??0,!room||!!raid,room?.state,trails.flights,stats.focusQ);
     fireView?.step(dt,camera,guns,arena.boxes);fireTime=time;
     const light=lighting.before(renderer,camera,renderTime);haze(renderTime,camera);
     loot.draw(camera);
@@ -23840,7 +25254,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   // Procedural maps are replaced on a new run. Release their GPU objects
   // once, including text textures on signs, instances and shadow targets.
   function dispose(){
-    lighting.dispose();
+    kitFx.dispose();lighting.dispose();
     const resources=new Set();
     for(const root of [scene,guns.scene,dragonView?.scene]){
       root?.traverse(o=>{
@@ -24076,7 +25490,7 @@ const template = `
   <section id="rf-controls" role="dialog" aria-modal="true" aria-labelledby="rf-key-title" hidden>
    <header><h2 id="rf-key-title">Steuerung</h2>${closeButton}</header>
    <div class="rf-bindings">${keys.map(([label, ...bindings]) => `<div><span>${label}</span>${bindings.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>
-   <p>Solo und im Koop wählst du vor dem Start einen Charakter. Q aktiviert seine PvE-Fähigkeit. Im Deathmatch gelten eigene Fähigkeiten und passive Boni.</p>
+   <p>Solo und im Koop wählst du vor dem Start einen Charakter. Halte V für die Zielvorschau und drücke Q für die Fähigkeit. Im Deathmatch gelten eigene Fähigkeiten und passive Boni.</p>
    <p>Du startest mit der PX-15 und zwei Granaten. Sie explodieren eine Sekunde nach dem Wurf. Alle 8 s kommt eine nach. Magenta markiert die Sniper mit 175 Grundschaden, Orange den Raketenwerfer. Grüne Pakete heilen dich vollständig, auch im Panzer. Im Deathmatch gewinnt, wer zuerst 15 Abschüsse hat. In der Himmelswerft gibt dir der Flugkern in der Mitte 4 s Flug mit 150 % Tempo. Steige mit Leertaste und sinke mit Shift.</p>
   </section>
   <section id="rf-options" role="dialog" aria-modal="true" aria-labelledby="rf-opt-title" hidden>
@@ -35962,7 +37376,7 @@ const {runComparison}=(()=>{
 // The standalone build injects an isolated version of the original renderer.
 // Both versions get the same context, resolution, seed, fixed timestep, lens
 // and camera poses. Keep the renderer on-screen to avoid background throttling.
-async function runComparison(v30,v35,q){
+async function runComparison(v30,v36,q){
   const noop=()=>{},raf=()=>new Promise(r=>requestAnimationFrame(r));
   const size=[1280,720],aspect=size[0]/size[1],seed=17319;
   const jobs=[['canyon','Brücke',true],['canyon','Verladehof'],['forge','Reaktor'],['canyon','Einsatzteam',true,true],['forge','Patrouille',true,false,true],['market','Brunnen'],['skyport','Flugdeck']];
@@ -35983,7 +37397,7 @@ async function runComparison(v30,v35,q){
   @media(max-width:680px){#rf-lab section{grid-template-columns:1fr}}
   </style><div><header>RIFTFALL &nbsp; / &nbsp; WERKSTATT <a href="#">Zurück zum Spiel</a></header>
    <h1>Grafikvergleich</h1>
-   <p>Version 30 und 35 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
+   <p>Version 30 und 36 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
    <div role="status"></div><progress max="${jobs.length*2}" value="0"></progress><section></section>
    <p>Gemessen werden sichtbare Browserframes der Kamerafahrt, einschließlich Schatten und Waffe in der Egoansicht. Die Bildwiederholrate des Bildschirms kann den Wert begrenzen. Die Patrouille zeigt eine aktive PvE-Begegnung mit einem Simulationsschritt pro Bild. Argos bewegt sich in der Reaktorvorschau. In den übrigen Szenen bleibt die Gegner-KI aus.</p></div>`;
   document.body.appendChild(page);
@@ -36006,11 +37420,11 @@ async function runComparison(v30,v35,q){
     };
     for(const [arenaId,view,fp,squad,patrol] of jobs){
       put(gallery,'h2',MAPS[arenaId]+' · '+view);
-      const builds=[[30,v30],[35,v35]];
+      const builds=[[30,v30],[36,v36]];
       for(let k=0;k<builds.length;k++){
         const [ver,{build,rangers}]=builds[k];
         let squadView;
-        const label='Version '+ver+(ver===35?' · '+quality:'');
+        const label='Version '+ver+(ver===36?' · '+quality:'');
         status.textContent='Messung '+(progress.value+1)+' von '+progress.max+' · '+view+' · '+label+' · Tab im Vordergrund lassen';
         const tile=put(gallery,'figure','');tile.appendChild(canvas);
         const description=put(tile,'figcaption',label);
@@ -36128,6 +37542,7 @@ const {createShowroom,showModels}=(()=>{
 
 
 
+
 // The preview drives the same renderer, outfit selection, weapon sockets and
 // IK as a remote player. It has no connection to a lobby, score or training.
 function createShowroom(){
@@ -36189,7 +37604,7 @@ function buildPicker(){
   const suits=Object.keys(PVE_KITS),title=id=>PVE_KITS[id].name;
   page.innerHTML=`
     <canvas tabindex="0" aria-label="Figur mit Maus oder Pfeiltasten drehen"></canvas>
-    <header><span>RIFTFALL <i>/</i> CHARAKTERAUSWAHL</span><button type="button" class="exit">← &nbsp; Zurück</button></header>
+    <header><span>RIFTFALL <i>/</i> CHARAKTERAUSWAHL</span><button type="button" class="magic" aria-pressed="false">Magie</button><button type="button" class="exit">← &nbsp; Zurück</button></header>
     <section>
       <div class="identity" aria-live="polite"><small></small><h1></h1></div>
       <nav aria-label="Charakter auswählen">${suits.map(id=>'<button type="button" data-kit="'+id+'" style="--suit:'+PVE_KITS[id].color+'">'+
@@ -36199,6 +37614,9 @@ function buildPicker(){
         <p></p>
       </div>
     </section>
+    <div class="phases" role="group" aria-label="Magie in Zeitlupe" hidden>
+      <button type="button" class="gather">Laden</button><button type="button" class="travel">Flug</button><button type="button" class="impact">Treffer</button><button type="button" class="ward">Schutz</button>
+    </div>
     <footer>
       <button type="button" class="confirm"></button>
       <span class="drag">↔ &nbsp; Zum Drehen ziehen</span>
@@ -36212,11 +37630,30 @@ function buildPicker(){
   const canvas=$('canvas'),status=$('[role=status]'),gun=$('select'),frame=$('.frame'),test=$('.test');
   const start=Math.PI-.74;
   let kit='ranger',yaw=start,full=false,active=null,prior,job,play,fx,paint,preview;
-  let pointer=null;
+  let pointer=null,magic=false,angle=.51,tilt=.17,cycle=0,mode=2;
+  const panel=$('.phases'),toggle=$('.magic');
+  const stages=['.gather','.travel','.impact','.ward'].map((sel,i)=>[$(sel),[0,2,3,5][i]]);
+  function inspect(phase){
+    mode=phase;cycle=0;
+    for(const [b,index] of stages)b.setAttribute('aria-pressed',String(index===mode));
+  }
+  for(const [b,index] of stages)b.onclick=()=>inspect(index);
+  function display(on){
+    magic=on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent=on?'Figur':'Magie';
+    panel.hidden=!on;frame.hidden=gun.hidden=on;
+    page.dataset.magic=on?'on':'off';
+    canvas.setAttribute('aria-label',on?'Magie mit Maus oder Pfeiltasten drehen':'Figur mit Maus oder Pfeiltasten drehen');
+    toggle.title=on?'Zurück zum Charakter':'Magie in 3D ansehen';
+    inspect(2);fx?.clear();
+  }
+  toggle.onclick=()=>{display(!magic);choose(kit)};
   gun.value='ar';
   const choose=id=>{
     kit=id;fx?.clear();
-    if(preview)preview.castLeft=preview.allyShield=preview.shieldTime=0;
+    $('.ward').hidden=!(kit==='aegis'||kit==='shade');
+    if(mode===5&&$('.ward').hidden)inspect(2);
+    cycle=0;
+    if(preview)preview.previewCharge=preview.castLeft=preview.allyShield=preview.shieldTime=0;
     const def=PVE_KITS[id];
     page.style.setProperty('--tone',def.color);
     $('h1').textContent=def.name;
@@ -36246,7 +37683,7 @@ function buildPicker(){
     root.inert=true;root.hidden=true;page.hidden=false;
     $('.confirm').textContent=options.action+'   →';
     $('.exit').textContent=options.back||'←  Zurück';
-    yaw=start;full=false;zoom();choose(pveKit(options.selected));
+    yaw=start;angle=.51;tilt=.17;full=false;display(!!options.magic);zoom();choose(pveKit(options.selected));
     $('nav button[aria-pressed=true]').focus({preventScroll:true});
     paint?.();
     return ()=>{if(active===options)close()};
@@ -36265,12 +37702,24 @@ function buildPicker(){
   frame.onclick=()=>{full=!full;zoom()};
   canvas.onpointerdown=e=>{
     if(pointer!==null||e.button!==0)return;
-    pointer={id:e.pointerId,x:e.clientX,angle:yaw};canvas.setPointerCapture(e.pointerId);
+    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,angle:magic?angle:yaw,tilt};canvas.setPointerCapture(e.pointerId);
   };
   canvas.onlostpointercapture=()=>{pointer=null};
-  canvas.onpointermove=e=>{if(pointer?.id===e.pointerId)yaw=pointer.angle+(e.clientX-pointer.x)*.012};
-  canvas.ondblclick=()=>{yaw=start};
+  canvas.onpointermove=e=>{
+    if(pointer?.id!==e.pointerId)return;
+    const a=pointer.angle+(e.clientX-pointer.x)*.012;
+    if(magic){angle=a;tilt=Math.max(-1.5,Math.min(1.5,pointer.tilt+(pointer.y-e.clientY)*.009))}
+    else yaw=a;
+  };
+  canvas.ondblclick=()=>{yaw=start;angle=.51;tilt=.17};
   canvas.onkeydown=e=>{
+    if(magic){
+      if(e.key.startsWith('Arrow'))e.preventDefault();
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft')angle+=e.key==='ArrowRight'?.2:-.2;
+      if(e.key==='ArrowUp'||e.key==='ArrowDown')tilt+=e.key==='ArrowUp'?.15:-.15;
+      if(e.key==='Home'){angle=.51;tilt=.17}
+      return;
+    }
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();yaw+=e.key==='ArrowRight'?.2:-.2}
     if(e.key==='Home')yaw=start;
   };
@@ -36295,8 +37744,8 @@ function buildPicker(){
       };
       play=()=>{
         if(!active)return;
-        fx.clear();player.pveKit=kit;player.castLeft=PVE_KITS[kit].cast||0;
-        if(!player.castLeft)release();
+        if(magic){inspect(-1);return}
+        fx.clear();player.pveKit=kit;player.castLeft=PVE_KITS[kit].cast||.14;player.previewCharge=0;
       };
       test.disabled=false;test.onclick=play;
       const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
@@ -36311,6 +37760,36 @@ function buildPicker(){
       // is used as a backdrop. The entire foreground is the live game rig.
       const landscape=document.createElement('canvas'),ctx=landscape.getContext('2d');
       let width=0,height=0,center=0,last=0;
+      const lab=new T.Scene(),lens=new T.PerspectiveCamera(26,1,.04,24);
+      const volume=createArcana(lab,lens,true);lab.userData.quality=3;
+      const sky=document.createElement('canvas'),s=sky.getContext('2d');
+      sky.width=1600;sky.height=960;
+      const grad=s.createRadialGradient(1030,475,14,1030,475,850);
+      grad.addColorStop(0,'#1b2e44');grad.addColorStop(.54,'#0e1a2a');grad.addColorStop(1,'#080e18');
+      s.fillStyle=grad;s.fillRect(0,0,1600,960);
+      for(let i=0;i<800;i++){
+        const x=(i*.618034%1)*1600,y=(i*.31371%1)*960,r=.34+1.6*(i*.124868%1)**6;
+        s.fillStyle=i%8?'#8ebcff59':'#ffe6b0bd';s.fillRect(x,y,r,r);
+      }
+      lab.background=new T.CanvasTexture(sky);lab.background.colorSpace=T.SRGBColorSpace;
+      function study(dt,save){
+        cycle+=dt;
+        const ratio=width/height;
+        lens.position.set(0,0,9.7*Math.max(1,1.08/ratio));
+        lens.setViewOffset(ratio,1,save?0:-ratio*center,0,ratio,1);
+        lens.updateMatrixWorld();
+        const t=cycle%3.78;
+        let phase=mode,k=cycle%1;
+        if(mode===-1){
+          [phase,k]=t<.84?[0,t/.84]:t<1.04?[1,(t-.84)/.2]:t<2.36?[2,(t-1.04)/1.32]:t<3.09?[3,(t-2.36)/.73]:[4,(t-3.09)/.69];
+        }else if(mode===0)k=.5-.48*Math.cos(cycle*3.1);
+        else if(mode===5)k=Math.min(1,(cycle%2.1)*.86);
+        else if(mode===3)k=cycle/1.26%1;
+        volume.begin(dt*.64,false);
+        volume.inspect(kit,phase,k,angle,tilt);
+        volume.finish();
+        renderer.render(lab,lens);
+      }
       function resize(w,h,shift,photo=false){
         if(width===w&&height===h&&center===shift)return;
         width=w;height=h;center=shift;
@@ -36345,12 +37824,14 @@ function buildPicker(){
         const compact=matchMedia('(max-aspect-ratio: 11/10), (max-width: 720px)').matches;
         if(save)resize(1920,1080,.111,true);
         else resize(Math.max(1,Math.round(size.width*q)),Math.max(1,Math.round(size.height*q)),compact?0:.134);
+        if(magic){study(dt,save);return}
         stage(dt,width/height,kit,gun.value,yaw,full,center,save);
         if(player.castLeft>0){
           player.castLeft=Math.max(0,player.castLeft-dt*.72);
+          if(!PVE_KITS[kit].cast)player.previewCharge=player.castLeft?1-player.castLeft/.14:0;
           if(!player.castLeft)release();
         }
-        fx.step(dt*(PVE_KITS[kit].duration<1.1?.45:1),roster,-1,true);
+        fx.step(dt*.52,roster,-1,true);
         renderer.render(scene,camera);
       }
       // Use the actual clicked link with a short blob URL. Some embedded
@@ -36364,7 +37845,7 @@ function buildPicker(){
           const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
             Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
           const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
-          save.download='Riftfall-'+title(kit)+'-35.png';save.href=url;
+          save.download='Riftfall-'+title(kit)+(magic?'-Magie':'')+'-36.png';save.href=url;
           setTimeout(()=>{if(save.href===url)save.href='#modelle';URL.revokeObjectURL(url)},60000);
           status.hidden=true;
         }catch(err){
@@ -36455,10 +37936,11 @@ window.addEventListener('storage',e=>{
 });
 function choosePve(context,action,accept,initial=chosen,free=false,waves=false){
   if(picking||mode==='playing'||pendingLock)return;
-  picking=showModels({selected:initial,context,action,waves,free,back:free?'←  Zum Spiel':'←  Zurück',
+  const magic=free&&location.hash==='#magie';
+  picking=showModels({magic,selected:magic?new URL(location.href).searchParams.get('klasse')||'nox':initial,context,action,waves,free,back:free?'←  Zum Spiel':'←  Zurück',
     closed(){
       picking=null;
-      if(free&&location.hash==='#modelle'){
+      if(free&&['#modelle','#magie'].includes(location.hash)){
         const url=new URL(location.href);url.hash='';history.replaceState(null,'',url.href);
       }
     },
@@ -36560,7 +38042,7 @@ function lockFailed(ticket,unsupported=false){
     : 'Klicke auf „Maus aktivieren“ und erlaube die Maussteuerung, falls dein Browser fragt. In einer Vorschau kann die Sperre blockiert sein. Öffne dann die heruntergeladene Datei direkt in Chrome.';
   lockAgain.hidden=unsupported;
   keyboardStart.hidden=(lobby.session?.state?.arena||ui.el.soloMap.dataset.map)!=='forge';
-  if(!keyboardStart.hidden)byId('lock-detail').textContent='Öffne das Spiel für die Maus direkt in Chrome. Du kannst den Boss auch mit der Tastatur bekämpfen. Bewege dich mit WASD, ziele mit den Pfeiltasten und schieße mit X. Q aktiviert deine Fähigkeit, F heilt dich, E nimmt Waffen und Munition auf, G wirft Granaten.';
+  if(!keyboardStart.hidden)byId('lock-detail').textContent='Öffne das Spiel für die Maus direkt in Chrome. Du kannst den Boss auch mit der Tastatur bekämpfen. Bewege dich mit WASD, ziele mit den Pfeiltasten und schieße mit X. Halte V für die Zielvorschau. Q aktiviert deine Fähigkeit, F heilt dich, E nimmt Waffen und Munition auf, G wirft Granaten.';
   (unsupported?lockCancel:lockAgain).focus({preventScroll:true});
 }
 function lockGranted(ticket){
@@ -36590,7 +38072,7 @@ function enterGame(keysOnly){
   lobby.hide();
   setMode('playing');canvas.focus({preventScroll:true});
   last=0;slow=fast=frames=elapsed=0;hint.style.opacity=0;
-  if(fresh&&session?.state?.phase!=='countdown'){sfx.sound('wave');ui.toast(again?'Kontrollpunkt  ·  '+match.stats.checkpointName:match.raid?'Werk 09  ·  Q Fähigkeit  /  F heilen':session?'Deathmatch  ·  15 Abschüsse':'Welle 1 / 5')}
+  if(fresh&&session?.state?.phase!=='countdown'){sfx.sound('wave');ui.toast(again?'Kontrollpunkt  ·  '+match.stats.checkpointName:match.raid?'Werk 09  ·  V Ziele  /  Q Fähigkeit  /  F heilen':session?'Deathmatch  ·  15 Abschüsse':'Welle 1 / 5')}
   frameId=requestAnimationFrame(loop);
 }
 let driveOn=true,stillFrame=false;
@@ -36613,7 +38095,7 @@ function showFlight(on){
   ui.el.flightToggle.setAttribute('aria-pressed',String(on));
   ui.el.flightToggle.textContent=on?'Spinne testen':'Flug testen';
 }
-const forgeGuide='Fünf Hallen, bis zu '+patrolCount().total+' Gegner solo oder '+patrolCount(2).total+' im Koop. Mit E holst du in Halle 1 eine Waffe und in Halle 2 Munition. Q aktiviert deine Fähigkeit. Halte E, um Gefallenen aufzuhelfen.';
+const forgeGuide='Fünf Hallen, bis zu '+patrolCount().total+' Gegner solo oder '+patrolCount(2).total+' im Koop. Mit E holst du in Halle 1 eine Waffe und in Halle 2 Munition. V zeigt Ziele, Q aktiviert deine Fähigkeit. Halte E, um Gefallenen aufzuhelfen.';
 const experiments=[
   ['core','testCore','Kernexplosion · Du hast 3,2 Sekunden, um hinter einer Maschine in Deckung zu gehen. Wer den Kern bei der Explosion sehen kann, verliert 90 LP.'],
   ['ball','testBall','Rusher · 72 LP. Die Kugel wechselt die Richtung und springt. Du hast 0,84 Sekunden, um sie abzuschießen oder den Kreis zu verlassen.'],
@@ -36814,7 +38296,7 @@ window.addEventListener('keydown',e=>{
   }
   if(e.ctrlKey&&!(lobby.session&&match.stats.kit==='ronin'&&['KeyW','KeyS','KeyA','KeyD','Space'].includes(e.code)))return;
   if(e.code==='Tab'&&lobby.session){e.preventDefault();ui.rank(true);return}
-  if(['Space','KeyW','KeyS','KeyA','KeyD','KeyE','KeyR','KeyQ','KeyP','KeyF','KeyX','KeyG','ShiftLeft','ShiftRight','Escape','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault();
+  if(['Space','KeyW','KeyS','KeyA','KeyD','KeyE','KeyR','KeyQ','KeyV','KeyP','KeyF','KeyX','KeyG','ShiftLeft','ShiftRight','Escape','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault();
   keys.add(e.code);
   if(e.repeat)return;
   if(e.code==='Escape'||e.code==='KeyP')pause();
@@ -36862,8 +38344,8 @@ canvas.addEventListener('webglcontextrestored',()=>{fault.hidden=true;updateShad
 function openSelection(){
   if(mode==='menu'&&!lobby.session)choosePve('PvE','Für PvE übernehmen',()=>{},chosen,true);
 }
-window.addEventListener('hashchange',()=>{if(location.hash==='#modelle')openSelection()});
-if(typeof location!=='undefined'&&location.hash==='#modelle')openSelection();
+window.addEventListener('hashchange',()=>{if(['#modelle','#magie'].includes(location.hash))openSelection()});
+if(typeof location!=='undefined'&&['#modelle','#magie'].includes(location.hash))openSelection();
 else if(typeof location!=='undefined'&&location.hash==='#vergleich'&&typeof reference30==='function')
   runComparison(reference30(),{build:createMatch,rangers:createRangers},detailLevel(settings));
 
