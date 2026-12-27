@@ -932,9 +932,9 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 #rf-showroom header,#rf-showroom footer{position:absolute;left:var(--gap);right:var(--gap);display:flex;align-items:center;gap:12px}
 #rf-showroom header{top:4.6vh;justify-content:space-between;font-size:clamp(12px,1vw,17px);letter-spacing:.15em;font-weight:900;text-shadow:0 2px 6px #0009}
 #rf-showroom header i{color:#ffb331;font-size:1.55em;margin:0 .4em;vertical-align:-.08em}
-#rf-showroom :is(button,select){border:none;text-transform:uppercase;letter-spacing:.035em;font:800 clamp(12px,1vw,16px)/1 Arial,sans-serif;cursor:pointer;padding:0 1.2em;min-height:44px;background:#10202eee;color:#fff;clip-path:var(--clip);white-space:nowrap;transition:background .16s ease,color .16s ease}
-#rf-showroom :is(button,select):hover{background:#32485c}
-#rf-showroom :is(button,select):focus-visible{box-shadow:inset 0 0 0 3px #ffd67e;outline:none}
+#rf-showroom :is(button,select,a){border:none;text-transform:uppercase;letter-spacing:.035em;font:800 clamp(12px,1vw,16px)/1 Arial,sans-serif;cursor:pointer;padding:0 1.2em;min-height:44px;background:#10202eee;color:#fff;clip-path:var(--clip);white-space:nowrap;transition:background .16s ease,color .16s ease}
+#rf-showroom :is(button,select,a):hover{background:#32485c}
+#rf-showroom :is(button,select,a):focus-visible{box-shadow:inset 0 0 0 3px #ffd67e;outline:none}
 #rf-showroom section{position:absolute;top:50%;left:var(--gap);transform:translateY(-50%)}
 #rf-showroom small,#rf-showroom h1{font-weight:900;text-transform:uppercase;color:#ffbd4f;text-shadow:0 3px 14px #0e111992}
 #rf-showroom small{font-size:clamp(11px,min(2vh,1.08vw),16px);letter-spacing:.15em}
@@ -946,8 +946,8 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 #rf-showroom footer{bottom:4.6vh;justify-content:flex-end}
 #rf-showroom .drag{margin-right:auto;letter-spacing:.055em;text-shadow:0 2px 4px #0c0c13;color:#e3e7ea}
 #rf-showroom select{appearance:auto;-webkit-appearance:auto;background:#10202eee;color:white}
-#rf-showroom .save{background:#ffb52e;color:#141822}
-#rf-showroom .save:hover{background:#ffd163}
+#rf-showroom a.save{display:inline-flex;align-items:center;text-decoration:none;background:#ffb52e;color:#141822}
+#rf-showroom a.save:hover{background:#ffd163}
 #rf-showroom [role=status]{position:absolute;top:40%;left:52%;padding:1em;background:#0a1422;max-width:45%;line-height:1.4}
 @media (max-aspect-ratio:11/10),(max-width:720px){
  #rf-showroom{--gap:clamp(12px,3vw,28px);--head:clamp(96px,14vh,174px);--foot:clamp(122px,16vh,204px)}
@@ -963,13 +963,13 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
  #rf-showroom nav svg{width:clamp(24px,5vw,51px);max-height:4vh}
  #rf-showroom .drag{display:none}
  #rf-showroom footer{justify-content:center;bottom:clamp(10px,2.1vh,26px);gap:8px}
- #rf-showroom :is(footer,header) :is(button,select){padding:0 clamp(8px,2vw,17px);min-height:clamp(34px,4.5vh,46px);font-size:clamp(10px,2vw,14px)}
+ #rf-showroom :is(footer,header) :is(button,select,a){padding:0 clamp(8px,2vw,17px);min-height:clamp(34px,4.5vh,46px);font-size:clamp(10px,2vw,14px)}
 }
 @media (max-height:520px) and (min-aspect-ratio:11/10){
  #rf-showroom{--gap:2.4vw}
  #rf-showroom nav{width:234px;gap:4px}
  #rf-showroom nav button{font-size:11px;gap:6px;min-height:clamp(23px,8.5vh,38px)}
- #rf-showroom :is(footer,header) :is(button,select){min-height:30px;font-size:11px}
+ #rf-showroom :is(footer,header) :is(button,select,a){min-height:30px;font-size:11px}
  #rf-showroom h1{font-size:26px}
  #rf-showroom .drag{display:none}
 }
@@ -34207,7 +34207,7 @@ function createShowroom(){
   const arena={id:'canyon',boxes:[]};
   const models=createRangers({scene,arena,camera,ui:{}});
   const player={id:0,active:true,name:'',kit:'ranger',hp:100,life:1,eye:1.62,
-    power:0,x:0,y:0,z:0,pitch:-.245,yaw:Math.PI-.88,weapon:'ar'};
+    power:0,x:0,y:0,z:0,pitch:-.377,yaw:Math.PI-.74,weapon:'ar'};
   const key=new T.DirectionalLight(0xffdfb5,3.8);
   key.position.set(-4,5,3);key.target.position.set(0,1,0);key.castShadow=true;
   Object.assign(key.shadow.camera,{left:-1.6,right:1.6,top:1.6,bottom:-1.6,near:.8,far:11});
@@ -34218,20 +34218,26 @@ function createShowroom(){
   scene.add(key,key.target,sun,fill,new T.HemisphereLight(0xfffaff,0xf2bf9e,1.16));
   const pad=new T.Mesh(new T.PlaneGeometry(10,10),new T.ShadowMaterial({opacity:.34}));
   pad.rotation.x=-Math.PI*.5;pad.receiveShadow=true;scene.add(pad);
-  function stage(dt,ratio,kit,weapon,yaw,full,offset=0){
+  let helmet;
+  function stage(dt,ratio,kit,weapon,yaw,full,offset=0,photo=false){
     player.kit=kit;player.weapon=weapon;player.yaw=yaw;
     const crest=({nox:.34,drake:.224,ronin:.171,flux:.09,shade:.08,aegis:.134})[kit]||0;
-    const h=(full?(offset?2.56:2.28):1.47)+crest,wide=weapon==='dmr'?2.46:2.13;
+    const h=(full?(offset?2.56:2.28):1.17)+crest,wide=weapon==='dmr'?2.46:2.13;
     // Leave room for the class selector and the footer on landscape
     // screens. On a phone the controls sit outside the camera viewport.
     const fit=wide/Math.max(.49,ratio*(offset?.67:.96));
-    const framing=Math.max(h,full?fit:Math.min(fit,offset?2.22:2.02));
-    const at=(full?(offset?.845:.97):1.215)+crest*.50;
+    const close=(offset&&!photo?wide+.34:wide)/ratio;
+    const framing=Math.max(h,full?fit:Math.min(close,offset?2.16:2.02));
+    const at=(full?(offset?.845:.97):1.31-.23*(framing-h))+crest*.50;
     const dist=framing/(2*Math.tan(camera.fov*Math.PI/360));
     camera.position.set(0,at+(full?.32:-.31),dist);camera.lookAt(0,at,0);
     camera.setViewOffset(ratio,1,-ratio*offset,0,ratio,1);
     camera.updateMatrixWorld();
     models.step([player],-1,dt);
+    // At low ready, the Ranger looks up over the sight. Only the local
+    // showroom rig gets this pose. In a match the head follows aim.
+    helmet??=scene.getObjectByName('Helmet');
+    helmet.rotation.set(-.128,.158,-.036,'YXZ');
     scene.updateMatrixWorld(true);
   }
   return {scene,camera,stage};
@@ -34255,7 +34261,7 @@ async function showModels(){
       <span class="drag">↔ &nbsp; Zum Drehen ziehen</span>
       <select aria-label="Waffe">${Object.entries(WEAPONS).map(([id,w])=>'<option value="'+id+'">'+w.name+'</option>').join('')}</select>
       <button type="button" class="frame"></button>
-      <button type="button" class="save" disabled>Bild speichern &nbsp; ↓</button>
+      <a class="save" aria-disabled="true" download>Bild speichern &nbsp; ↓</a>
     </footer>
     <p role="status">Rüstung wird geladen …</p>`;
   document.body.appendChild(page);document.getElementById('rift-ui').hidden=true;
@@ -34266,7 +34272,7 @@ async function showModels(){
   window.addEventListener('keydown',e=>{
     if(e.key==='Escape')leave();
   });
-  const start=Math.PI-.88;
+  const start=Math.PI-.74;
   let kit='ranger',yaw=start,full=false;
   gun.value='ar';
   const choose=id=>{
@@ -34336,17 +34342,29 @@ async function showModels(){
     function draw(dt,save=false){
       const size=canvas.getBoundingClientRect(),q=Math.min(devicePixelRatio||1,2,2600/Math.max(1,size.width));
       const compact=matchMedia('(max-aspect-ratio: 11/10), (max-width: 720px)').matches;
-      if(save)resize(1920,1080,.095);
+      if(save)resize(1920,1080,.111);
       else resize(Math.max(1,Math.round(size.width*q)),Math.max(1,Math.round(size.height*q)),compact?0:.134);
-      stage(dt,width/height,kit,gun.value,yaw,full,center);
+      stage(dt,width/height,kit,gun.value,yaw,full,center,save);
       renderer.render(scene,camera);
     }
-    $('.save').disabled=false;
-    $('.save').onclick=()=>{
-      draw(.0001,true);
-      const link=document.createElement('a');
-      link.download='Riftfall-'+title(kit)+'-33.png';link.href=canvas.toDataURL('image/png');link.click();
-      draw(.0001);
+    // Use the actual clicked link with a short blob URL. Some embedded
+    // browsers silently ignore a detached link with a multi-MB data URL.
+    const save=$('.save');
+    save.href='#modelle';save.removeAttribute('aria-disabled');
+    save.onclick=e=>{
+      try{
+        draw(.0001,true);
+        const base64=canvas.toDataURL('image/png').split(',')[1];
+        const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
+          Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+        const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
+        save.download='Riftfall-'+title(kit)+'-33.png';save.href=url;
+        setTimeout(()=>{if(save.href===url)save.href='#modelle';URL.revokeObjectURL(url)},60000);
+        status.hidden=true;
+      }catch(err){
+        e.preventDefault();status.hidden=false;status.textContent='Bild konnte nicht gespeichert werden.';
+        console.error(err);
+      }finally{draw(.0001)}
     };
     status.hidden=true;
     function tick(now){
