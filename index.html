@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 29 · Nachtschicht</title>
+<title>RIFTFALL 30 · Auf der Jagd</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -221,6 +221,17 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 .rf-toggle input:checked { background: var(--gold) }
 .rf-toggle input:checked::after { transform: translateX(23px); background: var(--ink) }
 #rf-modal .rf-toggle { padding-bottom: 0 }
+#rf-modal .rf-learning {margin-top:16px;border-top:1px solid #d5e5f425}
+#rf-modal .rf-learning p {margin-top:8px;font-size:14px;line-height:1.4}
+#rf-modelRow {margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#071420b8;padding:12px 14px;border-left:3px solid #677b94}
+#rf-modelRow[data-active="true"] {border-color:#7ef4dc}
+#rf-modelRow small,#rf-modelRow b,#rf-modelRow span {display:block}
+#rf-modelRow small {text-transform:uppercase;letter-spacing:.13em;font-size:10px;color:#8fb0c6}
+#rf-modelRow b {margin:5px 0;font-size:15px}
+#rf-modelRow span {font:500 12px/1.3 system-ui,sans-serif;color:#c1d1e4}
+#rift-ui #rf-clearModel {padding:10px 12px;background:#24374a;font-size:11px;letter-spacing:.03em}
+#rift-ui #rf-clearModel:enabled:hover {color:var(--ink);background:var(--gold)}
+#rift-ui #rf-clearModel:disabled {opacity:.45;cursor:default}
 
 /* Live HUD */
 #rf-hud {
@@ -3353,52 +3364,171 @@ return {factorySector,FACTORY_GUNS,CRATE_ROUNDS,SHUTTER_TIME,timePerKill,supplyO
 })();
 
 // --- patrol.js ---
-const {createPatrol,station,createReinforcement,clearTo,patrolFocus,patrolPoint,separatePlant,containPatrol,kineticHit}=(()=>{
+const {patrolCount,createPatrol,station,createReinforcement,clearTo,patrolFocus,patrolPoint,separatePlant,containPatrol,kineticHit}=(()=>{
 
 
 const {min,max,hypot}=Math;
 
-// Schedule each patrol exactly once, one hall ahead of the team. Keeping
-// a fixed pool preserves part indices, ray history and packet sizes. Never
-// take a live slot from a nearby player, a warning or an unfinished blast.
-function createPatrol(arena,units,count,kind,launch){
-  const routes=[];
-  for(const [room,paths] of arena.patrols.entries()){
-    const n=kind==='air'?(count>1||room>=3?3:2):(count>1&&room>0||room===4?2:1);
-    for(const path of paths[kind].slice(0,n))routes.push({room,path,assigned:false});
+// Each row is [air patrols, rolling patrols, extra air, extra rolling].
+// The same budget feeds the host and the preview. No endless hall respawns.
+const solo=[[2,1,1,0],[2,1,2,0],[2,1,2,1],[3,1,1,1],[3,2,2,0]];
+const coop=[[3,1,1,0],[3,2,2,0],[3,2,2,0],[3,2,2,0],[3,2,2,1]];
+function patrolCount(count=1,room){
+  const plan=count>1?coop:solo;
+  let air=0,roll=0;
+  for(let i=0;i<plan.length;i++){
+    if(room!==undefined&&room!==i)continue;
+    const [a,b,c,d]=plan[i];air+=a+c;roll+=b+d;
   }
+  return {air,roll,total:air+roll};
+}
+
+// Connect the actual aisle intersections. A unit that loses sight of a
+// player can round a machine to check a report. It never needs a live
+// player position for route planning. The NN still drives the motors.
+function aisleGraph(hall,paths){
+  const points=[];
+  for(const path of paths)for(const p of path){
+    if(!points.some(q=>p[0]===q[0]&&p[1]===q[1]))points.push(p);
+  }
+  const walls=hall.modules.map(([x,z,w,d])=>[x-w*.5-.38,x+w*.5+.38,z-d*.5-.38,z+d*.5+.38]);
+  const dist=(a,b)=>hypot(a[0]-b[0],a[1]-b[1]);
+  function clear(a,b){
+    for(const box of walls){
+      let lo=0,hi=1;
+      for(let i=0;i<2;i++){
+        const d=b[i]-a[i],left=box[2*i]-a[i],right=box[2*i+1]-a[i];
+        if(Math.abs(d)<1e-6){
+          if(left>0||right<0){lo=2;break}
+        }else{
+          lo=max(lo,(d<0?right:left)/d);hi=min(hi,(d<0?left:right)/d);
+        }
+      }
+      if(lo<=hi)return false;
+    }
+    return true;
+  }
+  // These graphs have fewer than 20 nodes and are built once per hall.
+  const costs=points.map(a=>points.map(b=>clear(a,b)?dist(a,b):Infinity));
+  const n=points.length;
+  for(let k=0;k<n;k++)for(let i=0;i<n;i++)for(let j=0;j<n;j++)
+    costs[i][j]=min(costs[i][j],costs[i][k]+costs[k][j]);
+  return (u,goal)=>{
+    const start=[u.x,u.z];
+    if(clear(start,goal))return goal;
+    let best=Infinity,step=goal;
+    const tail=points.map(q=>clear(q,goal)?dist(q,goal):Infinity);
+    // A coarse sound cell can lie inside a solid object. In that case
+    // investigate the nearest usable aisle, never the object's centre.
+    if(!tail.some(Number.isFinite)){
+      let j=0;
+      for(let k=1;k<n;k++)if(dist(points[k],goal)<dist(points[j],goal))j=k;
+      tail[j]=0;
+    }
+    for(let i=0;i<n;i++){
+      const d=dist(start,points[i]);
+      if(d<1.15||!clear(start,points[i]))continue;
+      for(let j=0;j<n;j++){
+        const length=d+costs[i][j]+tail[j];
+        if(length<best){best=length;step=points[i]}
+      }
+    }
+    return step;
+  };
+}
+
+// Reserve fixed slots for hit history and packet sizes. Build the first
+// patrol one hall ahead, then release reinforcements on the room clock.
+// Keep a nearby player, a warning and an unfinished blast out of recycling.
+function createPatrol(arena,units,count,kind,launch){
+  const air=kind==='air',plan=count>1?coop:solo;
+  const rooms=arena.patrols.map((paths,i)=>{
+    const base=plan[i][air?0:1],extra=plan[i][air?2:3],hall=arena.halls[i];
+    const candidates=[];
+    for(const path of paths[kind])for(let j=0;j<path.length;j++){
+      if(Math.abs(path[j][0])<15)continue;
+      candidates.push([...path.slice(j),...path.slice(0,j)]);
+    }
+    return {i,hall,base,extra,candidates,paths:paths[kind],next:air?aisleGraph(hall,paths.air):null};
+  });
   let wing=0;
-  function slot(players,rooms,alternate=false){
+  function slot(players,mask,alternate=false){
     if(alternate){
       const preferred=units.findIndex((u,i)=>!u.hp&&i%2===wing);
       if(preferred>=0)return preferred;
     }
     const empty=units.findIndex(u=>!u.hp&&!u.blast);
     if(empty>=0)return empty;
-    return units.findIndex(u=>u.hp&&!u.reactor&&!(rooms&(1<<factorySector(u.homeZ)))&&!u.stage&&!u.warn&&!u.stagger&&!u.track&&!u.alarm&&
+    return units.findIndex(u=>u.hp&&!u.reactor&&!(mask&(1<<factorySector(u.homeZ)))&&!u.stage&&!u.warn&&!u.stagger&&!u.track&&!u.alarm&&
       players.every(p=>hypot(p.x-u.x,p.z-u.z)>35));
   }
-  function step(players,drop){
-    let rooms=0;
-    for(const p of players)rooms|=3<<factorySector(p.z);
+  // Prefer a screened side entrance. A visible reinforcement needs
+  // extra distance and descends from the catwalk before it can fire.
+  function flank(room,players){
+    let best=-Infinity,path=null;
+    for(const lane of room.candidates){
+      const [x,z]=lane[0],at={x,z,y:air?4.8:.51};
+      if(units.some(u=>(u.hp||u.blast)&&hypot(x-u.x,z-u.z)<2.6))continue;
+      let distance=Infinity,visible=false;
+      for(const p of players){
+        distance=min(distance,hypot(x-p.x,z-p.z));
+        if(clearTo(arena.boxes,at,p))visible=true;
+      }
+      if(distance<(visible?14:9))continue;
+      const score=(visible?0:30)-Math.abs(18-distance);
+      if(score>best){best=score;path=lane}
+    }
+    return path&&path.slice();
+  }
+  function step(players,drop,dt){
+    let occupied=0,active=0;
+    for(const r of rooms){r.since+=dt;r.hear-=dt}
+    for(const p of players){
+      const sector=factorySector(p.z),r=rooms[sector];
+      occupied|=1<<sector;
+      if(!r||p.hp<=0||p.protected||p.z>arena.soloStart[2]-5.5)continue;
+      active|=1<<sector;
+      // The entrance sensor flags an aisle, not a player. Loud steps
+      // give a coarse location at most once per second in the same room.
+      if(air&&!r.clock){r.report=[r.hall.entry,r.hall.z+26.75];r.since=0}
+      if(air&&r.hear<=0&&r.since>.7&&p.speed>3.7){
+        r.report=[max(-20,min(20,4*Math.round(p.x/4))),max(r.hall.z+2,min(r.hall.z+30,4*Math.round(p.z/4)))];
+        r.since=0;r.hear=1;
+      }
+    }
+    const mask=occupied|(occupied<<1);
     if(drop?.kind===kind){
-      const i=slot(players,rooms,kind==='air');
+      const i=slot(players,mask,air);
       if(i>=0){launch(i,drop.path,drop);wing=1-i%2}
     }
-    for(const route of routes){
-      if(route.assigned||!(rooms&(1<<route.room)))continue;
-      const [x,z]=route.path[0];
-      if(players.some(p=>hypot(x-p.x,z-p.z)<7.5))continue;
-      const i=slot(players,rooms);
-      if(i<0)break;
-      launch(i,route.path);
-      route.assigned=true;
+    for(const r of rooms){
+      if(!(active&(1<<r.i)))continue;
+      r.clock+=dt;
+      if(r.sent>=r.extra||r.clock<r.due)continue;
+      const i=slot(players,mask,air);
+      if(i<0)continue;
+      const path=flank(r,players);
+      if(!path){r.due=r.clock+.45;continue}
+      launch(i,path);wing=1-i%2;
+      if(air)units[i].y=4.8;
+      units[i].room=r;r.sent++;r.due=r.clock+2.85;
+    }
+    for(const r of rooms){
+      if(!(mask&(1<<r.i)))continue;
+      while(r.prepared<r.base){
+        const path=r.paths[r.prepared],[x,z]=path[0];
+        if(players.some(p=>hypot(x-p.x,z-p.z)<7.5))break;
+        const i=slot(players,mask);
+        if(i<0)return;
+        launch(i,path);units[i].room=r;r.prepared++;
+      }
     }
   }
   function reset(){
     wing=0;
-    for(const route of routes)route.assigned=false;
-    step([{x:arena.soloStart[0],z:arena.soloStart[2]}]);
+    for(const r of rooms)Object.assign(r,{sent:0,prepared:0,clock:0,due:air?(r.i===0?3.5:2.1):3.55,
+      since:Infinity,hear:0,report:null});
+    step([{x:arena.soloStart[0],z:arena.soloStart[2]}],null,0);
   }
   return {reset,step};
 }
@@ -3409,6 +3539,7 @@ function station(u,fresh,path,drop,arena){
   const [x,z]=path[0];
   Object.assign(u,fresh,{x,z,hp:fresh.maxHp,generation:u.generation+1,way:1,alarm:0,
     track:0,stagger:0,interrupt:false,home:path,homeZ:drop?0:z,investigate:null,legTime:0,
+    room:null,received:null,detour:null,reroute:0,
     reactor:!!drop,credited:false,safeZone:arena.soloStart[2]-5.5});
 }
 
@@ -3416,16 +3547,16 @@ function station(u,fresh,path,drop,arena){
 // Argos's flank, clear of machines, players and other escorts. If both rails
 // are busy, let the current escort finish instead of stacking new attackers.
 function createReinforcement(arena,pose,count){
-  let wait=4.5,air=true,phase=1,sign=1;
+  let wait=3.35,air=true,phase=1,sign=1;
   return (dt,players,overload)=>{
     const b=pose.body;
     if(pose.dormant||!b.hp||overload||pose.phase===2&&pose.fold<1)return;
     const target=players.find(p=>p.z<=22&&!p.protected&&p.hp>0);
     if(!target)return;
-    if(phase!==pose.phase){phase=pose.phase;wait=4.5;air=false}
+    if(phase!==pose.phase){phase=pose.phase;wait=3.35;air=false}
     if((wait-=dt)>0)return;
     const live=units=>units.filter(u=>u.hp&&u.reactor).length;
-    const fullAir=live(pose.units)>=(count>1?2:1),fullRoll=live(pose.rushers)>=1;
+    const fullAir=live(pose.units)>=(count>1?3:2),fullRoll=live(pose.rushers)>=1;
     wait=.55;
     if(fullAir&&fullRoll)return;
     if(fullAir||fullRoll)air=fullRoll;
@@ -3448,7 +3579,7 @@ function createReinforcement(arena,pose,count){
     if(!point)return;
     const drop={kind:air?'air':'roll',y:point.y,path:[[point.x,point.z],[sign*4,5],[0,-4],[-sign*4,5]]};
     air=!air;sign=-sign;
-    wait=(count>1?8.6:10.4)+(phase===1?1.1:0);
+    wait=(count>1?5.8:6.8)+(phase===1?.85:0);
     return drop;
   };
 }
@@ -3463,7 +3594,7 @@ function patrolFocus(u,players,boxes,dt){
   u.alarm=max(0,u.alarm-dt);
   u.stagger=max(0,u.stagger-dt);
   u.track=max(0,u.track-dt);
-  let nearest=u.reactor?64:u.alarm?35:u.r?13.5:18,enemy=null;
+  let nearest=u.reactor?64:u.alarm?39:u.r?14.5:32,enemy=null;
   for(const p of players){
     if(p.protected||p.hp<=0||u.reactor!==(p.z<=22))continue;
     if(!u.reactor&&(p.z>u.safeZone&&!u.alarm||Math.abs(p.z-u.homeZ)>32))continue;
@@ -3472,19 +3603,48 @@ function patrolFocus(u,players,boxes,dt){
     nearest=d;enemy=p;
   }
   if(enemy){
-    u.track=1.75;u.investigate=[enemy.x,enemy.z];u.legTime=0;
+    u.track=u.r?2:6;u.investigate=[enemy.x,enemy.z];u.legTime=u.reroute=0;
+    if(!u.r&&u.room&&factorySector(enemy.z)===u.room.i){
+      if(u.room.since>.2){
+        u.room.since=0;u.room.report=u.investigate;
+      }
+      u.received=u.room.report;
+    }
     return enemy;
+  }
+  // Radio sightings, door alerts and footsteps can send the patrol to
+  // investigate. Only the LOS check above can supply a live firing target.
+  if(!u.r&&u.room?.since<4.8&&u.room.report!==u.received){
+    const fix=u.room.report;
+    if(!u.investigate||hypot(fix[0]-u.investigate[0],fix[1]-u.investigate[1])>1.5)u.reroute=0;
+    u.track=max(u.track,4.8-u.room.since);u.received=u.investigate=fix;
   }
   return null;
 }
 function patrolPoint(u,dt){
   const path=u.home;
-  if(u.track&&u.investigate&&hypot(u.x-u.investigate[0],u.z-u.investigate[1])>1.3)return u.investigate;
-  let p=path[u.way];u.legTime+=dt;
-  if(hypot(p[0]-u.x,p[1]-u.z)<2.1||u.legTime>6){
-    u.way=(u.way+1)%path.length;u.legTime=0;p=path[u.way];
+  let goal=u.track&&u.investigate;
+  // A checked sighting is consumed. Sweep the nearest aisle rather
+  // than returning to the same point until the report expires.
+  if(goal&&hypot(u.x-goal[0],u.z-goal[1])<=1.3){
+    goal=u.investigate=null;u.reroute=u.legTime=0;
+    let best=Infinity;
+    for(let i=0;i<path.length;i++){
+      const d=hypot(path[i][0]-u.x,path[i][1]-u.z);
+      if(d<best){best=d;u.way=i}
+    }
   }
-  return p;
+  if(!goal){
+    goal=path[u.way];u.legTime+=dt;
+    if(hypot(goal[0]-u.x,goal[1]-u.z)<2.1||u.legTime>6){
+      u.way=(u.way+1)%path.length;u.reroute=u.legTime=0;goal=path[u.way];
+    }
+  }
+  if(!u.room?.next)return goal;
+  if((u.reroute-=dt)<=0||!u.detour||hypot(u.x-u.detour[0],u.z-u.detour[1])<1.2){
+    u.detour=u.room.next(u,goal);u.reroute=.38;
+  }
+  return u.detour;
 }
 // Keep hulls out of walls even if the impulse arrives at the edge of a
 // physics frame. Resolve along the shortest axis, preserving tangent speed.
@@ -3535,7 +3695,7 @@ function kineticHit(pose,i,dir,weapon,at){
   }
 }
 
-return {createPatrol,station,createReinforcement,clearTo,patrolFocus,patrolPoint,separatePlant,containPatrol,kineticHit};
+return {patrolCount,createPatrol,station,createReinforcement,clearTo,patrolFocus,patrolPoint,separatePlant,containPatrol,kineticHit};
 })();
 
 // --- movement.js ---
@@ -9529,8 +9689,16 @@ function setStride(model,w){
 return {setStride};
 })();
 
+// --- motionbrain.js ---
+const {MOTION_FEEDBACK}=(()=>{
+// 17 x 12 x 2 motion predictor, fitted steering readout. Reproduce in training/motion.
+const MOTION_FEEDBACK={"weights":[0.7582028,-0.2798943,0.491915,0.4367033,0.0121624,-0.1827037,1.3647329,0.0097769,1.4462591,-0.5327957,0.3063963,-0.3587852,-0.0866266,0.5301097,0.0441729,1.56995,0.8855528,0.8834093,0.181816,-0.4945562,-0.475748,0.634297,0.0702106,0.1212372,-0.3063025,0.1838387,0.1540233,0.0193123,0.4698629,0.2384278,0.2845875,-0.1648186,0.7637295,0.7507471,0.4954945,0.0495743,0.5560925,0.1277374,1.1723701,0.2096304,-0.6454878,0.2864191,-0.3176742,-1.0363347,0.6565427,0.451035,-1.1370048,-0.1349556,-1.4715847,0.573013,0.1312482,-0.0488098,-0.1305084,-0.1715351,0.4613971,-0.4909932,0.7160671,-0.4917672,0.4723326,-0.6613418,0.0314289,-0.8320243,-0.4287139,0.1017899,0.0173555,0.5897757,-0.0709382,1.984655,0.509414,-0.0430919,0.0042775,0.0070335,-0.1867908,0.1801172,-0.6899807,1.1930945,0.3190971,-0.1981319,-0.7469232,0.1735011,-1.0658205,0.3615495,-0.1909494,0.1222456,-1.0211823,1.7407132,0.4685869,0.691691,-0.1060019,0.0947954,-0.0094441,-0.5350034,-1.5300665,0.8602048,-0.5124335,-0.9343418,0.4724398,-0.0741073,0.299452,-0.977949,-0.0096967,0.1921568,0.0526974,0.6200609,0.7977317,-2.8694047,1.0820808,-0.8478623,0.3194312,-0.0920702,0.180221,-1.7697162,0.5615183,-0.0487708,0.3174232,-0.1961324,-0.2403516,-0.4502984,-0.3941185,0.4429796,0.8542267,0.098161,-0.6505361,1.1959842,2.2550955,-0.5243234,1.8358227,-0.0893729,-0.127608,0.7113439,0.8033817,0.3793481,-0.0549777,0.3227149,0.3287371,-0.0590186,-0.1029695,0.0852112,1.5979378,2.6918159,-0.0333814,0.0716837,-0.0125256,0.2329481,1.5181334,0.0488219,-0.0269237,-0.0315411,0.3482283,-1.5652166,0.4201541,-0.7262672,-0.1576945,0.0606905,0.1011453,-0.2475357,-0.053633,-0.9377545,-1.1123067,0.1583884,-2.4509565,0.0699022,-1.3896069,-1.055601,-0.0521093,-0.2593458,-0.192052,-1.6678597,0.3110909,0.9921302,0.0528093,0.2412656,0.2268239,-0.1390763,-0.2324452,0.7822536,0.6554063,-0.3883842,-0.1927774,0.8313287,-0.3106528,1.5578676,0.6928894,-0.0883486,0.0781398,0.0699606,-0.1271816,-1.5431324,0.5372857,-0.8866433,-0.273835,0.615634,-0.6506564,-0.0249597,0.1075233,-1.4564153,-0.0246648,-0.0244078,0.1998152,0.7518155,0.861236,-0.7247399,-0.2493933,-0.2433777,-0.260196,0.5212944,0.8663822,0.8445451,0.0547024,0.4072973,0.7489124,-0.0854519,0.026964,0.5499609,-0.233582,0.4219704,-0.2878512,2.4259566,0.2267994,-1.1072286,-0.3164026,0.8065579,-0.188819,0.3626181,0.6682246,0.621523,0.5157793,-0.091479],"gains":[-0.1174663,0.1706961,-0.3527926,2.9666633,-1.6661179,0.1937627,-0.0326756,-0.0136654]};
+
+return {MOTION_FEEDBACK};
+})();
+
 // --- argosphysics.js ---
-const {createArgosPhysics}=(()=>{
+const {JOINT_ARMOR,predictMotion,createArgosPhysics}=(()=>{
 
 // Motor and jet commands come from the neural policies. Ground reactions
 // and the short burn are the only sources of propulsion. SI units.
@@ -9566,14 +9734,30 @@ const KEEL=1.46;
 // Rigid struts, measured between pin centres. Keep a little play at each
 // joint stop so the bend plane remains defined on take-off and landing.
 const THIGH=1.86, SHIN=2.45, FAR=THIGH+SHIN-.001, NEAR=SHIN-THIGH+.001;
-function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT){
+const JOINT_ARMOR={hip:145,hinge:105};
+// Predict horizontal displacement over the next 0.4 seconds in the frame
+// of the requested step. The first 11 channels are unchanged by mirroring.
+// The last six, including lateral drift, change sign.
+function predictMotion(weights,input,out){
+  let forward=0,side=0;
+  for(let i=0;i<weights.length;i+=19){
+    let axis=0,lateral=0;
+    for(let j=0;j<11;j++)axis+=weights[i+j]*input[j];
+    for(let j=11;j<17;j++)lateral+=weights[i+j]*input[j];
+    const l=Math.tanh(axis-lateral),r=Math.tanh(axis+lateral);
+    forward+=weights[i+17]*(r+l)*.5;side+=weights[i+18]*(r-l)*.5;
+  }
+  out[0]=forward;out[1]=side;
+  return out;
+}
+function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,feedback=null){
   const b={...piece(930,270,Math.round(3500*scale),Math.round(1380*scale)),x:0,y:2.86,z:-3,
     yaw:0,pitch:0,roll:0,wp:0,wr:0,vx:0,vy:0,vz:0,omega:0,mass:0,contacts:0};
   const jointScale=Math.sqrt(scale);
   const legs=Array.from({length:6},(_,i)=>{
     const a=Math.PI/6+i*Math.PI/3,sx=Math.sin(a),sz=Math.cos(a);
-    return {sx,sz,hip:piece(66,18,Math.round(115*jointScale),Math.round(90*jointScale)),
-      hinge:piece(36,12,Math.round(90*jointScale),Math.round(65*jointScale)),
+    return {sx,sz,hip:piece(66,18,Math.round(115*jointScale),Math.round(JOINT_ARMOR.hip*jointScale)),
+      hinge:piece(36,12,Math.round(90*jointScale),Math.round(JOINT_ARMOR.hinge*jointScale)),
       base:xyz(),knee:xyz(),foot:{x:R*sx,y:.065,z:R*sz-3},cycle:i%2?-1:1,contact:0,
       dx:0,dz:0,reach:2.86,vx:0,vz:0,vl:0,motor:[0,0,0,0],power:0,sag:0,
       ground:0,anchorX:0,anchorZ:0,level:0};
@@ -9587,6 +9771,40 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT){
   const predict=model&&controller(model),x=new Float32Array(27),choose=model&&controller(model.plan);
   const obs=new Float32Array(16),read=model&&controller(model.tactics),features=new Float32Array(5);
   const {min,max,sin,cos,hypot}=Math;
+  // Measure displacement between consecutive 40 Hz motor decisions, after
+  // collisions, not the commanded speed. Clear the trace across idle time.
+  let prevX,prevZ,travelX=0,travelZ=0;
+  const sense=new Float64Array(17),prediction=new Float64Array(2);
+  function correct(d,nx,nz,here,grip,n,cx,cz){
+    if(prevX!==undefined){
+      travelX+=.135*(clamp((b.x-prevX)*40,-14,14)-travelX);
+      travelZ+=.135*(clamp((b.z-prevZ)*40,-14,14)-travelZ);
+    }
+    prevX=b.x;prevZ=b.z;
+    const along=unit((travelX*nx+travelZ*nz)/6);
+    const drift=unit((travelX*nz-travelZ*nx)/6);
+    let left=0,right=0;
+    for(let i=1;i<=3;i++){
+      const px=b.x+1.6*i*nx,pz=b.z+1.6*i*nz;
+      left=max(left,floor(px-2.1*nz,pz+2.1*nx)-here);
+      right=max(right,floor(px+2.1*nz,pz-2.1*nx)-here);
+    }
+    sense[0]=1;sense[1]=x[2];sense[2]=along;sense[3]=x[1];
+    sense[4]=grip/6;sense[5]=(6-n)/4;sense[6]=obs[0];sense[7]=unit(left+right);
+    sense[8]=obs[6];sense[9]=obs[4];sense[10]=obs[5];
+    sense[11]=drift;sense[12]=x[0];sense[13]=x[7];sense[14]=unit(right-left);
+    sense[15]=unit((cx*x[1]-cz*x[0])/n);sense[16]=unit((b.vx*nz-b.vz*nx)/6);
+    if(typeof feedback==='function'){feedback(sense,b,nx,nz);return 1}
+    predictMotion(feedback.weights,sense,prediction);
+    const f=prediction[0],z=prediction[1],w=feedback.gains;
+    // The fitted readout offsets a predicted slip and varies step length
+    // and effort. It cannot change body position, speed, or contact forces.
+    const delta=clamp(w[0]*z+w[1]*x[0]+w[2]*sense[14],-.75,.75);
+    const c=cos(delta),s=sin(delta),side=x[0];
+    x[0]=side*c+x[1]*s;x[1]=x[1]*c-side*s;
+    x[2]=unit((d-8.3+clamp(w[3]+w[4]*f,-4,4))/6);
+    return 1+clamp(w[5]+w[6]*f+w[7]*obs[0],-.15,.15);
+  }
   function weigh(){
     let total=mass(b);
     for(const leg of legs)total+=mass(leg.hip)+mass(leg.hinge);
@@ -9651,6 +9869,7 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT){
     x[8]=cx/n;x[9]=cz/n;x[10]=(6-n)/5;x[13]=unit((b.mass-1767)/225);
     x[19]=obs[5];x[21]=obs[6];
     for(let k=1;k<=4;k++)x[22+k]=+(mode===k);
+    const strideGain=feedback?correct(d,nx,nz,here,grip,n,cx,cz):1;
     const w=model.adapt,g=model.balance;
     const bearing=Math.atan2(x[0],x[1])/Math.PI;
     for(const l of legs){
@@ -9668,8 +9887,8 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT){
       const turn=loss?loss*x[14]*(g[0]*bearing+g[1]*x[7]):0;
       const widen=loss?g[2]*loss:0;
       const trim=loss?loss*(g[3]+g[4]*x[18]+g[5]*x[15]+g[6]*(x[11]*x[8]+x[12]*x[9])):0;
-      l.motor[0]=clamp(a[0]+stride*x[0]+turn*x[12]+widen*x[8],-2,2);
-      l.motor[1]=clamp(a[1]+stride*x[1]-turn*x[11]+widen*x[9],-2,2);
+      l.motor[0]=clamp(a[0]*strideGain+stride*x[0]+turn*x[12]+widen*x[8],-2,2);
+      l.motor[1]=clamp(a[1]*strideGain+stride*x[1]-turn*x[11]+widen*x[9],-2,2);
       l.motor[2]=clamp(a[2]+w[3]*x[23]+w[4]*x[24]+w[5]*x[26]+trim,0,4.35);
       l.motor[3]=clamp(a[3],0,1);
     }
@@ -9752,6 +9971,7 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT){
   function substep(target){
     weigh();
     const enabled=powered&&predict&&b.hp>0&&target;
+    if(!enabled){prevX=prevZ=undefined;travelX=travelZ=0}
     if(tick++%3===0&&enabled)infer(target);
     const c=cos(b.yaw),s=sin(b.yaw);
     let Fx=0,Fz=0,Fy=-9.81*b.mass,torque=0,inertia=mass(b)*1.5;
@@ -9874,7 +10094,7 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT){
   return {pose,step,focus,setPower,ignite,get fuel(){return fuel},reconstruct(){weigh();geometry()}};
 }
 
-return {createArgosPhysics};
+return {JOINT_ARMOR,predictMotion,createArgosPhysics};
 })();
 
 // --- airframe.js ---
@@ -10191,7 +10411,10 @@ function legParts(){
     joint.disc(x*.463,0,z*.463,.485,.088,black,t);
     socket.disc(x*.512,0,z*.512,.346,.065,0xff6317,t);
     socket.disc(x*.545,0,z*.545,.195,.054,0xffe791,t);
-    cap.disc(x*.518,0,z*.518,.43,.129,steel,t);
+    // Reinforced annular cheek plates retain a clear central status lamp.
+    cap.disc(x*.489,0,z*.489,.58,.122,blue,t);
+    cap.disc(x*.541,0,z*.541,.51,.079,brass,t);
+    cap.disc(x*.529,0,z*.529,.43,.115,steel,t);
     cap.disc(x*.576,0,z*.576,.302,.065,ink,t);
     lamp.box(x*.612,0,z*.612,.164,.164,.04,0x4efffa,PI/4,t);
   }
@@ -11142,15 +11365,16 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     f[0]=clip((d-5)/8);f[1]=clip((c.vx*nx+c.vz*nz)/9);f[2]=clip((c.vx*nz-c.vz*nx)/9);
     f[3]=clip((u.vx*nx+u.vz*nz)/9);f[4]=clip((u.vx*nz-u.vz*nx)/9);
     f[5]=u.saw?1:-1;f[6]=clip((u.y-p.y-1.6)/3);f[7]=clip(c.ready/3);
-    f[8]=clip((order?.pressure??.5)*2-1);f[9]=clip(order?.flank??0);
+    f[8]=clip((order?.pressure??(patrol?.94:.5))*2-1);f[9]=clip(order?.flank??0);
     f[10]=clip((hypot(p.x,p.z-(patrol?u.homeZ:0))-14)/7);
     const o=brain.infer();
     const lead=.58+.63*o[1],offset=1.28*o[0]+3.95-f[8]*.24;
     const wing=(u.saw?-1:1)*(i&2?-1:1);
     const side=2.35*o[2]+wing*(1.55+.9*f[9])*clip(d/8,0,1);
     const g=c.goal;
-    g.x=p.x+lead*c.vx-offset*nx+side*nz;
-    g.z=p.z+lead*c.vz-offset*nz-side*nx;
+    const correction=clip(lead*2,0,1);
+    g.x=p.x+lead*c.vx-offset*nx+side*nz+(p.forecastX||0)*correction;
+    g.z=p.z+lead*c.vz-offset*nz-side*nx+(p.forecastZ||0)*correction;
     g.y=max(floor(g.x,g.z)+1,p.y+(u.saw?1.36:2.16)+.77*o[5]);
     g.yaw=atan2(dx,dz);
     u.tx=p.x;u.tz=p.z;u.ty=p.y+1;
@@ -11159,14 +11383,15 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     // charge while still closing rapidly or hovering inside the camera.
     if(d<2.55||d<4.4&&(u.vx-c.vx)*nx+(u.vz-c.vz)*nz>2.65)return;
     if(lock>0||c.ready>0||d>(u.saw?6.75:6.25)||u.y-p.y>4.65||o[3]<=0)return;
-    const eta=.54+.67*o[4],ax=dx+c.vx*eta,az=dz+c.vz*eta;
+    const eta=.54+.67*o[4],k=clip(eta*2,0,1);
+    const ax=dx+c.vx*eta+(p.forecastX||0)*k,az=dz+c.vz*eta+(p.forecastZ||0)*k;
     const norm=hypot(ax,az),range=u.saw?7.2:6.55;
     const x=norm>.06?ax/norm:sin(u.yaw),z=norm>.06?az/norm:cos(u.yaw);
     u.ox=u.x;u.oz=u.z;u.tx=u.x+x*range;u.tz=u.z+z*range;
     u.stage=1;u.time=-u.duration;
     c.height=u.y;c.lives.clear();c.tick=0;
     for(const other of players)c.lives.set(other.id,other.life);
-    lock=waves?(count>2?.87:1.04):1.43;
+    lock=patrol?(count>1?.73:.88):waves?(count>2?.87:1.04):1.43;
   }
   function commit(u,c){
     const g=c.goal,run=u.saw&&u.stage===2;
@@ -11223,7 +11448,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
   function step(dt,b,players,hurt,order,drop){
     if(!b||b.hp<=0){reset();return}
     if(!players.length||!(dt>0&&Number.isFinite(dt)))return;
-    if(patrol)patrols.step(players,drop);
+    if(patrol)patrols.step(players,drop,dt);
     lock-=dt;
     for(let i=0;i<slots;i++){
       const u=units[i],c=pilots[i];
@@ -11241,13 +11466,13 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
         if(u.failed===15&&u.contacts)u.hp=0;
         continue;
       }
-      if(u.interrupt){u.interrupt=false;c.ready=.72}
+      if(u.interrupt){u.interrupt=false;c.ready=.63}
       if(patrol&&!u.stage){
         const target=patrolFocus(u,players,boxes,dt);
         if(target&&!u.stagger)seek(u,c,target,dt,order,players,i);
         else{
           const [x,z]=patrolPoint(u,dt);
-          const d=max(1,hypot(x-u.x,z-u.z)/4);
+          const d=max(1,hypot(x-u.x,z-u.z)/(u.track?8.2:5.25));
           const g=c.goal;
           g.x=u.x+(x-u.x)/d;g.z=u.z+(z-u.z)/d;
           g.y=max(2.66+.44*(i%3),floor(g.x,g.z)+1.08);g.yaw=atan2(x-u.x,z-u.z);
@@ -11273,7 +11498,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
       if(u.stage===2){
         strike(u,c,players,hurt,px,py,pz);
         if(u.time>=(u.saw?1.44:.58)){
-          u.stage=0;u.time=0;c.ready=u.saw?3.05:3.35;
+          u.stage=0;u.time=0;c.ready=patrol?(u.saw?2.08:2.33):u.saw?3.05:3.35;
         }
       }
     }
@@ -11992,7 +12217,9 @@ function createSnare(arena){
     const from={x:b.x,y:b.y+.12,z:b.z};
     const eta=hypot(p.x-b.x,p.z-b.z)/SPEED+.21;
     const lead=eta*(1+.93*order.lead);
-    const to={x:p.x+(p.vx||0)*lead,y:p.y+1+.39*order.height,z:p.z+(p.vz||0)*lead};
+    const k=min(1,max(0,lead*2));
+    const to={x:p.x+(p.vx||0)*lead+(p.forecastX||0)*k,y:p.y+1+.39*order.height,
+      z:p.z+(p.vz||0)*lead+(p.forecastZ||0)*k};
     const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z,n=max(.001,hypot(dx,dy,dz));
     const dir={x:dx/n,y:dy/n,z:dz/n};
     if(n<.0011)dir.z=1;
@@ -12059,7 +12286,7 @@ return {SNARE_TIME,validSilk,reel,createSnare};
 })();
 
 // --- hunt.js ---
-const {createHunt}=(()=>{
+const {pursuitGoal,createHunt}=(()=>{
 
 
 
@@ -12067,6 +12294,15 @@ const {createHunt}=(()=>{
 const {max,min,hypot}=Math;
 const actions=['stamp','jet','web','storm'];
 const cooldown=[4.5,6.45,6.65,8.25];
+// Shared by the game and the isolated reactor locomotion trials.
+function pursuitGoal(b,p,intent){
+  const dx=p.x-b.x,dz=p.z-b.z,d=max(.01,hypot(dx,dz));
+  const lead=.37+.51*intent.lead,angle=1.38*intent.flank;
+  const reach=2.2+6.6*intent.pressure;
+  const adjust=min(1,max(0,lead*2));
+  return {x:p.x+p.vx*lead+(reach*dx+angle*dz)/d+(p.forecastX||0)*adjust,
+    y:p.y,z:p.z+p.vz*lead+(reach*dz-angle*dx)/d+(p.forecastZ||0)*adjust};
+}
 // Queries of one 11 x 8 x 4 policy give action preferences, continuous
 // pursuit targets and the thrust vector. The last two variable observations
 // encode the query and remaining silk tension in place of the periodic clock.
@@ -12099,9 +12335,7 @@ function createHunt(arena,rig,stamp,storm,weights=HUNT,calibration){
         if(mode==='web')web.launch(b,players,intent);
       }
     }
-    const lead=.37+.51*intent.lead,angle=1.38*intent.flank;
-    const reach=2.2+6.6*intent.pressure;
-    let goal={x:p.x+p.vx*lead+(reach*dx+angle*dz)/d,y:p.y,z:p.z+p.vz*lead+(reach*dz-angle*dx)/d};
+    let goal=pursuitGoal(b,p,intent);
     let busy=false;
     if(mode==='stamp'||mode==='jet'){
       intent.action=mode;
@@ -12123,7 +12357,7 @@ function createHunt(arena,rig,stamp,storm,weights=HUNT,calibration){
   return {step,reset,web,get action(){return mode}};
 }
 
-return {createHunt};
+return {pursuitGoal,createHunt};
 })();
 
 // --- houndstate.js ---
@@ -12427,7 +12661,7 @@ function createRushers(arena,count=1,weights=RUSHER_BRAIN){
   function step(dt,b,players,hurt,drop){
     if(!b||b.hp<=0){reset();return}
     if(!(dt>0&&Number.isFinite(dt)))return;
-    if(patrol)patrols.step(players,drop);
+    if(patrol)patrols.step(players,drop,dt);
     lock-=dt;
     for(let i=0;i<slots;i++){
       const u=units[i],c=pilots[i];
@@ -12466,7 +12700,7 @@ function createRushers(arena,count=1,weights=RUSHER_BRAIN){
         const [x,z]=p?[p.x,p.z]:patrolPoint(u,dt);
         const cmd=drive(u,p||{x,z,y:floor(x,z)},c.side,floor);
         if(!p){
-          const k=min(1,3.55/max(.01,hypot(cmd.x,cmd.z)));
+          const k=min(1,(u.track?5.8:3.55)/max(.01,hypot(cmd.x,cmd.z)));
           cmd.x*=k;cmd.z*=k;cmd.jump=0;
         }
         if(u.stagger){cmd.x=u.vx;cmd.z=u.vz;cmd.jump=0}
@@ -12714,7 +12948,7 @@ const {MISSILE_WARN,MISSILE_BLAST,MISSILE_STRIDE,createMissiles,validMissiles,mi
 
 
 const {max,min,hypot,tanh,abs,round}=Math;
-const H=1/120,STAGGER=.28,FUSE=3.15,FLASH=.56;
+const H=1/120,STAGGER=.28,PAIR_DELAY=.76,FUSE=3.15,FLASH=.56;
 const SPEED=16.8,TURN=1.65,ACCEL=8,LAG=.15;
 const MISSILE_WARN=1.35;
 const MISSILE_BLAST=3.35;
@@ -12777,9 +13011,10 @@ function createMissiles(arena,count=1,weights=MISSILE_BRAIN){
     for(const {p} of choices)warned.set(p.id,p.life);
     // One lock per living player before reusing a target. A lone survivor
     // faces only the solo pair even in a six-player encounter.
+    const gap=arena.factory&&choices.length===1?PAIR_DELAY:STAGGER;
     for(let i=0;i<min(slots,max(2,choices.length));i++){
       const p=choices[i%choices.length].p;
-      const m={slot:i,id:++serial,target:p.id,phase:0,t:MISSILE_WARN+i*STAGGER,
+      const m={slot:i,id:++serial,target:p.id,phase:0,t:MISSILE_WARN+i*gap,
         pos:new T.Vector3(),dir:new T.Vector3(),omega:new T.Vector3()};
       rack(m,b,p);shots.push(m);
     }
@@ -12884,7 +13119,7 @@ function validMissiles(a){
     for(let j=0;j<MISSILE_STRIDE;j++)if(!Number.isSafeInteger(a[i+j]))return false;
     const phase=a[i+1],t=a[i+2];
     if(a[i]<=previous||phase<0||phase>2||t<(phase?0:1)||
-       t>round((!phase?MISSILE_WARN+3*STAGGER:phase===1?FUSE:FLASH)*1000))return false;
+       t>round((!phase?MISSILE_WARN+max(PAIR_DELAY,3*STAGGER):phase===1?FUSE:FLASH)*1000))return false;
     previous=a[i];
     for(let j=3;j<9;j++)if(abs(a[i+j])>80000)return false;
     if(phase&&abs(hypot(a[i+6],a[i+7],a[i+8])-1000)>1)return false;
@@ -13089,6 +13324,7 @@ function createMissileView(scene,floor=()=>0,sfx){
     }
     for(const [id,s] of tracks)if(s.frame!==stamp)tracks.delete(id);
     if(announce){sfx?.sound?.('deploy',.76);beep=2}
+    if(fire&&Number.isFinite(left)&&left>.5)beep=2;
     // Drop skipped countdown ticks instead of replaying them after jitter.
     const remaining=left<=.24?0:left<=.66?1:2;
     if(beep>remaining){sfx?.sound?.('count',.79);beep=remaining}
@@ -13113,8 +13349,134 @@ const REACTOR_HUNT=[-0.4825398,-0.6116569,1.4855242,1.5378721,-1.424261,-0.71185
 return {REACTOR_HUNT};
 })();
 
+// --- anticipation.js ---
+const {createAnticipation}=(()=>{
+// Optional local lead predictor. Each observation is scored against a future
+// position BEFORE training on that example. The network never sees controls.
+const H=12, STRIDE=10, STEP=.1, HORIZON=.5, WARMUP=80, LIMIT=1.15;
+const {min,max,tanh,hypot}=Math;
+const clip=(x,r)=>min(r,max(-r,x));
+function fresh(){
+  // Nonidentical hidden units, zero initial correction.
+  return Array.from({length:STRIDE*H},(_,i)=>i%STRIDE<8?.55*Math.sin(1.751*i+1.93*Math.cos(i)):0);
+}
+function valid(s){
+  return s?.v===1&&Number.isSafeInteger(s.n)&&s.n>=0&&s.n<1e10&&
+    [s.plain,s.learned].every(v=>Number.isFinite(v)&&v>=0&&v<256)&&
+    Array.isArray(s.weights)&&s.weights.length===STRIDE*H&&
+    s.weights.every(w=>Number.isFinite(w)&&Math.abs(w)<=3);
+}
+function createAnticipation(saved,persist=()=>{}){
+  const tracks=new Map();
+  let weights,n,plain,learned,enabled=false,dirty=false;
+  function load(s){
+    const ok=valid(s);
+    weights=ok?s.weights.slice():fresh();
+    n=ok?s.n:0;plain=ok?s.plain:0;learned=ok?s.learned:0;
+    tracks.clear();
+  }
+  load(saved);
+  // A worse predictor always falls back to ordinary constant-velocity lead.
+  const active=()=>enabled&&n>=WARMUP&&plain>.0025&&learned<plain*.96;
+  function flush(){
+    if(!dirty)return;
+    persist(n?{v:1,n,plain,learned,weights:weights.slice()}:null);dirty=false;
+  }
+  function enable(on){enabled=on===true;tracks.clear();flush()}
+  function clear(){load(null);dirty=true;flush()}
+  // Eight inputs: current speed, three successive 200 ms movements in
+  // the player's frame, and a bias. Train both layers with mirrored turns.
+  const hidden=new Float64Array(H);
+  function forward(x,sign){
+    let a=0,b=0;
+    for(let i=0,k=0;i<H;i++,k+=STRIDE){
+      const h=hidden[i]=tanh(weights[k]*x[0]+weights[k+1]*x[1]+weights[k+3]*x[3]+weights[k+5]*x[5]+weights[k+7]+
+        sign*(weights[k+2]*x[2]+weights[k+4]*x[4]+weights[k+6]*x[6]));
+      a+=h*weights[k+8];b+=sign*h*weights[k+9];
+    }
+    return [a,b];
+  }
+  function train(x,along,across,sign){
+    const [a,b]=forward(x,sign);
+    const da=.012*clip(along-a,1),db=.012*sign*clip(across-b,1);
+    for(let i=0,k=0;i<H;i++,k+=STRIDE){
+      const h=hidden[i],d=(1-h*h)*(da*weights[k+8]+db*weights[k+9]);
+      for(let j=0;j<8;j++){
+        const s=(j===2||j===4||j===6)?sign:1;
+        weights[k+j]=clip(weights[k+j]+s*d*x[j],3);
+      }
+      weights[k+8]=clip(weights[k+8]+da*h,3);
+      weights[k+9]=clip(weights[k+9]+db*h,3);
+    }
+  }
+  function sample(track,x,z,vx,vz){
+    const {past,queue}=track;
+    // 5 intervals between forecast and label. Keep the forecast from the
+    // old weights even when other players contributed in the meantime.
+    if(queue.length===5){
+      const q=queue.shift();
+      if(q){
+        const dx=x-q.x,dz=z-q.z;
+        if(hypot(dx,dz)<=4.25){
+          const ex=dx-q.ax,ez=dz-q.az;
+          const rate=1/min(n+1,120);
+          plain+=rate*(ex*ex+ez*ez-plain);
+          learned+=rate*((ex-q.cx)**2+(ez-q.cz)**2-learned);
+          const along=(ex*q.nx+ez*q.nz)/3.5,across=(ez*q.nx-ex*q.nz)/3.5;
+          train(q.input,along,across,1);train(q.input,along,across,-1);
+          n++;dirty=true;if(n%150===0)flush();
+        }
+      }
+    }
+    past.push({x,z});if(past.length>7)past.shift();
+    const speed=hypot(vx,vz);
+    if(past.length<7||speed<.85||speed>8.5){
+      queue.push(null);track.cx=track.cz=0;return;
+    }
+    const nx=vx/speed,nz=vz/speed,input=[speed/7];
+    for(let i=6;i>=2;i-=2){
+      const dx=past[i].x-past[i-2].x,dz=past[i].z-past[i-2].z;
+      input.push(clip((dx*nx+dz*nz)/1.4,1.3),clip((dz*nx-dx*nz)/1.4,1.3));
+    }
+    input.push(1);
+    const [a,b]=forward(input,1),[c,d]=forward(input,-1);
+    const along=(a+c)*1.75,across=(b+d)*1.75;
+    const gain=LIMIT/max(LIMIT,hypot(along,across));
+    const cx=track.cx=gain*(along*nx-across*nz),cz=track.cz=gain*(along*nz+across*nx);
+    queue.push({x,z,nx,nz,ax:vx*HORIZON,az:vz*HORIZON,cx,cz,input});
+  }
+  function observe(p,dt,consent){
+    if(!enabled)return;
+    const {id,life,x,z,vx,vz}=p;
+    if(consent!==true||p.protected||!(p.hp>0)||!(dt>0&&dt<=.15)||![x,z,vx,vz].every(Number.isFinite)){
+      tracks.delete(id);return;
+    }
+    let tr=tracks.get(id);
+    if(!tr||tr.life!==life||hypot(x-tr.x,z-tr.z)>.65+dt*9){
+      tracks.set(id,{life,x,z,vx,vz,t:0,past:[{x,z}],queue:[],cx:0,cz:0});return;
+    }
+    tr.t+=dt;
+    while(tr.t>=STEP-1e-8){
+      tr.t-=STEP;
+      const k=max(0,tr.t/dt);
+      sample(tr,x+(tr.x-x)*k,z+(tr.z-z)*k,vx+(tr.vx-vx)*k,vz+(tr.vz-vz)*k);
+    }
+    tr.x=x;tr.z=z;tr.vx=vx;tr.vz=vz;
+    if(active()){
+      p.forecastX=tr.cx;p.forecastZ=tr.cz;
+    }
+  }
+  return {observe,enable,clear,flush,discard:id=>tracks.delete(id),cut:()=>tracks.clear(),
+    get enabled(){return enabled},
+    get stats(){return {n,needed:WARMUP,active:active(),plain:Math.sqrt(plain),learned:Math.sqrt(learned)}}};
+}
+
+return {createAnticipation};
+})();
+
 // --- raid.js ---
 const {RAID_PARTS,argosRegions,argosName,argosRay,createRaid,reinforcementCue,validRaid,raidReplica}=(()=>{
+
 
 
 
@@ -13241,10 +13603,13 @@ function equip(pose,units,hounds,rushers){
 }
 function createRaid(arena,count=1,policy,houndTiming){
   arena.setTerrain?.(0);
-  const rig=createArgosPhysics(scaleFor(count),RUNNER,arena.floor,17.4),pose=rig.pose,b=pose.body;
+  const plant=arena.factory&&!arena.exhibit;
+  const feedback=plant&&policy?.motion===undefined?MOTION_FEEDBACK:policy?.motion;
+  const rig=createArgosPhysics(scaleFor(count),RUNNER,arena.floor,17.4,feedback),pose=rig.pose,b=pose.body;
   const reactorWalls=arena.boxes.filter(box=>box.y1>=3.7&&box.z0<22);
   const swarm=createSwarm(arena,count),stamp=createStamp(arena,count,policy?.pursue??CHASE);
-  const plant=arena.factory&&!arena.exhibit;
+  const anticipation=plant&&arena.anticipation;
+  if(anticipation)anticipation.cut();
   const dogs=arena.createHounds?.(arena,count,undefined,houndTiming);
   const spheres=createRushers(arena,count),core=createOverload(arena);
   pose.dormant=!!plant;
@@ -13318,6 +13683,7 @@ function createRaid(arena,count=1,policy,houndTiming){
         last['v'+axis]*(1-k)+k*Math.max(-19,Math.min(19,(p[axis]-last[axis])/dt)):0;
       const vx=estimate('x'),vz=estimate('z');
       const current={id:p.id,life:p.life??0,protected:p.protected,hp:p.hp,eye:p.eye,x:p.x,y:p.y,z:p.z,vx,vz,speed:Math.hypot(vx,vz)};
+      if(anticipation?.enabled&&!preview)anticipation.observe(current,dt,p.learn===true&&hunt.web.link?.id!==p.id);
       previous.set(p.id,current);return current;
     });
     elapsed+=dt;
@@ -13479,6 +13845,7 @@ function createRaid(arena,count=1,policy,houndTiming){
     const silk=hunt.web.state();
     const packet={a,spell:attack};
     if(plant){packet.plant=pose.dormant?0:1;packet.seed=arena.seed??0;packet.gates=gates.map(q)}
+    if(anticipation?.enabled)packet.coach=true;
     if(core.wave)packet.pulse=core.wave.map(q);
     if(ascent){
       packet.air=[q(pose.fold),...pose.rpm.map(q),...pose.hubs.map(h=>h.hp)];
@@ -13525,6 +13892,13 @@ function validRaid(data){
      !['','fire','shock','wind'].includes(s.kind)||typeof s.label!=='string'||typeof s.hint!=='string'||
      ![s.duration,s.charge,s.remaining].every(Number.isFinite))return false;
   const plant=data.plant!==undefined;
+  if(data.coach!==undefined&&(!plant||data.coach!==true))return false;
+  const jointScale=Math.sqrt(scaleFor(a[0]));
+  const hip=Math.round(JOINT_ARMOR.hip*jointScale),hinge=Math.round(JOINT_ARMOR.hinge*jointScale);
+  for(let i=12;i<69;i+=10){
+    if(!Number.isInteger(a[i])||a[i]<0||a[i]>hip||
+       !Number.isInteger(a[i+3])||a[i+3]<0||a[i+3]>hinge)return false;
+  }
   if(!Number.isInteger(a[6])||a[6]<0||a[6]>(data.air?airArmor(a[0]):Math.round(1380*scaleFor(a[0]))))return false;
   if(plant&&(!Number.isInteger(data.seed)||data.seed<0||data.seed>0xffffffff||
     !vec(data.gates,SHUTTER_TIME.length)||data.gates.some((n,i)=>n<0?n!==-1||!SHUTTER_TIME[i]:n>SHUTTER_TIME[i])||![0,1].includes(data.plant)||data.hounds!==undefined||!validSwarm(data.drones)||
@@ -13872,7 +14246,12 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     const both=(label,seconds)=>({...fuse,second:label,other:seconds||0,combined:true});
     if(pose.phase===2&&p.z<=22){
       const seconds=missileWarning(missiles);
-      if(seconds>0)return fuse?both('Raketen',seconds):{kind:'salvo',label:'Lenkraketen',hint:'Deckung suchen',seconds};
+      if(seconds>0){
+        let pending=0;
+        for(let j=0;j<missiles.length;j+=MISSILE_STRIDE)if(missiles[j+1]===0)pending++;
+        const label=pending>1?pending+' Raketen':missiles.length===2*MISSILE_STRIDE?'Zweite Rakete':'Lenkrakete';
+        return fuse?both(label,seconds):{kind:'salvo',label,hint:'Deckung suchen',seconds};
+      }
       for(let j=0;j<missiles.length;j+=MISSILE_STRIDE){
         if(missiles[j+1]!==1)continue;
         const x=p.x-missiles[j+3]*.001,y=p.y+.9-missiles[j+4]*.001,z=p.z-missiles[j+5]*.001;
@@ -14041,7 +14420,7 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
   function step(dt,net){
     if(encounter){
       const p=player.position,b=encounter.pose.body;
-      encounter.step(dt,[{id:0,life:0,hp:stats.hp,eye:player.eyeHeight,x:p.x,y:p.y,z:p.z}],(_,amount,label,origin=b)=>{
+      encounter.step(dt,[{id:0,life:0,hp:stats.hp,eye:player.eyeHeight,x:p.x,y:p.y,z:p.z,learn:arena.anticipation?.enabled}],(_,amount,label,origin=b)=>{
         v.set(p.x-origin.x,0,p.z-origin.z);
         hurt(amount,v,label===CORE_HIT);
       },false,(_,delta)=>player.displace(...delta));
@@ -14293,6 +14672,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
   }
   function remove(id){
     rescue?.cancel(id);
+    arena?.anticipation?.discard(id);
     bots.delete(id);
     embers.remove(seats.get(id));fields.delete(id);seats.delete(id);
     if(phase==='countdown'&&seats.size<2){
@@ -14305,6 +14685,8 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
   }
   function cancel(p){
     rescue?.cancel(p.id);
+    p.learnUntil=0;
+    arena?.anticipation?.discard(p.id);
     p.savedBy=null;
     p.orbit=null;p.repairAt=0;
     p.guardUntil=0;p.tornado=null;p.cut=null;p.hasteUntil=0;p.thrustUntil=0;
@@ -14499,7 +14881,8 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       return;
     }
     if(!squad.length)return;
-    const participants=living.map(p=>({id:p.id,life:p.life,x:p.x,y:p.y,z:p.z,eye:p.eye,hp:p.hp,protected:p.shield>t}));
+    const participants=living.map(p=>({id:p.id,life:p.life,x:p.x,y:p.y,z:p.z,eye:p.eye,hp:p.hp,protected:p.shield>t,
+      learn:!p.paused&&!p.bot&&p.learnUntil>t}));
     raid.step(dt,participants,(id,amount,attack,origin=raid.pose.body)=>{
       const p=seats.get(id);
       if(!p||p.shield>t||p.hp<=0)return;
@@ -14744,7 +15127,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       return true;
     }
     if(!p.active||msg.life!==p.life)return false;
-    if(msg.type==='pause'){rescue?.cancel(id);p.jet=null;p.thrustUntil=0;p.paused=true;return true}
+    if(msg.type==='pause'){rescue?.cancel(id);arena?.anticipation?.discard(id);p.learnUntil=0;p.jet=null;p.thrustUntil=0;p.paused=true;return true}
     if(phase!=='live')return false;
     flushJet(p,t);
     if(phase!=='live')return false;
@@ -14763,6 +15146,8 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     if(phase!=='live'||p.flight||p.paused||!p.hp||!['pose','fire','take','ability','slash','cannon','boost','spikes','grenade'].includes(msg.type)||!move(p,msg.pose,t,msg.frame))return false;
     if(msg.type==='pose'){
       rescue?.hold(p,msg.aid,t);
+      // Only a valid, recent pose for this life can opt its own sender in.
+      if(arena.factory)p.learnUntil=msg.learn===true?t+220:0;
       if(!raid&&p.kit==='nox')p.thrustUntil=msg.jet===true&&!(p.wingUntil>t)?t+130:0;
       // Preserve very short crossings between snapshots.
       fireTrails(t);
@@ -14917,7 +15302,7 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-29-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const version='rf-arenas-30-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -16814,6 +17199,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:30,title:'Auf der Jagd',label:'Werk 09 · Solo & Koop',color:'#ff9d65',items:[
+    ['Suchtrupps','Drohnen verfolgen dich weiter, melden Sichtungen und fliegen um Deckungen. Geduckt kannst du dich leiser bewegen.'],
+    ['Verstärkung','Bis zu 28 Gegner solo oder 34 im Koop. Zehn können dir in den Hallen in die Flanke fallen. Auch Argos ruft häufiger Hilfe.'],
+    ['Argos','Neue Platten schützen Hüften und Knie. Die Spinne schätzt ihre nächsten Schritte voraus und korrigiert, wenn sie abrutscht. Die zweite Rakete einer Doppelsalve wird extra angekündigt.'],
+    ['Freiwilliges Training','Aktiviere in den Einstellungen das KI-Training für Werk 09. Das Netz lernt aus deinen Richtungswechseln. Im Koop müssen du und der Host es einschalten.']
+  ]},
   {id:29,title:'Nachtschicht',label:'Werk 09 · Solo & Koop',color:'#ffad69',items:[
     ['Fünf Hallen','Die Reihenfolge der Hallen, Deckungen und Wege wechselt. E nimmt in Halle 1 eine Waffe und in Halle 2 Munition auf. In Halle 3 und 5 öffnet jeder Abschuss das Tor früher.'],
     ['Im Gefecht','Du läufst mit mehr Gewicht und springst einmal pro Tastendruck. Drohnen halten 50 % mehr aus. Trefferzahlen zeigen deinen Schaden direkt am Gegner.'],
@@ -16824,11 +17215,6 @@ const releases=[
     ['Durch die Fabrik','Folge den türkisen Pfeilen. Mit E öffnest du die Tore für dein Team. Nimm eine Waffe im Frachtlager und eine gelbe Munitionskiste im Walzwerk.'],
     ['Patrouillen','Die Hunde pausieren. Drohnen und Sprengkugeln bewachen die Hallen. Treffer stoßen sie zurück. Argos ruft keine Verstärkung mehr.'],
     ['Kernexplosion','Brich innerhalb von 3,2 Sekunden den Sichtkontakt zum Kern. Die grüne Anzeige bestätigt deine Deckung. Die Explosion kostet sonst 90 LP.']
-  ]},
-  {id:27,title:'Atempause',label:'Sternenschmiede',color:'#7ef4dc',items:[
-    ['Kleinere Rudel','Allein oder mit bis zu zwei Mitspielern triffst du auf höchstens einen Schmiedehund gleichzeitig. Ab vier Spielern können es zwei sein.'],
-    ['Späterer Einsatz','Der erste Hund kommt nach acht Sekunden. In großen Gruppen folgt der zweite frühestens nach 16 Sekunden.'],
-    ['Längere Pause','Nach einem Abschuss braucht Argos 20 Sekunden, um diesen Hund zu ersetzen. Der Stahlbiss bleibt gleich stark.']
   ]},
 ];
 const PATCH_VERSION=releases[0].id;
@@ -16844,10 +17230,12 @@ function insignia(id){
       <path d="M139 42l3-36h16l4 36M65 82V56h42v26M22 56h31v13H22zm98 0h37v13h-37z"/>
     </g><path fill="#ffb24d" d="m85 57 11 16-11-6-11 6zm56-44h19v6h-19z"/>`:`
     <g fill="none" stroke="currentColor" stroke-width="3">
-    <path d="M66 31H24L10 17m115 14h41l14-14M63 44H32L20 56m108-12h30l12 12M69 58H48l-8 9m80-9h22l8 9" opacity=".55"/>
-    <circle cx="95" cy="49" r="36" fill="#192d3e"/><path d="M88 4h14M95 4v9m27 9 7-7m-5-4 9 9" stroke-width="5"/>
-    <path d="M95 20v5m-29 24h5m48 0h5M95 73v5"/></g>
-    <path fill="#ffc16b" d="M82 34h9v30h-9zM99 34h9v30h-9z"/>`;
+     <circle cx="95" cy="47" r="37" opacity=".6"/><path d="M95 2v14m0 62v14M48 47h14m66 0h14"/>
+     <path d="M81 42L47 28m62 14 34-14M81 54 47 67m62-13 34 13" stroke-width="6"/>
+     <ellipse cx="38" cy="26" rx="26" ry="5"/><ellipse cx="152" cy="26" rx="26" ry="5"/>
+     <ellipse cx="38" cy="68" rx="26" ry="5"/><ellipse cx="152" cy="68" rx="26" ry="5"/>
+     <path d="m95 27 23 10v17L95 68 72 54V37z" fill="#192d3e"/>
+    </g><circle cx="95" cy="47" r="10" fill="#87f6e8"/><circle cx="95" cy="47" r="5" fill="#102037"/>`;
   return '<svg aria-hidden="true" viewBox="0 0 190 94">'+art+'</svg>';
 }
 const patchButton=`<button id="rf-openNotes" type="button" aria-haspopup="dialog" aria-controls="rf-notes">
@@ -16947,7 +17335,7 @@ const lobbyHTML=`
     </div>
     <div id="rf-raidBrief" hidden>
       <b>Argos &nbsp; / &nbsp; Werk 09</b>
-      <p>Fünf wechselnde Hallen führen zu Argos. Nehmt mit E in Halle 1 eine Waffe und in Halle 2 Munition. Abschüsse in Halle 3 und 5 verkürzen die Torsperre für alle.</p>
+      <p>Bis zu 34 Gegner in fünf Hallen. Nehmt mit E in Halle 1 eine Waffe und in Halle 2 Munition. Abschüsse öffnen die Tore in Halle 3 und 5 schneller.</p>
       <p>Haltet neben Gefallenen 2,2 s lang E. Sie behalten ihre Waffen. Ohne Hilfe kehren sie nach 15 s mit einer Pistole zurück, solange jemand überlebt.</p>
     </div>
     ${kitPanel('switch','Deine Klasse')}
@@ -17189,10 +17577,11 @@ const {createMatch}=(()=>{
 
 const clamp=(x,l,h)=>Math.max(l,Math.min(x,h));
 const V=T.Vector3;
-function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed}){
+function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticipation}){
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(settings.fov,(globalThis.innerWidth||1)/(globalThis.innerHeight||1),.04,255);
   camera.rotation.order='YXZ';
   const sound=sfx.sound,arena=arenaId==='forge'?buildFactory(scene,seed):arenaId==='market'?buildMarket(scene):arenaId==='skyport'?buildSkyport(scene):buildArena(scene);
+  if(arena.factory)arena.anticipation=anticipation;
   const marker=arena.wing?createWing(scene,arena.wing):null;
   let lastWing,wingReady=0,wingEnd=0,vortex,spikes,lastPerks,perkAt=0;
   let scorch,jetSound=0;
@@ -17273,6 +17662,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed}){
     const pose=[p.x+pullLeft.x,p.y+pullLeft.y,p.z+pullLeft.z,horizontal,vertical,player.eyeHeight];
     // Preserve exact floor and corner contacts for the host's blade sweep.
     room.send({type,life,frame:room.state.n,...(type==='pose'&&stats.jet?{jet:true}:{}),
+      ...(type==='pose'&&raid&&anticipation?.enabled&&room.state.raid?.coach===true?{learn:true}:{}),
       pose:type==='slash'?pose:pose.map(n=>Math.round(n*10000)/10000),...extra});
   }
   function event(m){
@@ -18189,14 +18579,22 @@ const template = `
    ${option('sensitivity','Mausempfindlichkeit',.2,3,.05)}
    ${option('fov','Vertikales Sichtfeld',60,100,1)}
    <label class="rf-toggle">Schatten <input type="checkbox" role="switch" id="rf-shadows" data-option="shadows"></label>
+   <div class="rf-learning">
+    <label class="rf-toggle">KI-Training in Werk 09 <input type="checkbox" role="switch" id="rf-pveLearning" data-option="pveLearning" aria-describedby="rf-learningInfo"></label>
+    <p id="rf-learningInfo">Argos und Drohnen lernen aus deinen Richtungswechseln. Im Koop müssen du und der Host zustimmen. Das Spiel speichert Modell und Messwerte lokal, im Koop beim Host. Es speichert keine Laufwege.</p>
+    <div id="rf-modelRow" hidden>
+     <div role="status"><small id="rf-modelTitle">Lokales Netz</small><b id="rf-modelState"></b><span id="rf-modelDetail"></span></div>
+     <button type="button" id="rf-clearModel" aria-label="Lokales Netz zurücksetzen">Zurücksetzen</button>
+    </div>
+   </div>
   </section>
  </div>`;
 const number = new Intl.NumberFormat('de-DE',{maximumFractionDigits:0});
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
 const pad = n => String(n).padStart(2,'0');
 
-const DEFAULT_SETTINGS=Object.freeze({volume:.65,sensitivity:.70,fov:78,shadows:true});
-function createUI({start,resume,menu,multi,settings,change}) {
+const DEFAULT_SETTINGS=Object.freeze({volume:.65,sensitivity:.70,fov:78,shadows:true,pveLearning:false});
+function createUI({start,resume,menu,multi,settings,change,anticipation,guestRaid}) {
  const root = document.createElement('div');
  root.id = 'rift-ui';
  root.innerHTML = template;
@@ -18233,6 +18631,27 @@ function createUI({start,resume,menu,multi,settings,change}) {
  const opts = {...DEFAULT_SETTINGS,...settings};
  let previousVolume = opts.volume || .65;
  let mode = 'menu', returnTo, lastScore, lastSpeed, lastGap, lastOpacity;
+ function trainingInfo(){
+   if(!anticipation)return;
+   const {n,needed,active,plain,learned}=anticipation.stats;
+   const remote=mode==='pause'&&guestRaid?.();
+   el.pveLearning.checked=anticipation.enabled;
+   hide('modelRow',remote?!anticipation.enabled:!n&&!anticipation.enabled);
+   hide('clearModel',!!remote);
+   text('modelTitle',remote?'Netz des Hosts':'Lokales Netz');
+   if(remote){
+     el.modelRow.dataset.active=String(!!remote.coach);
+     text('modelState',remote.coach?'Training beim Host aktiv':'Training beim Host aus');
+     text('modelDetail',remote.coach?'Nach dem Fortsetzen trägst du zum Training bei.':'Deine Bewegungen werden aktuell nicht zum Lernen genutzt.');
+     return;
+   }
+   el.clearModel.disabled=!n;
+   el.modelRow.dataset.active=String(active);
+   text('modelState',!anticipation.enabled?'Pausiert':n<needed?'Lernt deine Bewegung':active?'Vorhalt aktiv':'Vergleicht Vorhersagen');
+   text('modelDetail',n<needed?number.format(n)+' / '+needed+' Beispiele':
+     number.format(n)+' Beispiele · Fehler '+Math.round(learned*100)+' cm (Basis '+Math.round(plain*100)+' cm)');
+ }
+ el.clearModel.addEventListener('click',()=>{anticipation?.clear();trainingInfo();el.pveLearning.focus()});
  function sync() {
   const muted = opts.volume === 0;
   if (!muted) previousVolume = opts.volume;
@@ -18249,6 +18668,7 @@ function createUI({start,resume,menu,multi,settings,change}) {
   text('sensitivity-value', opts.sensitivity.toFixed(2).replace('.',',')+'×');
   text('fov-value', opts.fov+'°');
   el.shadows.checked = !!opts.shadows;
+  trainingInfo();
  }
  function set(patch) {
   Object.assign(opts, patch);
@@ -18256,6 +18676,7 @@ function createUI({start,resume,menu,multi,settings,change}) {
   sync();
  }
  function open(name) {
+  if(name==='options')trainingInfo();
   returnTo = document.activeElement;
   el.screen.inert = true;
   hide('modal',false);
@@ -18281,7 +18702,7 @@ function createUI({start,resume,menu,multi,settings,change}) {
  });
  root.addEventListener('input', ({target}) => {
   const key = target.dataset.option;
-  if (key) set({[key]:key === 'shadows' ? target.checked : Number(target.value)});
+  if (key) set({[key]:target.type==='checkbox' ? target.checked : Number(target.value)});
  });
  window.addEventListener('keydown', event => {
   if (el.modal.hidden) return;
@@ -18291,7 +18712,7 @@ function createUI({start,resume,menu,multi,settings,change}) {
    close();
   } else if (event.key === 'Tab') {
    const active = el.controls.hidden ? el.options : el.controls;
-   const list = active.querySelectorAll('button,input');
+   const list = [...active.querySelectorAll('button,input')].filter(n=>!n.disabled&&!n.closest('[hidden]'));
    const i = Array.prototype.indexOf.call(list,document.activeElement);
    event.preventDefault();
    list[(i + (event.shiftKey ? -1 : 1) + list.length) % list.length].focus();
@@ -18324,7 +18745,7 @@ function createUI({start,resume,menu,multi,settings,change}) {
     hide('route',!r);hide('reactorHUD',!!r);
     if(r){
       text('routeNo',r.hall.id);text('routeHall',r.hall.name);
-      text('routePatrol',r.task||(r.amount?r.amount+' Gegner im Abschnitt':'Abschnitt frei'));
+      text('routePatrol',r.task||(r.amount?r.amount+' Gegner im Abschnitt':'Weg zum Tor frei'));
       text('routeNext',r.next);text('routeDistance',r.distance+' m');
       el.routeArrow.style.transform='rotate('+r.angle.toFixed(3)+'rad)';
     }
@@ -18527,6 +18948,8 @@ return {DEFAULT_SETTINGS,createUI};
 
 
 
+
+
 const byId=id=>document.getElementById(id);
 const canvas=byId('game'),fault=byId('fault'),ring=byId('damage-ring'),hint=byId('enemy-hint');
 const wind=byId('wind');
@@ -18539,6 +18962,9 @@ function get(key,fallback){try{return JSON.parse(localStorage.getItem('riftfall.
 function save(key,value){try{localStorage.setItem('riftfall.v1.'+key,JSON.stringify(value))}catch{}}
 let best=Number(get('best',0))||0;
 const settings={...DEFAULT_SETTINGS,...get('settings',{})};
+const anticipation=createAnticipation(get('anticipation',null),state=>save('anticipation',state));
+anticipation.enable(settings.pveLearning===true);
+window.addEventListener('pagehide',()=>{anticipation.cut();anticipation.flush()});
 const sfx=createAudio(settings);
 let mode='menu',match,renderer,last=0,frameId,adaptive=1,slow=0,fast=0,frames=0,elapsed=0;
 const lockDialog=byId('lock-dialog'),lockAgain=byId('lock-again'),lockCancel=byId('lock-cancel');
@@ -18547,7 +18973,8 @@ let pendingLock=null,lockTimer,lockFocus,keyboardOnly=false;
 const keyboardStart=byId('lock-keys');
 const keys=new Set(),input={fire:false,aim:false,lookX:0,lookY:0,abilityPressed:false,jumpPressed:false,forwardPressed:false,spikesPressed:false,grenadePressed:false};
 let clicked=false;
-const ui=createUI({start,resume,menu,multi:()=>lobby.open(),settings,change});
+const ui=createUI({start,resume,menu,multi:()=>lobby.open(),settings,change,anticipation,
+  guestRaid:()=>lobby.session?.host===false?lobby.session.state?.raid:null});
 function returnMenu(){
   if(pendingLock||!lockDialog.hidden)cancelLock();
   fault.hidden=true;
@@ -18565,6 +18992,7 @@ ui.show('menu',{best});
 lobby.checkInvite();
 function change(patch){
   Object.assign(settings,patch);save('settings',settings);sfx.volume();
+  if('pveLearning' in patch)anticipation.enable(patch.pveLearning);
   if(renderer&&'shadows' in patch)updateShadows();
 }
 function updateShadows(){
@@ -18587,7 +19015,7 @@ function init(newRun=false){
     if(!gl)throw new Error('WebGL 2');
     renderer??=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:true,powerPreference:'high-performance'});
     renderer.outputColorSpace=T.SRGBColorSpace;
-    match=createMatch({settings,ui,sfx,onEnd,best,arenaId,seed});
+    match=createMatch({settings,ui,sfx,onEnd,best,arenaId,seed,anticipation});
     cached?.dispose();
     matches.set(arenaId,match);
     updateShadows();size();
@@ -18615,6 +19043,7 @@ function release(){
   input.abilityPressed=input.jumpPressed=input.forwardPressed=input.spikesPressed=input.grenadePressed=false;
 }
 function setMode(m){
+  if(m!=='playing'){anticipation.cut();anticipation.flush()}
   mode=m;release();ui.show(mode,match?.stats||{best});
   if(m!=='playing')keyboardOnly=false;
   if(m!=='playing'){
@@ -18692,7 +19121,7 @@ function showFlight(on){
   ui.el.flightToggle.setAttribute('aria-pressed',String(on));
   ui.el.flightToggle.textContent=on?'Spinne testen':'Flug testen';
 }
-const forgeGuide='Fünf wechselnde Hallen führen zum Reaktor. Nimm mit E in Halle 1 eine Waffe und in Halle 2 eine gelbe Munitionskiste. Im Koop hältst du E, um Gefallenen aufzuhelfen.';
+const forgeGuide='Fünf Hallen, bis zu '+patrolCount().total+' Gegner solo oder '+patrolCount(2).total+' im Koop. Mit E holst du in Halle 1 eine Waffe und in Halle 2 Munition. Halte E, um Gefallenen aufzuhelfen.';
 const experiments=[
   ['core','testCore','Kernexplosion · Du hast 3,2 Sekunden, um hinter einer Maschine in Deckung zu gehen. Wer den Kern bei der Explosion sehen kann, verliert 90 LP.'],
   ['ball','testBall','Rusher · 72 LP. Die Kugel wechselt die Richtung und springt. Du hast 0,84 Sekunden, um sie abzuschießen oder den Kreis zu verlassen.'],
