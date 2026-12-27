@@ -22513,7 +22513,7 @@ const {FX_RONIN}=(()=>{
 const FX_RONIN={
   color:0xf30825,accent:0xffc7aa,shape:[1.13,1.13,1],warp:.87,
   shader:`
-    float tilt=0.56+0.21*sin(t*3.1);
+    float tilt=1.38+0.21*sin(t*3.1);
     vec2 cut=rot(-tilt)*p.xy;
     float x2=cut.x*cut.x;
     vec2 edge=vec2(cut.y,p.z)-vec2(0.26-0.78*x2,0.29-0.98*x2);
@@ -22546,7 +22546,7 @@ const FX_RONIN={
   `,
   draw({phase,t,progress,energy,detail,seed,stroke,shard}){
     const charge=phase===0,hit=phase===3,ash=phase===4;
-    const tilt=.56+.21*Math.sin(t*3.1),c=Math.cos(tilt),s=Math.sin(tilt);
+    const tilt=1.38+.21*Math.sin(t*3.1),c=Math.cos(tilt),s=Math.sin(tilt);
     const burst=hit?progress*(2-progress):0;
     const size=charge?.6+.4*energy:1+.16*burst;
     const steps=detail===2?18:detail?12:8;
@@ -22775,7 +22775,7 @@ return {FX_SHADE};
 const {FX_NOX}=(()=>{
 // Nox: the two in-plane axes and the normal are shared by the gas and debris.
 const FX_NOX={
-  color:0x9b42ff,accent:0xffbcf9,shape:[1,1,1],warp:1.42,
+  horizon:true,color:0x9b42ff,accent:0xffbcf9,shape:[1,1,1],warp:1.42,
   shader:`
     float r=length(p);
     float remnant=step(3.5,phase);
@@ -23088,6 +23088,21 @@ void main(){
   alpha+=mist*(1.-alpha);
   if(alpha<.001)discard;
   vec3 rgb=density/max(.001,alpha);
+  #ifdef EVENT_HORIZON
+  if(stage<3.5){
+    // Suppress emission behind the light trap, leaving a hot rim and
+    // a sheared foreground stream passing just above its midpoint.
+    float d=sqrt(r2),e=d-(.438+.008*sin(tt*4.+noiseT*7.));
+    float inner=1.-smoothstep(-.018,.013,e);
+    float arc=1.-smoothstep(.0,.034,abs(e+.008*flow.y));
+    float h=dot(nearAxis,vec3(.2921,.8027,.52))-.052;
+    float band=1.-smoothstep(.001,.036,abs(h+flow.z*.019));
+    float rimPower=arc*(.54+.53*noiseT)+.34*exp(-abs(e)*14.);
+    rgb=mix(rgb,vec3(.00035,.00003,.001),inner);
+    rgb+=uColor*rimPower*1.94+uAccent*arc*arc*noiseT+uColor*inner*band*.23;
+    alpha=max(alpha,inner);
+  }
+  #endif
   float pulse=1.+.085*sin(tt*11.)+.047*cos(tt*16.5);
   rgb=max(vec3(.0),rgb*pulse);
   rgb=rgb/(1.+.19*rgb);
@@ -23111,7 +23126,7 @@ function spellMaterial(def){
   return new T.ShaderMaterial({transparent:true,depthTest:true,depthWrite:false,toneMapped:false,
     uniforms:{uColor:val(new T.Color(def.color)),uAccent:val(new T.Color(def.accent)),timeS:val(0),
       stage:val(0),life:val(0),fade:val(1),powerS:val(1),samplesS:val(3),warpS:val(0),backdrop:val(null),originS:val(new T.Vector2())},
-    vertexShader:vertex,fragmentShader:prelude+def.shader+tail});
+    vertexShader:vertex,fragmentShader:(def.horizon?'#define EVENT_HORIZON 1\n':'')+prelude+def.shader+tail});
 }
 
 return {spellMaterial};
@@ -23120,25 +23135,72 @@ return {spellMaterial};
 // --- spellmesh.js ---
 const {spellMesh}=(()=>{
 
-// Shared mesh for wakes, shards and filaments. True 3D cross sections stay
-// visible along the axis of a beam and when circling it in the gallery.
+// Each instance is a closed 3D hull around a section of a filament. The
+// shader integrates a bright spine and its wider penumbra inside that hull.
+// A point on the axis is shared by adjacent sections even at sharp bends.
+const strandVertex=`
+attribute vec4 segment, pigment;
+attribute vec3 pivotS;
+varying vec3 sightRay, eyeToMid, halfAxis;
+varying vec4 tintS;
+varying float radiusS;
+void main(){
+  vec3 halfSpan=segment.xyz;
+  vec3 z=normalize(halfSpan);
+  vec3 x=normalize(cross(z,abs(z.y)>.93?vec3(1.,0.,0.):vec3(0.,1.,0.)));
+  vec3 y=cross(z,x);
+  float pad=abs(segment.w)*1.24;
+  vec3 v=pivotS+(halfSpan+pad*z)*position.z+pad*(position.x*x+position.y*y);
+  sightRay=v-cameraPosition;
+  eyeToMid=pivotS-cameraPosition;
+  halfAxis=halfSpan;
+  radiusS=segment.w;
+  tintS=pigment;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.);
+}`;
+const strandFragment=`
+varying vec3 sightRay, eyeToMid, halfAxis;
+varying vec4 tintS;
+varying float radiusS;
+void main(){
+  vec3 ray=normalize(sightRay);
+  vec3 centerV=eyeToMid-ray*dot(ray,eyeToMid);
+  vec3 slope=halfAxis-ray*dot(ray,halfAxis);
+  float u=clamp(-dot(centerV,slope)/max(1.e-12,dot(slope,slope)),-1.,1.);
+  vec3 nearest=centerV+u*slope;
+  float r=length(nearest)/abs(radiusS);
+  // Narrow, tapered sparks have a hotter leading end than the wake.
+  float spark=step(radiusS,0.);
+  float taper=1.-spark*.81*u*u;
+  float d=r/(taper+.001);
+  float aa=min(.43,.32*fwidth(d));
+  if(d>1.21)discard;
+  float fire=exp2(-d*d/(.023+aa*aa));
+  float aura=exp2(-d*d*5.7);
+  float soft=exp2(-d*d*2.9)*(1.-smoothstep(.76,1.21,d));
+  float alpha=(.69*fire+.24*aura+.14*soft)*tintS.a;
+  alpha*=mix(1.-.19*pow(abs(u),6.),(.92+.26*u)*smoothstep(0.,.48,taper),spark);
+  vec3 col=tintS.rgb*(.78+1.12*fire+.27*aura);
+  col+=vec3(.17,.13,.11)*fire*fire;
+  gl_FragColor=vec4(col/(1.+col*.275),min(1.,alpha));
+  #include <colorspace_fragment>
+}`;
 function spellMesh(parent){
-  const max=3480,n=max*6,idx=new Uint16Array(max*24);
-  const pos=new T.BufferAttribute(new Float32Array(n*3),3).setUsage(T.DynamicDrawUsage);
-  const rgba=new T.BufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
-  const g=new T.BufferGeometry(),colors=new Map();
-  for(let i=0;i<max;i++){
-    let j=i*24;
-    for(let k=0;k<4;k++){
-      const a=i*6,b=a+2+k,c=a+2+(k+1)%4;
-      idx[j++]=a;idx[j++]=b;idx[j++]=c;
-      idx[j++]=a+1;idx[j++]=c;idx[j++]=b;
-    }
-  }
-  g.setIndex(new T.BufferAttribute(idx,1));g.setAttribute('position',pos);g.setAttribute('color',rgba);
-  const mat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,depthWrite:false,toneMapped:false,side:T.DoubleSide,forceSinglePass:true});
-  const mesh=new T.Mesh(g,mat);mesh.name='Magie · Kristalle und Strömung';mesh.visible=false;mesh.renderOrder=8;mesh.frustumCulled=false;parent.add(mesh);
-  const V=T.Vector3,mid=new V(),off=new V(),span=new V(),ax=new V(),ay=new V(),origin=new V();
+  const max=3480,g=new T.InstancedBufferGeometry(),colors=new Map();
+  const attr=(name,n)=>{
+    const a=new T.InstancedBufferAttribute(new Float32Array(max*n),n).setUsage(T.DynamicDrawUsage);
+    g.setAttribute(name,a);return a;
+  };
+  const pos=attr('pivotS',3),spanAttr=attr('segment',4),rgba=attr('pigment',4);
+  g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,-1,1,-1,-1,1,1,-1,-1,1,-1,-1,-1,1,1,-1,1,1,1,1,-1,1,1],3));
+  g.setIndex([0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,3,7,6,3,6,2,0,4,7,0,7,3,1,2,6,1,6,5]);
+  g.instanceCount=0;
+  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,
+    vertexShader:strandVertex,fragmentShader:strandFragment});
+  const mesh=new T.Mesh(g,mat);mesh.name='Magie · Kristalle und Strömung';mesh.visible=false;
+  // The lens and dense center obscure the wake behind them.
+  mesh.renderOrder=5;mesh.frustumCulled=false;parent.add(mesh);
+  const V=T.Vector3,off=new V(),span=new V(),origin=new V();
   const x=new V(),y=new V(),z=new V();
   let count=0,opacity=1,scale=1;
   function basis(p,normal,r,a){
@@ -23148,30 +23210,24 @@ function spellMesh(parent){
     x.set(0,1,0);if(Math.abs(z.y)>.97)x.set(1,0,0);
     x.cross(z).normalize();y.crossVectors(z,x);
   }
-  function gem(px,py,pz,dx,dy,dz,w,hex,alpha,offset){
+  function gem(px,py,pz,dx,dy,dz,w,hex,alpha,spark){
     alpha*=opacity;
-    if(count>=n||alpha<.008||w<=0)return;
+    if(count>=max||alpha<.008||w<=0)return;
     off.copy(origin).addScaledVector(x,px*scale).addScaledVector(y,py*scale).addScaledVector(z,pz*scale);
-    span.copy(x).multiplyScalar(dx).addScaledVector(y,dy).addScaledVector(z,dz).multiplyScalar(scale);
+    span.copy(x).multiplyScalar(dx).addScaledVector(y,dy).addScaledVector(z,dz).multiplyScalar(scale*.5);
     if(span.lengthSq()<1e-13)return;
-    ax.crossVectors(span,Math.abs(dy)>.85*Math.hypot(dx,dy,dz)?x:y).setLength(.5*w*scale);
-    ay.crossVectors(span,ax).setLength(.5*w*scale);
-    mid.copy(off).addScaledVector(span,offset);
     let col=colors.get(hex);
     if(!col){col=new T.Color(hex);if(colors.size<96)colors.set(hex,col)}
-    for(let j=0;j<6;j++){
-      const u=j<2?off:mid,v=j<2?span:j<4?ax:ay,d=j<2?j-.5:j%2?-1:1;
-      pos.setXYZ(count,u.x+v.x*d,u.y+v.y*d,u.z+v.z*d);
-      const k=j===3?.48:j===4?.74:1;
-      rgba.setXYZW(count++,col.r*k,col.g*k,col.b*k,Math.min(1,alpha)*(j===1?.59:1));
-    }
+    pos.setXYZ(count,off.x,off.y,off.z);
+    spanAttr.setXYZW(count,span.x,span.y,span.z,w*scale*(spark?-1.35:1.04));
+    rgba.setXYZW(count++,col.r,col.g,col.b,Math.min(1,alpha));
   }
-  function stroke(a,b,c,d,e,f,w,tint,fade){gem((a+d)*.5,(b+e)*.5,(c+f)*.5,(d-a)*1.12,(e-b)*1.12,(f-c)*1.12,w,tint,fade,-.07)}
-  function shard(a,b,c,d,e,f,w,tint,fade){gem(a,b,c,d,e,f,w,tint,fade,0)}
+  function stroke(a,b,c,d,e,f,w,tint,fade){gem((a+d)*.5,(b+e)*.5,(c+f)*.5,d-a,e-b,f-c,w,tint,fade,false)}
+  function shard(a,b,c,d,e,f,w,tint,fade){gem(a,b,c,d,e,f,w,tint,fade,true)}
   function end(){
     mesh.visible=count>0;
-    g.setDrawRange(0,count*4);
-    if(count)for(const a of [pos,rgba]){
+    g.instanceCount=count;
+    if(count)for(const a of [pos,rgba,spanAttr]){
       a.clearUpdateRanges();a.addUpdateRange(0,count*a.itemSize);a.needsUpdate=true;
     }
     count=0;
@@ -23361,26 +23417,39 @@ function createArcana(scene,camera,studio=false){
   function path(kit,start,end,progress,age,r,seed,fade){
     const def=SPELLS[kit],length=start.distanceTo(end);
     if(length<.012||fade<=0)return;
-    const ace=kit==='ace',n=detail===0?7:detail===1?11:17;
+    const ace=kit==='ace',fire=kit==='drake',sword=kit==='ronin',spiral=kit==='ranger';
+    const ghost=kit==='shade'||kit==='nox',n=detail===0?8:detail===1?14:studio&&!ace?34:19;
     const head=sat(progress),span=min(head,(ace?30:kit==='ronin'?2.9:5.7)/length);
     if(span<.001)return;
     dir.subVectors(end,start).normalize();
     center.lerpVectors(start,end,head);
     mesh.basis(center,dir,1,fade);
-    const strands=detail>0?3:2,roll=seed*4+age*(ace?32:11);
+    const strands=detail?(fire||ghost?5:3):2,roll=seed*4+age*(ace?32:ghost?6:11);
+    const turns=spiral?3.5:ace?.25:kit==='flux'?1.42:ghost?1.86:2.12;
     for(let i=0;i<strands;i++){
       let px=0,py=0,pz=0;
       for(let j=1;j<=n;j++){
-        const s=j/n,z=-s*length*span,angle=roll+z*2.7+i*tau/strands;
-        const rad=r*(.23+.6*sin(s*3.1))*(1-s*.8);
-        const kink=ace?sin(s*Math.PI)*min(.24,length*.14):0;
+        const s=j/n,z=-s*length*span;
+        const curl=sin(5*z+2*i+age*7)*.4+sin(z*2+i+age*5)*.51;
+        const angle=roll+z*turns+i*tau/strands+(spiral?0:curl*(fire||ghost?1:.27));
+        const funnel=(1-s*.87),rise=sin(s*Math.PI);
+        const rad=r*(.26+.54*rise)*funnel*(i?1:spiral?.87:.42);
+        const kink=ace?rise*min(.32,length*.14):0;
         const jump=j*31.51+Math.floor(age*21)*5.317;
-        const x=rad*cos(angle)+kink*sin(jump),y=rad*sin(angle)+kink*cos(jump*1.62);
-        stroke(px,py,pz,x,y,z,r*(i?.128:.26)*(1-s*.84),i?def.color:def.accent,1-s*.9);
+        let x=rad*cos(angle)+kink*sin(jump),y=rad*sin(angle)+kink*cos(jump*1.62);
+        if(sword){y=r*((i-1)*.84*(1-s)+.11*curl);x=r*(.3*rise+.16*curl)}
+        if(fire||ghost)y+=s*r*(.5+.55*curl);
+        const w=r*(fire?.41:ghost?.27:sword?.16:ace?.109:i?.108:.173)*funnel;
+        const strength=(1-.91*s)*(fire||ghost?.52:i?.8:1);
+        const hue=i||ghost?def.color:def.accent;
+        stroke(px,py,pz,x,y,z,w,hue,strength);
+        if(detail&&(!i||fire||ghost)){
+          stroke(px,py,pz,x,y,z,w*(ace?4:2.4),def.color,strength*(ghost?.28:.34));
+        }
         if(ace&&!i&&j%3===2){
           stroke(x,y,z,x+.22*sin(jump*9),y+.32*cos(jump),z+.11,.027,0xe6c6ff,.82);
         }
-        if(i===1&&j%2&&detail>0)shard(x*1.64,y*1.64,z,.012,.02,-r*.49,r*.068,def.accent,1-s);
+        if(i===1&&j%2&&detail>0)shard(x*1.64,y*1.64,z,.012,.02,-r*(.09+.18*sin(j*36)**2),r*.043,def.accent,1-s);
         px=x;py=y;pz=z;
       }
     }
