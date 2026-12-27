@@ -893,15 +893,17 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 
 /* Live damage, aligned under the left edge of the HUD. */
 #rf-meter{top:var(--y);left:var(--x);width:min(25.7vw,310px);font-size:clamp(11px,.94vw,16px);background:var(--plate);padding:.56em .7em;border-left:2px solid var(--gold);font-variant-numeric:tabular-nums;clip-path:var(--cut)}
-#rf-meter>div{display:grid;grid-template-columns:1fr 4.7em 5.3em;padding:.35em .4em;position:relative;isolation:isolate}
-#rf-meter div:first-child{color:#abbbcc;font-size:.86em;text-transform:uppercase;grid-template-columns:1fr 5.47em 6.16em;padding-bottom:.65em}
+#rf-meter>div{display:grid;grid-template-columns:minmax(0,1fr) 3.65em 4.1em 4.85em;padding:.35em .4em;position:relative;isolation:isolate}
+#rf-meter div:first-child{color:#abbbcc;font-size:.86em;text-transform:uppercase;grid-template-columns:minmax(0,1fr) 4.244em 4.767em 5.64em;padding-bottom:.65em}
 #rf-meter strong{color:var(--gold);letter-spacing:.08em}
 #rf-meter i{position:absolute;inset:1px auto 1px 0;background:linear-gradient(90deg,#7895aa4a,#7895aa18);z-index:-1}
 #rf-meter [data-own=yes] i{background:linear-gradient(90deg,#17998a6e,#4ac9b72b)}
 #rf-meter [data-own=yes] b{color:#94fff3}
 #rf-meter b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#rf-meter span{text-align:right}
-@media(max-width:890px){#rf-meter{top:19%;width:182px;left:8px;font-size:10px}}
+#rf-meter span{text-align:right;white-space:nowrap}
+#rf-meter span:first-of-type,#rf-waveQ{color:#ffdc91}
+#rf-waveQ{font-size:.7em;border-left:1px solid #ffffff44;padding-left:.8em;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:890px){#rf-meter{top:19%;width:205px;left:8px;font-size:10px}}
 @media(max-height:500px){#rf-meter>div{padding-block:.16em}}
 
 #rf-performance{right:var(--x);bottom:6px;color:#c4e7e1;font:650 clamp(10px,.84vw,15px)/1.1 ui-monospace,monospace;text-shadow:1px 1px 3px #010811}
@@ -1406,7 +1408,7 @@ return {arenaBounds,blocks,grain,radialMap,rayBox,traceWorld,groundAt};
 // --- kitbrain.js ---
 const {KIT_BRAINS}=(()=>{
 // Simulated class duels in Werk 09. Reproduce in training/kits34.
-const KIT_BRAINS={"patrol":[0.6316808,0.5384885,-0.0498097,-0.9298164,0.2304946,-0.6312129,0.5021052,0.6493154,-0.3104097,-0.1100571,0.1618404,-0.4631567,-0.5661401,0.0296139,0.6191306,0.2623816,-0.1186727,0.5183418,-0.0222798,-0.1394912,0.6433444,0.4474622,0.7676834,0.2520377,-0.0037863,0.453594,-0.8022787,0.3183992,-0.9486655,0.8000439,0.1486521,-0.0829567,0.5909678,0.544133,-0.0239769,0.0918587,0.0958135,0.0350872,-0.3251193,0.272578,0.2500855,-0.0430858,-0.5821248,0.0509228,1.2828802,-0.210344,-0.0899699,0.6585946,0.2288668,0.0809339,0.1481504,0.355809,-0.8961232,-0.543789,-0.2586746,-0.1144583,0.3180503,-0.8543356,0.1014059,0.4810065,0.5612089,-0.0868918,-0.5501397,0.276785,-0.2513878,0.1293625,0.9730867,-0.1095208,0.2335553,-0.0726263,-0.6238566,-0.8813741,0.4114985,-0.5567073,-0.9482603,0.2113554,-0.4849247,0.3210534,-0.3393972,-0.0829462,-0.1122002,-0.1674278,-0.8264662,-0.505544,1.149407,-0.1036485,0.0205088,1.3294086,-0.4081609,-0.2700791,-0.0252162,0.1494019,0.1611426,0.4473776,0.2936242,0.2947373,0.0846358,-0.5662957,0.4400395,-0.1270896,0.6408135,-0.1264916,0.9879296,0.4916428,0.294127,-0.2106989,-0.1101919,0.0008262,-0.8623564,0.4259047,0.1756055,0.1552342,-0.0372112,-0.9053696,0.1975879,0.36518,0.2775931,0.232016,-0.0993907,-0.4191317,0.2736185,0.0844737,-0.3214464,-0.7902857,-0.3718081,0.2643241,0.0729225,0.2128037,0.1211872,-0.6744552,-0.3233003,0.4495967,0.4568578,-0.3579721,0.6068779,0.0003297,-0.3056645,-0.8554928,0.1248703,-0.2387218,0.0579422,0.6749436,1.3537916,-0.1610054,-0.0371301,-0.2771396,0.2455518,-0.0249634,-0.3888261,0.5754105,0.3711806,-0.4041648,0.4221705,0.1506051,0.285484,0.6868584,0.0829495,0.9549799,-0.2174703,0.3001901],"argos":[-0.3001059,-0.7582539,0.0804896,-0.3132767,-0.8576372,-1.341577,1.1591065,0.4067546,0.2951785,0.1819133,0.4082068,0.2445485,0.589962,0.1456345,-0.3441956,0.3431795,-0.0651449,0.1229534,0.4221663,0.5302925,0.2716756,0.2604338,0.4239678,0.1358077,-0.6626338,-0.4035893,0.1465645,0.984799,0.0347258,0.1090078,0.648358,0.2591357,-0.0746189,-0.1453758,-0.0092028,0.1272699,-0.4142118,-0.956686,-0.0506992,-0.0946219,-0.4752696,-0.4175765,-0.3865402,-0.0575802,-0.1088279,-0.5042504,1.3546341,0.6399759,-0.5839487,-0.3726945,-0.3067547,-0.1872597,-0.1156397,0.3673748,0.2449205,0.2623348,-0.5231079,-0.1961836,-0.3308655,0.0094214,-0.0253784,-0.1701144,1.1191719,0.068705,-0.3807949,-1.2029932,-0.7640913,0.6780457,-0.6612519,0.3209539,0.6554659,-0.2711434,-0.0656654,0.2530761,0.2564646,0.4415742,0.243257,0.5840102,-0.2017446,0.169198,-0.1362357,0.2704861,0.4191845,-0.8529153,-0.6190153,0.5918321,-0.3649554,-0.0251,-0.40187,0.5240742,-0.2626955,-0.6795324,-0.3367471,-0.4787689,0.3717794,0.1004885,0.6029007,-0.1494802,0.2694243,-0.4850378,0.3532511,0.144373,0.2085715,-0.8889093,-0.0604474,0.8834962,-0.5849307,1.351844,0.324557,0.1056199,0.2981993,0.3197066,0.1043653,-0.7177819,0.8116577,0.3699755,0.1784625,-0.0676428,0.2864737,-0.3555943,0.3373243,-0.1415842,-0.5713871,0.1203344,-0.6721839,0.8661845,-0.0341652,1.0529993,0.0543481,0.2623976,0.510232,0.3349703,0.1223729,0.283464,0.2356161,0.1457721,-0.112889,-0.6113819,-0.659555,0.7571924,0.2391164,-0.4470394,0.1867512,-0.5997635,-0.2397794,-0.9135947,1.2289738,0.9136205,-0.9625969,0.299325,-0.2171431,0.1051031,0.041279,-0.476309,0.139497,0.3788512,-0.2916154,-0.4908219,-0.0665557,-0.4451848]};
+const KIT_BRAINS={"patrol":[0.4211393,0.2230633,0.1547113,0.9281852,0.6649542,-0.2932942,0.9119082,-0.1053726,-0.5725806,0.0949706,-0.1293962,-0.4415784,-0.5452893,0.178302,0.4110837,0.3053984,-0.0336121,0.2930509,0.0010629,0.1523006,-0.7894773,-0.1056448,0.1360952,-0.0508005,0.0206469,0.3396173,0.0305821,0.3088837,-0.7044684,0.4786319,-0.6960989,0.2317458,0.6305028,0.3308663,-0.1893929,-0.2191328,0.3386381,0.2539922,-0.7600612,0.4314816,-0.8411177,0.1196604,0.4442269,0.364203,-0.8880178,-0.3299877,-0.8486367,0.2970116,-0.4302462,-0.2423413,-0.6294615,0.4504464,-0.5413519,-0.4770223,-0.8559635,-0.1213927,0.1740056,-1.0264749,0.0943457,-0.3430688,0.1622655,0.5480847,-0.3877901,-0.2575383,0.2710345,0.0560525,1.0506224,0.7412289,0.4104821,-0.2322359,-1.0559188,-0.4994701,0.5483997,-0.0757751,-0.6118042,0.4805897,0.0120064,0.0851294,-0.0952012,0.2470746,-0.1975062,0.8784164,-1.8777726,0.9366344,-1.6245617,0.0601818,0.0174784,-0.0020825,-0.2718131,-0.1597861,-0.272953,-0.2272584,-0.14468,0.1110681,0.522457,-0.061145,0.2090351,-0.6919672,-0.0741923,-0.5323554,0.4317157,0.6709859,0.9634167,-1.4675784,0.3051705,0.4147378,-0.4046438,0.8061718,-0.1100965,0.3965121,-0.3667053,0.194101,-0.096142,-1.3007683,-0.0404092,0.1220851,0.0653227,-0.1731868,0.3470767,-1.0407027,-0.2033568,0.0488488,-0.9131273,-0.6706544,-0.3057399,-0.5012714,-0.0029575,-0.5489293,-0.1720376,-0.5626903,-0.1047052,0.2568271,0.1602223,-0.6221505,0.2363178,0.5938656,-0.079292,-0.7313687,-0.1512337,-0.60807,-0.0674008,0.0211171,0.4785976,-0.8238894,-0.2947286,0.1185045,0.3051737,-0.3250507,-0.4223581,0.9420805,-0.1469003,-0.1017247,0.6599507,0.0778942,0.1306696,0.5722307,-0.1854319,-0.4347356,-0.2304419,0.1951185],"argos":[-0.3045344,0.8259578,-0.4168696,-0.0880114,0.3762593,-0.000752,1.0147217,-1.7359979,0.0185987,-0.4436486,0.2374907,-0.5055804,0.5754019,0.0065464,-0.4827353,-0.0001643,-0.0682387,-0.1161194,0.0751094,0.2286855,-0.5078324,-0.0409824,0.1057499,0.3330848,-0.9365987,0.3013788,-0.0676752,-0.5419358,-0.5886156,0.2108242,0.2178904,-0.8402495,-0.1027554,0.101308,-0.6689717,0.2662623,0.1803079,0.8049249,-0.0942741,0.7659963,-0.5026007,0.2275793,-0.4535877,-0.1919723,-0.9001129,-0.1884217,-1.3864061,0.1046025,0.2766525,0.1625171,-0.5049633,0.3938195,-0.1666257,0.2462096,0.3934816,0.0027709,-0.1438953,-0.9583379,-0.2681918,-0.651883,-0.4372972,0.1242699,-0.7219815,0.0311025,0.7027699,-0.6105714,0.7481457,1.7353674,-1.0768174,-0.4724417,0.2404445,0.090269,0.1708162,0.2473246,0.2444073,0.1744489,-0.357976,-0.5085652,-0.3908106,0.4369536,-0.2514078,0.8772632,-0.6861543,0.170224,-0.795494,0.444005,-0.3737625,-0.5146876,-0.0715631,0.349035,-0.1850601,-0.5581416,-0.1316109,0.2121616,-0.1898789,0.1260496,0.1324369,0.538893,-0.4637622,0.1456367,0.895369,1.3690946,-0.0366423,-0.9578263,-0.8483529,-0.4588314,-0.0391926,1.3546421,-0.0465543,0.3042511,0.649343,-0.4297123,0.0476225,-0.5492339,0.2495241,0.4978841,0.3043309,0.0731705,-0.0065555,-0.3745855,-0.4761717,0.5275167,-1.4258141,0.3288753,-0.7564064,-0.2679025,0.6873972,0.0032112,-0.1089753,0.8375825,0.0624293,-0.1330254,0.5609678,0.1231302,0.4595211,0.5108071,0.0095293,-0.0100535,0.4213597,0.0535579,0.6531711,0.3816088,-0.2876822,-0.3344133,0.1673524,-0.1787816,0.5795366,-0.2282998,-0.4344333,-0.2202484,-0.3053204,-0.23147,0.4274001,0.8679971,-0.5163332,0.0859375,0.6573053,0.1647696,0.1007081,0.4914179]};
 
 return {KIT_BRAINS};
 })();
@@ -1489,28 +1491,28 @@ const {PVE_KITS,pveKit,tickPve,pveHurt,castPve}=(()=>{
 const PVE_KITS={
   ranger:{name:'Ranger',role:'Schütze',ability:'Präzisionsschuss',color:'#ffba32',
     detail:'Ein präziser Treffer auf bis zu 32 m. Ziele direkt auf einen Gegner.',
-    range:32,duration:.5,cooldown:18,damage:[116],arc:5},
+    range:32,duration:.5,cooldown:3,damage:[84],bossDamage:168,bossRange:32,waveDamage:[91],arc:5},
   ace:{name:'Ace',role:'Sturmrufer',ability:'Kettenblitz',color:'#ffbe39',
     detail:'Ein Blitz springt von deinem Ziel auf bis zu zwei weitere Gegner. Pro Sprung sind 8 m möglich.',
-    range:24,duration:.7,cooldown:22,damage:[82,56,40],arc:14},
+    range:24,duration:.7,cooldown:4,damage:[80,40,30],bossDamage:250,bossRange:28,waveDamage:[95,54,38],arc:14},
   flux:{name:'Flux',role:'Panzerpilot',ability:'Panzerimpuls',color:'#53efea',
-    detail:'Trifft bis zu drei Gegner im Umkreis von 6 m. Für 5 s nimmst du 32 % weniger Schaden.',
-    range:6,duration:5,cooldown:24,damage:[46,40,34],arc:180,guard:.32},
+    detail:'Trifft bis zu drei Gegner in 9 m Umkreis. Für 1 s nimmst du 32 % weniger Schaden.',
+    range:9,duration:1,cooldown:3.5,damage:[79,42,30],bossDamage:195,bossRange:28,waveDamage:[130,60,45],waveCooldown:2.2,arc:180,guard:.32},
   ronin:{name:'Ronin',role:'Samurai',ability:'Doppelklinge',color:'#ff8d97',
-    detail:'Zwei kräftige Hiebe treffen bis zu zwei Gegner vor dir auf 7 m. Geh dafür nah heran.',
-    range:7,duration:.7,cooldown:20,damage:[144,84],arc:60},
+    detail:'Zwei Klingenwellen treffen bis zu zwei Gegner vor dir auf 10 m.',
+    range:10,duration:.7,cooldown:3.5,damage:[86,48],bossDamage:194,bossRange:28,waveDamage:[135,60],waveCooldown:2.2,arc:60},
   drake:{name:'Drake',role:'Flieger',ability:'Feuerkegel',color:'#80ffa9',
     detail:'Ein 15 m langer Feuerstoß trifft bis zu drei Gegner. Das Ziel im Visier nimmt den meisten Schaden.',
-    range:15,duration:.85,cooldown:22,damage:[94,60,44],arc:29},
+    range:15,duration:.85,cooldown:4,damage:[85,42,30],bossDamage:235,bossRange:28,waveDamage:[112,60,39],waveCooldown:3.5,arc:29},
   shade:{name:'Shade',role:'Schatten',ability:'Nebelmantel',color:'#b8a2ff',
-    detail:'Trifft einen Gegner auf bis zu 18 m. Dein Nebelmantel mindert 3 s lang erlittenen Schaden um 48 %.',
-    range:18,duration:3,cooldown:19,damage:[60],arc:15,guard:.48},
+    detail:'Trifft einen Gegner auf bis zu 18 m. Dein Nebelmantel mindert 1 s lang erlittenen Schaden um 48 %.',
+    range:18,duration:1,cooldown:3,damage:[76],bossDamage:165,bossRange:28,waveDamage:[107],arc:15,guard:.48},
   nox:{name:'Nox',role:'Magier',ability:'Gravitationsstoß',color:'#d2a4ff',
     detail:'Ein kurzer Kollaps trifft dein Ziel und bis zu zwei weitere Gegner in 5 m Umkreis.',
-    range:20,duration:1,cooldown:21,damage:[86,48,48],arc:17},
+    range:20,duration:1,cooldown:3.5,damage:[75,35,35],bossDamage:220,bossRange:28,waveDamage:[106,55,48],arc:17},
   aegis:{name:'Aegis',role:'Wächter',ability:'Gruppenbarriere',color:'#76ffbc',
-    detail:'Für 5 s nimmst du 40 % weniger Schaden. Verbündete innerhalb von 6 m erhalten 18 % Schutz. Barrieren sind nicht stapelbar.',
-    range:6,duration:5,cooldown:17,damage:[],arc:0,guard:.40,shared:.18}
+    detail:'Ein Lichtimpuls trifft dein Ziel auf 20 m. Für 1 s nimmst du 40 % weniger Schaden, Verbündete in 6 m Umkreis 18 %. Schutz ist nicht stapelbar.',
+    range:20,duration:1,cooldown:3.5,damage:[83],bossDamage:215,bossRange:28,waveDamage:[116],arc:15,guard:.40,shared:.18,auraRange:6}
 };
 function pveKit(value){
   return typeof value==='string'&&Object.hasOwn(PVE_KITS,value)?value:'ranger';
@@ -1530,7 +1532,7 @@ function pveHurt(p,amount,allies=[]){
   const barrier=PVE_KITS.aegis;
   if(guard<barrier.shared)for(const other of allies){
     if(other===p||other.active===false||other.hp<=0||other.pveKit!=='aegis'||!(other.pveTime>0))continue;
-    if(Math.hypot(p.x-other.x,p.y-other.y,p.z-other.z)<=barrier.range){guard=barrier.shared;break}
+    if(Math.hypot(p.x-other.x,p.y-other.y,p.z-other.z)<=barrier.auraRange){guard=barrier.shared;break}
   }
   return Math.max(1,Math.round(amount*(1-guard)));
 }
@@ -1549,11 +1551,15 @@ function acquire(kit,def,from,look,boxes,raid,bots){
   function consider(index,target,pos,r){
     if(!(target.hp>0))return;
     const d=from.distanceTo(pos);
-    if(!Number.isFinite(d)||d>def.range+r)return;
+    // A clear, aimed shot can project a short-range ability to the hull.
+    // This lets melee kits reach Argos in flight, never adds or a rotor.
+    const focused=index===0&&d>def.range+r;
+    if(!Number.isFinite(d)||d>(index===0?def.bossRange:def.range)+r)return;
     const dir=new V().subVectors(pos,from).normalize();
     const angle=Math.acos(Math.max(-1,Math.min(1,dir.dot(look))));
     const error=Math.max(0,angle-Math.asin(Math.min(1,r/Math.max(.001,d))));
-    const aimed=error<=def.arc*Math.PI/180;
+    const aimed=error<=(focused?Math.min(15,def.arc):def.arc)*Math.PI/180;
+    if(focused&&!aimed)return;
     if(!aimed&&!linked)return;
     if(!clear(boxes,from,pos))return;
     const cost=kit==='flux'?d:error+d*.001;
@@ -1604,23 +1610,28 @@ function castPve(p,{boxes=[],raid=null,bots=[]}={}){
   const from=new V(p.x,p.y+eye,p.z),flat=Math.cos(pitch);
   const look=new V(-Math.sin(yaw)*flat,Math.sin(pitch),-Math.cos(yaw)*flat);
   const selected=def.damage.length?acquire(kit,def,from,look,boxes,raid,bots):[];
-  p.pveCd=def.cooldown;p.pveTime=def.duration;
+  p.pveCd=raid?def.cooldown:(def.waveCooldown??def.cooldown);p.pveTime=def.duration;
   const points=[],hits=[],robots=[];
+  let robotDamage=0;
   for(const [j,{index,target,pos}] of selected.entries()){
     if(raid){
       const dir=kit==='nox'&&j?new V().subVectors(selected[0].pos,pos):new V().subVectors(pos,from);
-      const hit=raid.damage(index,def.damage[j],pos.toArray(),dir.normalize(),kit);
+      // Only a directly targeted hull gets the focused strike. A bounce
+      // or peripheral hit has the same lower budget as a secondary mob.
+      const amount=index===0&&j===0?def.bossDamage:def.damage[j];
+      const hit=raid.damage(index,amount,pos.toArray(),dir.normalize(),kit);
       if(hit){hits.push(hit);points.push(hit.at)}
     }else{
-      // The classic arena robots have about half the health of the new
-      // foundry enemies. A scout must survive a full-health group attack.
-      const amount=Math.min(62,Math.round(def.damage[j]*.5));
+      // Classic robots have separate HP budgets. Exclude excess damage
+      // on a lethal hit from the same-session meter.
+      const amount=Math.min(target.hp,def.waveDamage[j]);
+      robotDamage+=amount;
       target.hp=Math.max(0,target.hp-amount);target.flash=.076;
       robots.push(target);points.push(pos.toArray());
     }
   }
   const end=points[0]??from.clone().addScaledVector(look,traceWorld(boxes,from,look,def.range)).toArray();
-  return {kit,from:from.toArray(),end,points,hits,robots};
+  return {kit,from:from.toArray(),end,points,hits,robots,robotDamage};
 }
 
 return {PVE_KITS,pveKit,tickPve,pveHurt,castPve};
@@ -5620,8 +5631,110 @@ function createKitMotion(player,stats,sound){
 return {KITS,ACE_CAST,ACE_TOTAL,DRAKE_CAST,DRAKE_TOTAL,RONIN_RUN,SLASH_INTERVAL,CANNON_INTERVAL,FLUX_COOLDOWN,DASH_RANGE,kitID,bladeTargets,JET_CAPACITY,JET_RECHARGE,createKitMotion};
 })();
 
+// --- insignia.js ---
+const {addInsignia}=(()=>{
+// Fixed to the coat and pauldrons. Merge into their existing panel batches,
+// including the luminous inlays, so an emblem never needs its own draw.
+function addInsignia(id,metal,glow=metal){
+  const dark=0x141d2a,gold=0xf5b14c,bone=0xffe6be,tilt=Math.PI/4;
+  const pair=[-1,1];
+  const plate=(x,y,z,w,h,d,c,roll=0,pitch=0)=>metal.box(x,y,z,w,h,d,c,roll,0,pitch);
+  const strip=(x,y,z,w,h,d,c,roll=0,pitch=0)=>glow.box(x,y,z,w,h,d,c,roll,0,pitch);
+  for(const s of pair){
+    const x=s*.348;
+    if(id==='ace'){
+      // Saddle leather, a row of brass cartridges and pearl clasps.
+      plate(x,.635,-.026,.156,.085,.293,0x79391e,-s*.10);
+      plate(x,.672,-.015,.103,.031,.286,0x442018,-s*.10);
+      plate(s*.436,.559,-.018,.034,.142,.252,0x5b2a1a);
+      for(let j=-1;j<2;j++){
+        const z=j*.071-.02;
+        plate(s*.456,.566,z,.038,.113,.043,0xba7032,0,-.16);
+        plate(s*.457,.614,z-.008,.04,.038,.045,gold,0,-.16);
+        plate(s*.461,.542,z+.003,.043,.038,.058,0x7d4124,0,-.16);
+      }
+      plate(x,.595,-.184,.086,.086,.026,gold,tilt);
+      plate(x,.596,-.201,.05,.05,.015,bone,tilt);
+      plate(s*.117,.432,.358,.053,.29,.035,0x884125,-s*.36);
+    }else if(id==='flux'){
+      // Two ventilated battery packs distinguish the squared silhouette.
+      plate(x,.632,0,.187,.134,.318,0x164058);
+      plate(x,.659,-.04,.138,.101,.26,0x568b99);
+      plate(s*.441,.56,-.012,.059,.19,.272,dark);
+      for(let j=0;j<3;j++){
+        const z=.074-j*.087;
+        plate(x,.712,z,.139,.028,.045,0x132d40);
+        strip(x,.727,z,.097,.009,.023,0x63fff9);
+        strip(s*.473,.503+j*.05,-.015,.01,.024,.185,0x30ecff,0,-.08);
+      }
+      strip(x,.606,-.169,.107,.041,.023,0x80fff8);
+    }else if(id==='ronin'){
+      // Lacquered shoulder lames tied together with ivory cords.
+      for(let j=0;j<3;j++){
+        const y=.635-j*.052;
+        plate(x+s*j*.011,y,-.185,.151,.054,.037,0x9c202a,-s*.17);
+        plate(x+s*j*.011,y-.02,-.209,.151,.011,.014,gold,-s*.17);
+        plate(s*(.482+j*.014),.596-j*.07,.008,.017,.041,.096,0xa41f32,0,s*.27);
+      }
+      for(const z of [-.102,.088])plate(s*.476,.523,z,.024,.192,.022,bone,-s*.2);
+      plate(s*.045,.427,.369,.033,.308,.017,bone,-s*.79);
+      plate(s*.148,.534,.369,.047,.107,.033,0x811522,-s*.79);
+    }else if(id==='drake'){
+      // Three swept scales, the same broken contour as the wing tips.
+      for(let j=0;j<3;j++){
+        const d=.34+j*.037,y=.649-j*.053,z=-.077+.064*j;
+        plate(s*d,y,z,.163,.082,.182,j===1?0x22a36a:0x07503f,s*.3,-.24);
+        plate(s*(d+.064),y+.04,z+.019,.062,.109,.092,0xc9792d,-s*.6,-.38);
+        plate(s*(d+.083),y+.072,z+.042,.043,.072,.062,gold,-s*.6,-.38);
+      }
+      strip(x,.568,-.189,.108,.029,.018,0x83ff9a,s*.34);
+    }else if(id==='shade'){
+      // Dark cowl extensions with a pair of angular violet eyes.
+      plate(x,.608,.021,.185,.146,.299,0x171831,-s*.21);
+      plate(s*.39,.64,.117,.11,.14,.174,0x28234e,-s*.46,.46);
+      plate(s*.439,.562,-.014,.055,.139,.27,0x191b34);
+      for(const j of [0,1]){
+        strip(s*.468,.536+.035*j,-.015,.006,.014,.15,0xc0adff,0,.46);
+        strip(s*(.038+j*.021),.454-j*.042,.391,.101,.018,.012,0xbda6ff,s*.32);
+      }
+      strip(x,.582,-.19,.114,.021,.018,0xcac1ff,s*.32);
+    }else if(id==='nox'){
+      plate(x,.619,-.018,.194,.106,.284,0x532677,-s*.15);
+      plate(s*.441,.568,-.017,.041,.158,.232,0x2d1f58);
+      plate(s*.466,.568,-.017,.019,.115,.115,gold,0,tilt);
+      plate(s*.48,.568,-.017,.014,.09,.09,0x461e68,0,tilt);
+      strip(s*.49,.568,-.017,.008,.116,.021,0xffe0ff);
+      strip(s*.491,.568,-.017,.009,.021,.084,0xd990ff);
+      plate(x,.582,-.19,.107,.107,.02,gold,tilt);
+      strip(x,.582,-.205,.072,.072,.016,0xecc0ff,tilt);
+      plate(s*.092,.335,.396,.023,.276,.021,gold,s*.713);
+    }else if(id==='aegis'){
+      // A miniature tower shield on each outer plate.
+      plate(s*.527,.514,.004,.046,.183,.196,0xa86824);
+      plate(s*.553,.525,.004,.023,.146,.16,0xffe6ad);
+      plate(s*.557,.463,.004,.024,.111,.111,0xffe6ad,0,tilt);
+      plate(s*.572,.522,.004,.017,.124,.126,0x095540);
+      strip(s*.585,.535,.004,.012,.069,.069,0x90ffd1,0,tilt);
+      plate(x,.657,-.022,.083,.086,.309,0xffe6ad,-s*.12);
+    }
+  }
+  if(id==='ace'){
+    plate(0,.451,.379,.169,.196,.016,0xffecd4,-.17);
+    plate(0,.459,.392,.078,.078,.014,0x302021,tilt-.17);
+    plate(0,.409,.393,.027,.077,.016,0x302021,-.17);
+  }else if(id==='nox'){
+    strip(0,.462,.428,.059,.059,.014,0xffd485,tilt);
+    strip(0,.34,.422,.028,.157,.014,0xca9fff);
+    strip(0,.34,.422,.116,.025,.014,0xca9fff);
+  }
+}
+
+return {addInsignia};
+})();
+
 // --- aegis.js ---
 const {PLATE,summonOrbit,guardOrbit,interruptRepair,packAegis,createOrbitView,createAegisSuit}=(()=>{
+
 
 
 
@@ -5924,6 +6037,7 @@ function createAegisSuit(head,chest,suit,lit,panels=blocks){
     gem.box(0,.428,z+s*.063,.091,.091,.027,mint,.785);
     gem.box(0,.428,z+s*.079,.034,.034,.019,0xffffff,.785);
   }
+  addInsignia('aegis',plates,gem);
   mask.mesh(helm,suit,true);slit.mesh(helm,lit);plates.mesh(shell,suit,true);gem.mesh(shell,lit);
   return on=>{helm.visible=shell.visible=on};
 }
@@ -17369,20 +17483,23 @@ return {createCombatText};
 })();
 
 // --- meter.js ---
-const {createDamageMeter}=(()=>{
+const {qShare,createDamageMeter}=(()=>{
 // Confirmed encounter damage. A player's cumulative value survives packet
 // loss, a revive and weapon changes. Do not mix in the end-of-run bonus.
+function qShare(skill,total){
+  return total>0?Math.round(Math.min(1,Math.max(0,(skill||0)/total))*100)+' %':'–';
+}
 function createDamageMeter(){
   const hist=new Map();
   let next=-1,time=-1,rows=[],carry=false;
   function clear(restored=false){hist.clear();time=next=-1;rows=[];carry=restored}
-  function update(t,players,me,solo){
+  function update(t,players,me,solo,soloQ=0){
     if(t<time)clear(true);
     if(t<next)return rows;
     time=t;next=t+.095;
     const present=new Set();
     rows=[];
-    for(const p of players||[{id:0,k:solo,name:'Du'}]){
+    for(const p of players||[{id:0,k:solo,qDamage:soloQ,name:'Du'}]){
       if(!p.active&&players&&!p.k)continue;
       present.add(p.id);
       const n=p.k||0,own=!players||p.id===me;
@@ -17396,7 +17513,7 @@ function createDamageMeter(){
         s.events.push({t,delta});s.sum+=delta;s.total=n;
       }
       while(s.events.length&&s.events[0].t<=t-5)s.sum-=s.events.shift().delta;
-      rows.push({id:p.id,name:own?'Du':p.name,own,total:n,dps:Math.round(s.sum/5)});
+      rows.push({id:p.id,name:own?'Du':p.name,own,total:n,q:qShare(p.qDamage,n),dps:Math.round(s.sum/5)});
     }
     carry=false;
     for(const id of hist.keys())if(!present.has(id))hist.delete(id);
@@ -17405,7 +17522,7 @@ function createDamageMeter(){
   return {clear,update};
 }
 
-return {createDamageMeter};
+return {qShare,createDamageMeter};
 })();
 
 // --- raidview.js ---
@@ -17684,7 +17801,7 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
       stats.slow=encounter.silk?.id===0;
     }
     present(dt,net);
-    stats.raid.damageRows=meter.update(stats.raid.elapsed,stats.board,stats.localId,stats.score);
+    stats.raid.damageRows=meter.update(stats.raid.elapsed,stats.board,stats.localId,stats.score,stats.qDamage);
     numbers.draw(dt,camera);
     return down>=1.55;
   }
@@ -17950,7 +18067,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     if(id===-1)return -1;
     const p={id,name:nameFor(raw,id),k:0,d:0,active:false,hp:100,armor:50,life:0,
       x:0,y:0,z:0,yaw:0,pitch:0,eye:1.62,weapon:'pistol',respawn:0,shield:0,paused:false,
-      pveKit:pveKit(pve),pveTime:0,pveCd:0,pveAt:0,
+      pveKit:pveKit(pve),qDamage:0,pveTime:0,pveCd:0,pveAt:0,
       belt:createBelt(),guardUntil:0,kit:kitID(kit),powerUntil:0,ready:0,slashes:0,nextSlash:0,nextCannon:0,
       boostReady:0,hasteUntil:0,rounds:0,flight:null,storm:null,castUntil:0};
     seats.set(id,p);return id;
@@ -18008,7 +18125,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     history.length=drops.length=0;missiles.clear();grenades.clear();
     for(const p of seats.values()){
       cancel(p);
-      Object.assign(p,{pveCd:0,pveAt:startsAt,wingUntil:0,boostReady:0,k:0,d:0,life:0,healReady:0,entry:null,storm:null,hole:null,pull:null,hp:100,armor:50,active:false,paused:false,respawn:0,shield:0,weapon:'pistol',ready:0});
+      Object.assign(p,{pveCd:0,pveAt:startsAt,qDamage:0,wingUntil:0,boostReady:0,k:0,d:0,life:0,healReady:0,entry:null,storm:null,hole:null,pull:null,hp:100,armor:50,active:false,paused:false,respawn:0,shield:0,weapon:'pistol',ready:0});
     }
     for(const id of bots.keys())bots.set(id,createBotPlayer(arena,random));
     lastBotTick=nextBotTick=0;
@@ -18028,7 +18145,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     for(const item of FACTORY_GUNS)drops.push({weapon:item,next:0});
     for(const _ of arena.ammoPads)drops.push({weapon:'ammo',next:0});
   }
-  function book(p){p.entry=checkpointGear(p.weapon,p.rounds,p.k)}
+  function book(p){p.entry={...checkpointGear(p.weapon,p.rounds,p.k),qDamage:p.qDamage}}
   function restartRoom(t){
     // Wipes restore the whole encounter from the same blueprint. No projectiles,
     // target locks or lag-compensation frames cross into a new attempt.
@@ -18041,7 +18158,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       const paused=p.paused,gear=p.entry;
       spawn(p,t);
       Object.assign(p,{paused,pveCd:0,pveAt:t,healReady:0,shield:t+2250,returned:true});
-      if(gear)Object.assign(p,{weapon:gear.id,rounds:gear.rounds,k:gear.score});
+      if(gear)Object.assign(p,{weapon:gear.id,rounds:gear.rounds,k:gear.score,qDamage:gear.qDamage});
     }
   }
   function spawn(p,t){
@@ -18204,7 +18321,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     const {kit,from,end,points,hits}=result;
     if(hits.length)p.shield=0;
     for(const h of hits){
-      p.k+=h.amount;
+      p.k+=h.amount;p.qDamage+=h.amount;
       if(h.kill)endedAt=t;
     }
     emit({type:'pve',round,id:p.id,life:p.life,kit,from,end,points,hits});
@@ -18644,7 +18761,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       // positive cast remainder up so even the final sub-ms stays a cast.
       const power=p.castUntil?KITS[p.kit].duration+Math.ceil(p.castUntil-t)/1000:pack(Math.max(0,p.powerUntil-t)/1000);
       players.push({id,name,k,d,active,hp,armor,weapon,paused,...pose,...(p.bot?{bot:p.bot}:{}),
-        ...(arenaId==='forge'?{pveKit:p.pveKit,pveTime:phase==='live'?pack(p.pveTime):0,pveCd:phase==='live'?pack(p.pveCd):0}:{}),
+        ...(arenaId==='forge'?{pveKit:p.pveKit,qDamage:p.qDamage,pveTime:phase==='live'?pack(p.pveTime):0,pveCd:phase==='live'?pack(p.pveCd):0}:{}),
         kit:p.kit,slashes:p.slashes,power:phase!=='live'?0:p.slashes||power,cooldown:pack(Math.max(0,p.ready-t)/1000),
         ...(p.guardUntil>t&&phase==='live'?{guarding:true}:{}),
         ...(p.kit==='nox'&&p.thrustUntil>t&&p.hp&&!p.paused&&!(p.wingUntil>t)?{jet:true}:{}),
@@ -18679,7 +18796,7 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-34-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const version='rf-arenas-34q-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -18739,6 +18856,7 @@ const isHeals=n=>n===undefined||Number.isInteger(n)&&n>=0&&n<=127;
 const isPlayer=p=>p&&isId(p.id)&&isGun(p.weapon)&&
   (p.bot===undefined||p.id>0&&typeof p.bot==='string'&&Object.hasOwn(BOT_LEVELS,p.bot))&&Number.isInteger(p.slashes)&&p.slashes>=0&&p.slashes<=5
   &&(p.pveKit===undefined||typeof p.pveKit==='string'&&Object.hasOwn(PVE_KITS,p.pveKit)&&
+      Number.isSafeInteger(p.qDamage)&&p.qDamage>=0&&p.qDamage<=p.k&&
       Number.isFinite(p.pveTime)&&p.pveTime>=0&&p.pveTime<=PVE_KITS[p.pveKit].duration+.001&&
       Number.isFinite(p.pveCd)&&p.pveCd>=0&&p.pveCd<=PVE_KITS[p.pveKit].cooldown+.001)
   &&(p.guarding===undefined||p.kit==='ronin'&&p.guarding===true)
@@ -18825,7 +18943,7 @@ function isEvent(m,state){
 function motionFrame(s,anchor){
   return {type:'frame',n:s.n,anchor,round:s.round,...(s.raid?{raid:s.raid}:{}),...(s.wing?{wing:s.wing}:{}),perks:s.perks,drops:s.drops,heals:s.heals,beams:s.beams,...(s.holes?{holes:s.holes}:{}),...(s.pulls?{pulls:s.pulls}:{}),
     players:s.players.map(p=>[p.id,p.x,p.y,p.z,p.yaw,p.pitch,p.eye,p.life,p.hp,p.armor,p.k,p.d,
-      p.weapon,p.respawn,(p.shield?1:0)|(p.active?2:0)|(p.paused?4:0)|(p.jet?8:0)|(p.guarding?16:0),p.power,p.cooldown,p.slashes,...(s.raid?[p.pveTime,p.pveCd]:p.flightTime?[p.flightTime]:[])])};
+      p.weapon,p.respawn,(p.shield?1:0)|(p.active?2:0)|(p.paused?4:0)|(p.jet?8:0)|(p.guarding?16:0),p.power,p.cooldown,p.slashes,...(s.raid?[p.pveTime,p.pveCd,p.qDamage]:p.flightTime?[p.flightTime]:[])])};
 }
 function unpackFrame(m,prev,anchor){
   if(!prev||prev.phase!=='live'||m.anchor!==anchor||m.round!==prev.round||!Number.isSafeInteger(m.n)||m.n<=prev.n
@@ -18833,12 +18951,12 @@ function unpackFrame(m,prev,anchor){
   const players=[];
   for(let i=0;i<m.players.length;i++){
     const row=m.players[i],old=prev.players[i];
-    if(!Array.isArray(row)||(prev.arena==='forge'?row.length!==20:row.length!==18&&row.length!==19)||row[0]!==old.id)return;
+    if(!Array.isArray(row)||(prev.arena==='forge'?row.length!==21:row.length!==18&&row.length!==19)||row[0]!==old.id)return;
     const [id,x,y,z,yaw,pitch,eye,life,hp,armor,k,d,weapon,respawn,flags,power,cooldown,slashes]=row;
     if(!Number.isInteger(flags)||flags<0||flags>31)return;
     const p={id,name:old.name,x,y,z,yaw,pitch,eye,life,hp,armor,k,d,weapon,respawn,
       shield:!!(flags&1),active:!!(flags&2),paused:!!(flags&4)};
-    if(prev.arena==='forge')Object.assign(p,{pveKit:old.pveKit,pveTime:row[18],pveCd:row[19]});
+    if(prev.arena==='forge')Object.assign(p,{pveKit:old.pveKit,pveTime:row[18],pveCd:row[19],qDamage:row[20]});
     if(old.kit)p.kit=old.kit;
     if(old.bot)p.bot=old.bot;
     if(flags&8)p.jet=true;
@@ -19679,11 +19797,64 @@ const down=new T.Vector3(0,-1,0),identity=new T.Quaternion();
 const V=()=>new T.Vector3(),Q=()=>new T.Quaternion();
 const smooth=t=>t*t*(3-2*t);
 
+// Plate colours are authored in sRGB. Shading and bevel lighting are
+// applied in linear space once. The original Ranger pigments remain the
+// reference for every run of vertices, even after repeated kit changes.
+const colours={
+  ace:  {base:0x452922,plate:0x94512f,cap:0xf0a42a,cuff:0xe6b579,trim:0xffdc87,cloth:0xc52c24,glass:0xffb21a},
+  flux: {base:0x16344d,plate:0x107283,cap:0x22dce8,cuff:0x5bcde3,trim:0xd9f4ff,cloth:0x2bcbe7,glass:0x3be4ff},
+  ronin:{base:0x441d2d,plate:0x9f243c,cap:0xe93743,cuff:0xbb2334,trim:0xffbc55,cloth:0xe9a64a,glass:0xff8732},
+  drake:{base:0x193b30,plate:0x17724d,cap:0x37c462,cuff:0x36ab66,trim:0xeac254,cloth:0x9ad950,glass:0x86ff67},
+  shade:{base:0x191b34,plate:0x363b73,cap:0x555db3,cuff:0x464d86,trim:0x939cec,cloth:0x7983db,glass:0x99b5ff},
+  nox:  {base:0x391b51,plate:0x70309b,cap:0xad55e3,cuff:0x9a4ac6,trim:0xfbc165,cloth:0xcf66df,glass:0xdc87ff},
+  aegis:{base:0x12363e,plate:0x197366,cap:0xd0f3db,cuff:0xbae8d8,trim:0xffcc66,cloth:0x2ae5ac,glass:0x5fffc9}
+};
+const pigments=new Map();
+function pigment(slot,values){
+  for(const [hex,strength,white=0] of values){
+    const swatch={ranger:new T.Color(hex)};
+    for(const [id,palette] of Object.entries(colours)){
+      swatch[id]=new T.Color(palette[slot]).lerp(new T.Color(0xffffff),white).multiplyScalar(strength);
+    }
+    pigments.set(hex,swatch);
+  }
+}
+// Dark seals and boot soles stay unpainted. Player-colour ID tabs are
+// passed in as CSS colours and never enter this numeric paint catalogue.
+pigment('base',[[0x292831,1],[0x24242c,.72],[0x2d2b2e,1.08],[0x725440,.74]]);
+pigment('plate',[[0x383740,.83],[0x504e52,1.13],[0x38383f,.72],[0x52525a,1.19],[0x8e674a,.56]]);
+pigment('cap',[[0xed760d,.83],[0xff931c,1.08],[0xae480b,.39],[0xd4ad7e,.95]]);
+pigment('cuff',[[0xc59b70,.99],[0xb88a59,.84]]);
+pigment('trim',[[0xdfb88e,.99],[0x827d76,.69],[0x9a8b7c,.76],[0x615e5d,.41]]);
+pigment('cloth',[
+  [0x851d14,.42],[0xc4321a,.96],[0xb22a18,.76],[0x891c13,.49],[0xe04422,1.15],
+  [0x721711,.31],[0xc6381c,1.04],[0x9b2213,.61],[0xb52a15,.78],[0xc2361b,.89],
+  [0x871b10,.44],[0x9b2516,.57],[0xb32912,.74],[0xbe2711,.84],[0xc73518,.96],[0xdf411e,1.18]
+]);
+pigment('glass',[
+  [0xf06a08,.46],[0xffad00,.86],[0xffc80a,.98],[0xffdb29,1,.17],[0xffe75c,1,.44],
+  [0xffef88,1,.67],[0xffd633,1,.24],[0xff8a00,.58],[0xffc233,.92,.07],[0xee6f00,.39]
+]);
+
+// Keep a compact tint schedule for the shared suit, not a second set of
+// geometries, textures or shader permutations. This runs on kit changes.
+function paintSuit(buffers,kit){
+  for(const {attribute,runs} of buffers){
+    const data=attribute.array;
+    for(const [first,last,swatch,light] of runs){
+      const tone=swatch[kit],r=tone.r*light,g=tone.g*light,b=tone.b*light;
+      for(let i=first;i<last;i+=3){data[i]=r;data[i+1]=g;data[i+2]=b}
+    }
+    attribute.needsUpdate=true;
+  }
+}
+
 // The same cut plates dress the skinned body and the detachable class gear.
 // A planar face has its own normals. The twelve narrow chamfers and eight
 // corner facets catch sunlight without rounding away the stepped outline.
-function armour(coarse,bind){
+function armour(coarse,bind,buffers){
   const pos=[],rgb=[],normal=[],idx=[],joints=[],weights=[],surface=[];
+  const runs=[];
   const rot=new T.Euler(),tint=new T.Color(),n=V(),edge=V();
   const corners=Array.from({length:24},V),axes=[1,2,4];
   function face(i,j,k,l=-1){
@@ -19734,10 +19905,13 @@ function armour(coarse,bind){
       }
     }
 
+    const swatch=buffers&&pigments.get(color),start=rgb.length;
     for(let f=0;f<3;f++){
       const a=axes[(f+1)%3],b=axes[(f+2)%3];
       for(const i of [0,axes[f]])face(i*3+f,(i^a)*3+f,(i^a^b)*3+f,(i^b)*3+f);
     }
+    const rim=rgb.length;
+    if(swatch)runs.push([start,rim,swatch,1]);
     if(!cut)return;
     for(let i=0;i<8;i++){
       const j=3*i;
@@ -19747,12 +19921,14 @@ function armour(coarse,bind){
         face(j+a,j+b,other+b,other+a);
       }
     }
+    if(swatch)runs.push([rim,rgb.length,swatch,radiance?1:1.26]);
   }
   function geometry(){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    if(runs.length)buffers.push({attribute:g.attributes.color,runs});
     if(bind){
       g.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4));
       g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
@@ -19800,8 +19976,8 @@ function finishSuit(suit){
   suit.customProgramCacheKey=()=> 'riftfall-ranger-33';
 }
 
-function uniform(bind,accent,coarse){
-  const {box,geometry}=armour(coarse,bind);
+function uniform(bind,accent,coarse,buffers){
+  const {box,geometry}=armour(coarse,bind,buffers);
   const hips=0,chest=1,head=2;
   {
     const boot=0x1b1a20,carbon=0x292831,iron=0x383740,steel=0x504e52,rail=0x615e5d;
@@ -20018,8 +20194,8 @@ function uniform(bind,accent,coarse){
 // Two stepped ends in one dynamic mesh. Integrating the direction one
 // link at a time maintains length as the scarf catches up to a change in
 // motion. The tail stays attached through leaning, crouching and revives.
-function makeScarf(chest,suit){
-  const cloth=armour(false),parts=[],step=.091;
+function makeScarf(chest,suit,buffers){
+  const cloth=armour(false,null,buffers),parts=[],step=.091;
   for(let strip=0;strip<2;strip++){
     const length=strip?6:9;
     for(let i=0;i<length;i++){
@@ -20150,14 +20326,20 @@ function createRangerSkeleton(root,chest,head,arms,suit,accent){
   }
   root.updateMatrixWorld(true);
   const bind=bones.map(b=>V().setFromMatrixPosition(b.matrixWorld));
-  const fine=uniform(bind,accent,false),far=uniform(bind,accent,true);
+  const buffers=[],fine=uniform(bind,accent,false,buffers),far=uniform(bind,accent,true,buffers);
+  let painted='ranger';
+  function dye(id){
+    const kit=Object.hasOwn(colours,id)?id:'ranger';
+    if(kit===painted)return;
+    paintSuit(buffers,kit);painted=kit;
+  }
   const skeleton=new T.Skeleton(bones),mesh=new T.SkinnedMesh(fine,suit);
   mesh.name='Ranger · Suit';mesh.castShadow=mesh.receiveShadow=true;
   mesh.bind(skeleton,new T.Matrix4());
   mesh.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),1.46);
   root.add(mesh);head.scale.setScalar(.89);
   finishSuit(suit);
-  const contacts=soleContacts(mesh),scarf=makeScarf(chest,suit);
+  const contacts=soleContacts(mesh),scarf=makeScarf(chest,suit,buffers);
   // Match teardown only sees the currently selected LOD in the scene tree.
   function release({target}){
     fine.removeEventListener('dispose',release);far.removeEventListener('dispose',release);
@@ -20286,7 +20468,7 @@ function createRangerSkeleton(root,chest,head,arms,suit,accent){
     }
     return hit;
   }
-  return {mesh,pelvis,pose,fire(){kick=1}};
+  return {mesh,pelvis,dye,pose,fire(){kick=1}};
 }
 
 return {suitPanels,createRangerSkeleton};
@@ -20294,6 +20476,7 @@ return {suitPanels,createRangerSkeleton};
 
 // --- rangers.js ---
 const {createRangers,createLoadoutView}=(()=>{
+
 
 
 
@@ -20448,6 +20631,7 @@ function suitDetails(head,chest,suit,lit){
         gear.box(s*.19,.483,-.27,.063,.063,.032,edge,.785);
       }
     }
+    addInsignia(id,gear,glow||gear);
     helmet.mesh(top,suit,true);gear.mesh(back,suit,true);
     lamps?.mesh(top,lit);glow?.mesh(back,lit);
     return on=>{top.visible=back.visible=on};
@@ -20639,7 +20823,7 @@ function ranger(index,scene,arenaId,signal){
     const outfit=arenaId==='forge'&&!p.pveKit?'ranger':p.kit;
     const snap=!root.visible||p.life!==life||!!flightPose!==flying||p.kit!==previousKit||outfit!==previousSuit;
     previousKit=p.kit;previousSuit=outfit;
-    if(snap){bloom=slash=0;dress(outfit)}
+    if(snap){bloom=slash=0;rig.dye(outfit);dress(outfit)}
     const mage=p.kit==='nox';
     if(mage)pack??=jetpack(chest,suit,lit,index);
     pack?.(mage,p.jet,dt);
@@ -21142,8 +21326,9 @@ function abilityHUD(el,text,hide){
           el.power.style.setProperty('--suit',ability.color);
           el.power.dataset.phase=phase;
         }
-        text('powerTime',running?seconds(s.pveTime):cd?Math.ceil(cd)+' s':'Bereit');
-        const pct=Math.max(0,Math.min(100,Math.round(100*(running?s.pveTime/ability.duration:1-cd/ability.cooldown))));
+        text('powerTime',running?seconds(s.pveTime):cd?seconds(cd):'Bereit');
+        const cooldown=s.raid?ability.cooldown:ability.waveCooldown??ability.cooldown;
+        const pct=Math.max(0,Math.min(100,Math.round(100*(running?s.pveTime/ability.duration:1-cd/cooldown))));
         if(progress!==pct){progress=pct;el.powerBar.style.transform='scaleX('+pct/100+')'}
       }
       return;
@@ -21217,8 +21402,8 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // session and needs no request to a server (including for the portable build).
 const releases=[
   {id:34,title:'Einsatzteam',label:'Solo · Koop · Deathmatch',color:'#88efdd',items:[
-    ['Acht Charaktere','Wähle Ranger oder eine der sieben Klassen. Drehe die Figur, drücke Q für die Vorschau und bestätige deine Wahl. Die Waffe dient nur zur Ansicht.'],
-    ['Eigene PvE-Fähigkeiten','Q löst deine Fähigkeit aus. Die Anzeige zeigt dir, wann sie wieder bereit ist. In Werk 09 zählt der Schaden im Schadensmeter. Der Kernexplosion entkommst du weiterhin durch Deckung.'],
+    ['Acht Charaktere','Wähle Ranger oder eine der sieben Klassen. Drehe die Figur, drücke Q für die Vorschau und bestätige deine Wahl. Farbige Rüstungen, Schulterzeichen und Rückenplatten unterscheiden die Klassen. Die Waffe dient nur zur Ansicht.'],
+    ['Eigene PvE-Fähigkeiten','Q löst deine Fähigkeit aus. Bei regelmäßigem Einsatz sind etwa 25 % deines Schadens das Ziel. Im Spiel siehst du deinen tatsächlichen Anteil. Aegis feuert jetzt auch einen Lichtimpuls. Der Kernexplosion entkommst du weiterhin durch Deckung.'],
     ['Gegnertraining','Argos und die Gegner in den Hallen haben gegen alle acht Figuren trainiert. Sie können ihren Anflug und ihre Position an sichtbare Fähigkeiten anpassen.'],
     ['Im Team','Bis zum Spielstart kannst du in der Koop-Lobby wechseln. Auch im Deathmatch sind die neuen Effekte zu sehen. Für gemeinsame Runden brauchen alle Version 34.']
   ]},
@@ -21923,17 +22108,57 @@ function createKitFx(scene,camera,player){
       marks(f,t*1.5,col,accent);
     }
   }
+  // The gold and mint rays belong to the initial pulse only. Their ends
+  // stay on the host's confirmed contacts even as the green aura moves.
+  function aegisPulse(f,col,accent){
+    if(f.age>=.46)return;
+    const travel=clamp(f.age/.105),t=clamp((f.age-.077)/.383),fade=1-t*t;
+    for(const p of f.targets){
+      basis(f.from,p);
+      const length=f.from.distanceTo(p);
+      if(length<.035)continue;
+      const reach=Math.min(.75,length*.36);
+      // Emit from opposite edges of the guard, leaving the sight open.
+      if(t<.68)for(let s=-1;s<=1;s+=2){
+        u.copy(f.from).addScaledVector(axis,reach).addScaledVector(side,s*reach*.43)
+          .addScaledVector(vertical,-.24*reach);
+        v.lerpVectors(u,p,travel);
+        u.lerp(p,t*1.36);
+        hot(u,v,.054,s<0?col:accent,.79*(1-t/.68),.07);
+      }
+      if(!t)continue;
+      // A split shield silhouette bursts outwards. Keep the centre clear
+      // and cap angular size for nearby enemies and the close-up preview.
+      // The hit packet stores the centre of a sphere. Place the sparks
+      // on its near skin so they are not lost inside Argos's opaque hull.
+      o.copy(p).addScaledVector(axis,-Math.min(f.skin,length*.4));
+      const size=Math.min(.77,.18*halfScreen(o))*(.72+.35*t);
+      for(let s=-1;s<=1;s+=2){
+        u.copy(o).addScaledVector(right,s*size*(.16+.63*t)).addScaledVector(up,size*.84);
+        v.copy(o).addScaledVector(right,s*size*(.80+.45*t)).addScaledVector(up,size*.48);
+        tip.copy(v).addScaledVector(up,-size*.87);
+        pivot.copy(u).addScaledVector(up,-size*1.86);
+        rail(u,v,size*.075,accent,fade);
+        rail(v,tip,size*.092,col,fade,.64);
+        rail(tip,pivot,size*.070,accent,fade,.12);
+      }
+      burst(o,t,size*1.75,accent,white,6);
+    }
+  }
   function field(f,t,col,accent){
-    const barrier=f.kit==='aegis',r=f.range,fade=clamp((1-t)*7);
+    const barrier=f.kit==='aegis',r=f.range,expiry=clamp((1-t)*7);
     o.copy(root);o.y+=.078;
     pulse(o,f.age/.52,col,accent,r);
     if(!barrier)marks(f,f.age/.46,col,accent);
     if(barrier){
       // A low broken arc traces the actual radius of the moving ally aura.
-      rim(o,X,Z,r,.072,f.age*.45,TAU,48,col,.59*fade,.12);
-      rim(o,X,Z,r-.15,.035,-f.age*.25,TAU,24,accent,.59*fade,.63);
+      rim(o,X,Z,r,.072,f.age*.45,TAU,48,col,.59*expiry,.12);
+      rim(o,X,Z,r-.15,.035,-f.age*.25,TAU,24,accent,.59*expiry,.63);
+      aegisPulse(f,col,accent);
     }
     if(f.own)return;
+    // Let the pulse emerge before the three orbit plates brighten.
+    const fade=expiry*(barrier&&f.targets.length?.20+.80*clamp((f.age-.13)*4.5):1);
     const plates=barrier?3:6,spin=f.age*(barrier?2.16:-1.64);
     for(let j=0;j<plates;j++){
       const angle=spin+j*TAU/plates;
@@ -22011,7 +22236,8 @@ function createKitFx(scene,camera,player){
     const kit=m.kit,def=PVE_KITS[kit];
     const f=add('pve',kit,m.id??self,self,m.from,m.end,def.duration,Array.isArray(m.points)?m.points:[]);
     if(!f)return;
-    f.life=m.life;f.guard=!!def.guard;f.range=def.range;
+    f.life=m.life;f.guard=!!def.guard;f.range=def.auraRange??def.range;
+    if(kit==='aegis')f.skin=m.hits?.[0]?.i===0?1.77:(m.hits?.length||m.robots?.length) ? .52 : 0;
   }
   function event(m,self){
     // No effects originate at a hidden muzzle. The only trail here is
@@ -22207,7 +22433,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   }
   function saveEntry(index){
     const w=stats.weapon;
-    checkpoint={index,pveKit:stats.pveKit,...checkpointGear(w.id,w.ammo+w.reserve,stats.score)};
+    checkpoint={index,pveKit:stats.pveKit,qDamage:stats.qDamage,...checkpointGear(w.id,w.ammo+w.reserve,stats.score)};
     stats.checkpoint=index;stats.checkpointName=arena.halls[index].name;
   }
   function reset(session=null,preview=false,restore=null,choice='ranger'){
@@ -22216,6 +22442,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     patientId=null;stats.rescue=null;kitFx.clear();
     stats.pveKit=room&&!raid?null:pveKit(restore?.pveKit??choice);
     stats.pveTime=stats.pveCd=0;
+    stats.qDamage=restore?.qDamage??0;stats.waveDamage=0;
     player.pveKit=stats.pveKit;player.pveTime=0;
     stats.shields=null;stats.armorRegen=false;
     lastWing=null;wingReady=wingEnd=0;lastPerks=null;perkAt=0;
@@ -22290,13 +22517,15 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   }
   function abilityPve(){
     if(stats.hp<=0||stats.countdown||stats.startIn||stats.raid?.pose?.dead)return;
-    if(stats.pveCd>0){ui.toast(PVE_KITS[stats.pveKit].ability+' in '+Math.ceil(stats.pveCd)+' s');return}
+    if(stats.pveCd>0){ui.toast(PVE_KITS[stats.pveKit].ability+' in '+(Math.ceil(10*stats.pveCd)/10).toFixed(1).replace('.',',')+' s');return}
     if(room){send('pve');if(room.host)readWorld();return}
     const pos=player.position;
     const caster={id:0,x:pos.x,y:pos.y,z:pos.z,yaw,pitch,eye:player.eyeHeight,hp:stats.hp,pveKit:stats.pveKit,pveTime:stats.pveTime,pveCd:stats.pveCd};
     const m=castPve(caster,{boxes:arena.boxes,raid:raid?.encounter,bots:bots.bots});
     if(!m)return;
     stats.pveTime=player.pveTime=caster.pveTime;stats.pveCd=caster.pveCd;
+    if(raid)for(const h of m.hits)stats.qDamage+=h.amount;
+    else{stats.waveDamage+=m.robotDamage;stats.qDamage+=m.robotDamage}
     m.id=0;skillFeedback(m);
     let killed=false;
     for(const bot of m.robots){
@@ -22476,7 +22705,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     }
     if(me.paused)return false;
     if(raid){
-      stats.pveKit=pveKit(me.pveKit);stats.pveTime=me.pveTime||0;stats.pveCd=me.pveCd||0;
+      stats.qDamage=me.qDamage||0;stats.pveKit=pveKit(me.pveKit);stats.pveTime=me.pveTime||0;stats.pveCd=me.pveCd||0;
       const index=state.perks?.checkpoint??0;
       if(index>stats.checkpoint)ui.toast('Kontrollpunkt  ·  '+arena.halls[index].name);
       stats.checkpoint=index;stats.checkpointName=arena.halls[index].name;
@@ -22657,12 +22886,18 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     effects.spark(center,37,true);bots.remove(bot);loot.drop(bot);
     ui.toast((head?'Kopftreffer':'Abschuss')+'  +'+reward);
   }
+  function woundBot(bot,amount){
+    // Count only removed life. Headshot points, kills and wave bonuses
+    // are score, never damage. Pellets cannot overkill the same robot.
+    const n=Math.max(0,Math.min(bot.hp,amount));
+    stats.waveDamage+=n;bot.hp-=n;bot.flash=.076;
+  }
   function soloBlast(s,hits,center){
     blast(s.serial,center,s.skill);
     if(raid){raid.feedback(raid.encounter.splash(center,s.skill,s.from));return}
     let killed=false;
     for(const [bot,h] of hits){
-      bot.hp-=h.amount;bot.flash=.076;
+      woundBot(bot,h.amount);
       if(bot.hp<=0){killed=true;eliminate(bot,false)}
     }
     if(hits.size){ui.hit(killed,false);sound(killed?'kill':'hit',.83)}
@@ -22681,7 +22916,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       if(raid){raid.feedback(raid.encounter.fire(from,dir,from.distanceTo(f.end),id));return}
       let killed=false;
       for(const [bot,h] of f.hits){
-        bot.hp-=h.amount;bot.flash=.076;
+        woundBot(bot,h.amount);
         if(bot.hp<=0){killed=true;eliminate(bot,false)}
       }
       if(f.hits.size){ui.hit(killed,false);sound(killed?'kill':'hit',.83)}
@@ -22714,8 +22949,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       }
       if(bot){
         const falloff=id==='smg'?clamp((44-at)/29,.57,1):1;
-        bot.hp=id==='eagle'&&head?0:bot.hp-damage*(head?1.95:1)*falloff;
-        bot.flash=.076;
+        woundBot(bot,id==='eagle'&&head?bot.hp:damage*(head?1.95:1)*falloff);
         hit=true;headshot||=head;
         effects.spark(point,pellets>1?2:6,false,true,head?'head':'');
         if(bot.hp<=0){killed=true;eliminate(bot,head)}
@@ -23081,6 +23315,7 @@ const {DEFAULT_SETTINGS,createUI}=(()=>{
 
 
 
+
 // The wordmark, pictograms and HUD are resolution independent.
 const mark = `<svg class="rf-logo" role="img" aria-label="Riftfall" viewBox="0 0 756 138">
  <defs>
@@ -23158,10 +23393,10 @@ const template = `
   <div id="rf-damageText" aria-hidden="true"></div>
   <output id="rf-performance" hidden></output>
   <aside id="rf-meter" aria-label="Schaden in Werk 09" hidden>
-   <div><strong>Schaden</strong><span>DPS · 5 s</span><span>Gesamt</span></div>
-   ${SEATS.map((c,i)=>'<div id="rf-dm'+i+'" hidden><i id="rf-dmBar'+i+'"></i><b id="rf-dmWho'+i+'"></b><span id="rf-dmDps'+i+'"></span><span id="rf-dmSum'+i+'"></span></div>').join('')}
+   <div><strong>Schaden</strong><span title="Anteil deiner Fähigkeit am Schaden">Q %</span><span>DPS · 5 s</span><span>Gesamt</span></div>
+   ${SEATS.map((c,i)=>'<div id="rf-dm'+i+'" hidden><i id="rf-dmBar'+i+'"></i><b id="rf-dmWho'+i+'"></b><span id="rf-dmQ'+i+'"></span><span id="rf-dmDps'+i+'"></span><span id="rf-dmSum'+i+'"></span></div>').join('')}
   </aside>
-  <div class="rf-score" id="rf-soloScore">${icon('cup')}<b id="rf-score"></b></div>
+  <div class="rf-score" id="rf-soloScore">${icon('cup')}<b id="rf-score"></b><span id="rf-waveQ" hidden></span></div>
   ${abilityMarkup(SEATS)}
   <div id="rf-updraft" hidden><i>❯❯</i><b id="rf-wingTime"></b><span>Leertaste ↑ &nbsp; Shift ↓</span></div>
   <div class="rf-progress" id="rf-normalProgress">
@@ -23291,7 +23526,7 @@ const template = `
    <a id="rf-armour" href="#modelle" rel="noopener" target="_blank">Charakter für Solo und Koop wählen ↗</a>
    <a id="rf-compare" href="#vergleich" rel="noopener" target="_blank" hidden>Grafikvergleich mit Version 30 öffnen ↗</a>
    <label class="rf-toggle">FPS und Auflösung anzeigen <input type="checkbox" role="switch" id="rf-fps" data-option="fps"></label>
-   <label class="rf-toggle">Schadensmeter in Werk 09 <input type="checkbox" role="switch" id="rf-damageMeter" data-option="damageMeter"></label>
+   <label class="rf-toggle">Schadensmeter und Q-Anteil im PvE <input type="checkbox" role="switch" id="rf-damageMeter" data-option="damageMeter"></label>
    <label class="rf-toggle">Schatten <input type="checkbox" role="switch" id="rf-shadows" data-option="shadows"></label>
    <div class="rf-learning">
     <label class="rf-toggle">KI-Training in Werk 09 <input type="checkbox" role="switch" id="rf-pveLearning" data-option="pveLearning" aria-describedby="rf-learningInfo"></label>
@@ -23464,13 +23699,15 @@ function createUI({start,retry,resume,menu,multi,settings,change,anticipation,gu
   const rows=s.raid?.damageRows;
   hide('meter',!rows?.length||!opts.damageMeter||!!s.startIn);
   hide('soloScore',!!s.raid&&opts.damageMeter);
+  hide('waveQ',!opts.damageMeter||!!s.raid||!!s.multi||!(s.waveDamage>0));
+  if(!el.waveQ.hidden)text('waveQ','Q  '+qShare(s.qDamage,s.waveDamage));
   if(!el.meter.hidden&&lastRows!==rows){
     lastRows=rows;
     for(let i=0;i<SEATS.length;i++){
       const row=rows[i];hide('dm'+i,!row);
       if(!row)continue;
       el['dm'+i].dataset.own=row.own?'yes':'no';
-      text('dmWho'+i,row.name);text('dmDps'+i,number.format(row.dps));text('dmSum'+i,number.format(row.total));
+      text('dmWho'+i,row.name);text('dmQ'+i,row.q);text('dmDps'+i,number.format(row.dps));text('dmSum'+i,number.format(row.total));
       width('dmBar'+i,row.total/Math.max(1,rows[0].total));
     }
   }
@@ -35343,9 +35580,13 @@ function buildPicker(){
     $('h1').textContent=def.name;
     $('.identity small').textContent=active.context+'  /  '+def.role;
     $('.test b').textContent=def.ability;
-    $('.test small').textContent=def.cooldown+' s';
-    test.setAttribute('aria-label',def.ability+' ansehen · Q · '+def.cooldown+' Sekunden Abklingzeit');
-    $('.skill p').textContent=def.detail;
+    const seconds=n=>String(n).replace('.',',');
+    const cd=seconds(active.waves?(def.waveCooldown??def.cooldown):def.cooldown);
+    $('.test small').textContent=cd+' s';
+    test.setAttribute('aria-label',def.ability+' ansehen · Q · '+cd+' Sekunden Abklingzeit');
+    const extra=active.free&&def.waveCooldown?' Wellen · '+seconds(def.waveCooldown)+' s.':
+      !active.free&&!active.waves&&def.bossRange>def.range?' Gegen Argos bis '+def.bossRange+' m.':'';
+    $('.skill p').textContent=def.detail+extra;
     page.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kit===id)));
   };
   function close(apply=false){
@@ -35560,9 +35801,9 @@ window.addEventListener('storage',e=>{
     chosen=pveKit(get('pveKit','ranger'));showPveSelection();
   }
 });
-function choosePve(context,action,accept,initial=chosen,free=false){
+function choosePve(context,action,accept,initial=chosen,free=false,waves=false){
   if(picking||mode==='playing'||pendingLock)return;
-  picking=showModels({selected:initial,context,action,back:free?'←  Zum Spiel':'←  Zurück',
+  picking=showModels({selected:initial,context,action,waves,free,back:free?'←  Zum Spiel':'←  Zurück',
     closed(){
       picking=null;
       if(free&&location.hash==='#modelle'){
@@ -35847,7 +36088,7 @@ function start(){
   if(mode==='playing')return;
   useCheckpoint=false;
   const id=ui.el.soloMap.dataset.map;
-  choosePve('Solo · '+MAPS[id],id==='forge'?'Werk 09 starten':'Solo starten',requestGame);
+  choosePve('Solo · '+MAPS[id],id==='forge'?'Werk 09 starten':'Solo starten',requestGame,chosen,false,id!=='forge');
 }
 function pause(){if(mode==='playing'){if(lobby.session)match.netPause();setMode('pause')}}
 function resume(){if(mode==='pause')requestGame()}
@@ -35966,8 +36207,11 @@ document.addEventListener('visibilitychange',()=>{
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();fault.hidden=false;fault.textContent='Grafikverbindung unterbrochen. Bitte Seite neu laden.'});
 canvas.addEventListener('webglcontextrestored',()=>{fault.hidden=true;updateShadows();size()});
 
-if(typeof location!=='undefined'&&location.hash==='#modelle')
-  choosePve('PvE','Für PvE übernehmen',()=>{},chosen,true);
+function openSelection(){
+  if(mode==='menu'&&!lobby.session)choosePve('PvE','Für PvE übernehmen',()=>{},chosen,true);
+}
+window.addEventListener('hashchange',()=>{if(location.hash==='#modelle')openSelection()});
+if(typeof location!=='undefined'&&location.hash==='#modelle')openSelection();
 else if(typeof location!=='undefined'&&location.hash==='#vergleich'&&typeof reference30==='function')
   runComparison(reference30(),{build:createMatch,rangers:createRangers},detailLevel(settings));
 
