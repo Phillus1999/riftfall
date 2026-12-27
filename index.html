@@ -1510,7 +1510,7 @@ return {KIT_PARAMETERS,createKitPilot,kitPursuit};
 })();
 
 // --- fields.js ---
-const {resetSpellControl,prepareField,stepField}=(()=>{
+const {resetSpellControl,prepareField,waveEcho,stepField}=(()=>{
 
 
 // This module runs on the referee or on the local solo simulation. The
@@ -1649,6 +1649,25 @@ function pulse(f,kind,at,from){
 }
 function lerp(out,a,b,t){
   for(let i=0;i<3;i++)out[i]=a[i]+(b[i]-a[i])*t;
+}
+
+
+// In solo waves a robot can die before the incoming spell reaches it.
+// A weapon kill before first contact stores one set of charges. Direct
+// damage is already settled, so only lost HP from the echo counts as Q.
+function waveEcho(f,bot){
+  if(!f||f.age>=f.travel+f.active+.7)return 0;
+  if(bot.hp<=0){
+    if(f.age<f.travel+f.active&&!f.connected&&f.echo===undefined)f.echo=3;
+    return 0;
+  }
+  if(!f.echo||f.age<f.travel||f.age<(f.echoNext||0))return 0;
+  f.echo--;f.echoNext=f.age+.065;
+  const amount=Math.min(bot.hp,f.kit==='flux'||f.kit==='ranger'?105:f.kit==='aegis'?51:75);
+  bot.hp-=amount;
+  const at=[bot.x,bot.y+bot.k*1.17+(bot.bob||0),bot.z];
+  pulse(f,'echo',at);
+  return amount;
 }
 
 function stepField(f,dt,{boxes=[],raid=null,bots=[],players=[]}={}){
@@ -1877,7 +1896,7 @@ function stepField(f,dt,{boxes=[],raid=null,bots=[],players=[]}={}){
   return result;
 }
 
-return {resetSpellControl,prepareField,stepField};
+return {resetSpellControl,prepareField,waveEcho,stepField};
 })();
 
 // --- pveskills.js ---
@@ -2286,7 +2305,7 @@ function spellSound(sfx){
         play(kit,beat%2?'rush':'flow',pos,.58);
       }
       for(const p of f.pulses)if(p.time>state.pulse&&age-p.time<.16&&
-         ['bolt','block','clone','lance'].includes(p.kind)){
+         ['bolt','block','clone','lance','echo'].includes(p.kind)){
         play(kit,'hit',p.at,p.kind==='block'?1:.63);state.pulse=p.time;
       }
       state.age=age;
@@ -22352,7 +22371,7 @@ function abilityHUD(el,text,hide){
           el.power.style.setProperty('--suit',ability.color);
           el.power.dataset.phase=phase;
         }
-        text('powerTime',winding?'Lädt '+seconds(s.castLeft):running?(s.spellStatus?s.spellStatus+' · ':'')+seconds(s.pveTime):cd?seconds(cd):'Bereit');
+        text('powerTime',s.waveEcho?'Nachhall ×'+s.waveEcho:winding?'Lädt '+seconds(s.castLeft):running?(s.spellStatus?s.spellStatus+' · ':'')+seconds(s.pveTime):cd?seconds(cd):'Bereit');
         const cooldown=s.raid?ability.cooldown:ability.waveCooldown??ability.cooldown;
         const pct=Math.max(0,Math.min(100,Math.round(100*(winding?1-s.castLeft/ability.cast:running?s.pveTime/ability.duration:1-cd/cooldown))));
         if(progress!==pct){progress=pct;el.powerBar.style.transform='scaleX('+pct/100+')'}
@@ -22432,6 +22451,7 @@ const releases=[
     ['Kontrolle','Flux zieht Gegner an und stößt sie zurück. Nox bremst sie bis zur Implosion. Schwere Gegner widerstehen dem Sog. Argos bleibt standfest.'],
     ['Festung des Lichts','Die Kuppel bleibt 5 s an ihrem Ort. Sie fängt fünf Geschosse ab und schützt das Team auf 6 m. Verstecke dich vor der Kernexplosion hinter Deckung.'],
     ['V und Q','Halte V für Flugbahn und Radius. Mit Q beginnst du den Zauber. Nach dem Aufladen kannst du sofort weiterkämpfen. Koop erfordert Version 38.'],
+    ['Nachhall in Wellen','Erledige während der Aufladung oder vor dem ersten Zaubertreffer einen Roboter mit deiner Waffe. Bis zu drei weitere Treffer lösen Magie aus.'],
     ['Zauberarena','Unter #magie kannst du alle acht Zauber in Zeitlupe sehen, die Kamera drehen und sechs Zauber gleichzeitig testen.']
   ]},
   {id:37,title:'Magische Strömungen',label:'Solo · Koop · Deathmatch',color:'#87efd2',items:[
@@ -24479,7 +24499,13 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
     if(age<0||age>.66)return;
     const fade=(1-age/.66)**2;
     P.fromArray(p.at);
-    if(p.kind==='block'){
+    if(p.kind==='echo'){
+      // A stored charge blooms only on actual contact with another robot.
+      const k=sat(age/.44);
+      volume(kit,P,Y,.3+.38*k,3,k,fade,own,seed);
+      plane(8,P,.21+.75*k,fade,Y);
+      motes(P,.64,1.05,fade);
+    }else if(p.kind==='block'){
       Q.subVectors(P,G).normalize();
       plane(8,P,.29+age*2.9,1-age/.66,Q);
       volume(kit,P,Q,.37+.48*age,3,age/.66,fade,own,seed);
@@ -25920,6 +25946,7 @@ const {createMatch}=(()=>{
 
 
 
+
 const clamp=(x,l,h)=>Math.max(l,Math.min(x,h));
 const V=T.Vector3;
 function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticipation}){
@@ -25937,7 +25964,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   const player=createMovement({boxes:arena.boxes,factory:arena.factory,onJump:()=>sound('jump',.67),onLand:v=>{if(v>2.9)sound('land',Math.min(1,v/11))}});
   const kitFx=createKitFx(scene,camera,player);
   const spells=[],soloWorld={spells},spellAudio=spellSound(sfx),guide=spellGuide(scene);
-  let spellSerial=0;
+  let spellSerial=0,primed=false;
   const spellPalm=new V(),soloPose=[{id:0,active:true,life:1}];
   const motion=createKitMotion(player,stats,sound);
   const listener=p=>{
@@ -25981,10 +26008,10 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   function reset(session=null,preview=false,restore=null,choice='ranger'){
     if(room)room.onEvent=null;
     room=session;life=0;resumeDrake=false;nextPose=0;killName='';localFlight=null;
-    patientId=null;stats.rescue=null;kitFx.clear();spells.length=0;spellAudio.clear();guide.hide();stats.spellStatus=null;
+    patientId=null;stats.rescue=null;kitFx.clear();spells.length=0;spellAudio.clear();guide.hide();stats.spellStatus=null;stats.waveEcho=0;
     stats.pveKit=room&&!raid?null:pveKit(restore?.pveKit??choice);
     stats.pveTime=stats.pveCd=stats.focusQ=0;stats.targets=null;resetCharge(stats);
-    stats.qDamage=restore?.qDamage??0;stats.waveDamage=0;
+    stats.qDamage=restore?.qDamage??0;stats.waveDamage=0;primed=false;
     player.pveKit=stats.pveKit;player.pveTime=0;
     stats.shields=null;stats.armorRegen=false;
     lastWing=null;wingReady=wingEnd=0;lastPerks=null;perkAt=0;
@@ -26083,12 +26110,18 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     if(stats.hp<=0||stats.countdown||stats.startIn||stats.raid?.pose?.dead)return;
     if(stats.pveCd>0){ui.toast(PVE_KITS[stats.pveKit].ability+' in '+(Math.ceil(10*stats.pveCd)/10).toFixed(1).replace('.',',')+' s');return}
     if(room){if(!stats.castLeft)send('pve');if(room.host)readWorld();return}
-    if(!release&&beginCharge(stats)!=='instant')return;
+    if(!release){
+      const phase=beginCharge(stats);
+      if(phase)primed=false;
+      if(phase!=='instant')return;
+    }
     const pos=player.position;
     const caster={id:0,x:pos.x,y:pos.y,z:pos.z,yaw,pitch,eye:player.eyeHeight,hp:stats.hp,pveKit:stats.pveKit,pveTime:stats.pveTime,pveCd:stats.pveCd};
     const m=castPve(caster,{boxes:arena.boxes,raid:raid?.encounter,bots:bots.bots,seed:++spellSerial});
     if(!m)return;
     stats.pveTime=player.pveTime=caster.pveTime;stats.pveCd=caster.pveCd;
+    if(!raid&&primed)m.field.echo=3;
+    primed=false;
     spells.push(m.field);
     m.id=0;skillFeedback(m);
   }
@@ -26098,6 +26131,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       skillFeedback({id:0,kit:f.kit,hits:m.hits});
       return;
     }
+    f.connected=true;
     stats.waveDamage+=m.robotDamage;stats.qDamage+=m.robotDamage;
     let killed=false;
     for(const bot of new Set(m.robots)){
@@ -26468,6 +26502,10 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     // are score, never damage. Pellets cannot overkill the same robot.
     const n=Math.max(0,Math.min(bot.hp,amount));
     stats.waveDamage+=n;bot.hp-=n;bot.flash=.076;
+    if(!n||room||raid)return;
+    if(stats.castLeft>0){if(!bot.hp)primed=true;return}
+    const echo=waveEcho(spells[spells.length-1],bot);
+    stats.waveDamage+=echo;stats.qDamage+=echo;
   }
   function soloBlast(s,hits,center){
     blast(s.serial,center,s.skill);
@@ -26774,6 +26812,8 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       stepSpells(spells,dt,{players:soloPose,boxes:arena.boxes,raid:raid?.encounter,bots:bots.bots},spellHits);
     }
     const current=(room?room.state.spells:spells)?.find(f=>f.id===(room?.id??0)&&f.age<f.travel+f.active);
+    const tail=!room&&!raid&&spells[spells.length-1];
+    stats.waveEcho=tail&&tail.age>=tail.travel&&tail.age<tail.travel+tail.active+.7?tail.echo||0:0;
     stats.spellStatus=current?(current.age<current.travel?'Anflug':current.kit==='aegis'?current.capacity+' / 5':current.kit==='nox'?'Sog':current.kit==='flux'?'Sog':'Aktiv'):null;
     if(room){
       if(time>=nextPose){send('pose',helping?{aid:patientId}:{});nextPose=time+(localFlight?.025:.033)}
@@ -26809,6 +26849,8 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     loot.step(dt,time);
     if(!stats.enemies&&!stats.countdown){
       if(stats.wave===stats.waves){end(true);return}
+      primed=false;stats.waveEcho=0;
+      for(const f of spells)f.echo=0;
       stats.countdown=5;stats.score+=stats.wave*100;
       stats.hp=Math.min(100,stats.hp+20);stats.armor=Math.min(100,stats.armor+15);
       effects.clear();missiles.clear();grenades.clear();grenadeView?.clear();guns.refill();loot.resupply();
@@ -39479,7 +39521,7 @@ function buildPicker(){
     const cd=seconds(active.waves?(def.waveCooldown??def.cooldown):def.cooldown);
     $('.test small').textContent=cd+' s';
     test.setAttribute('aria-label',def.ability+' ansehen · Q · '+cd+' Sekunden Abklingzeit');
-    const extra=active.free&&def.waveCooldown?' Wellen · '+seconds(def.waveCooldown)+' s.':
+    const extra=active.waves?' Abschuss vor dem ersten Zaubertreffer? Drei Treffer erhalten Nachhall.':active.free&&def.waveCooldown?' Wellen · '+seconds(def.waveCooldown)+' s.':
       !active.free&&!active.waves&&def.bossRange>def.range?' Gegen Argos bis '+def.bossRange+' m.':'';
     $('.skill p').textContent=(def.cast?seconds(def.cast)+' s Aufladezeit. ':'')+def.detail+extra;
     page.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kit===id)));
