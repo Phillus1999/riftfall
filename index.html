@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 34 · Einsatzteam</title>
+<title>RIFTFALL 35 · Schutz und Zerstörung</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -489,6 +489,10 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 #rf-powerKey{background:var(--suit);color:#0a1a2a;display:grid;place-items:center;grid-row:span 2;line-height:1;font-size:1.2em;width:1.74em;height:1.74em;font-weight:900;text-shadow:none;clip-path:polygon(0 0,100% 0,100% 78%,78% 100%,0 100%)}
 #rf-power[data-phase=wait] #rf-powerKey{background:#506071;color:#d3d9df}
 #rf-power[data-phase=on]{box-shadow:inset 0 0 0 1px var(--suit)}
+#rf-power[data-phase=cast]{box-shadow:inset 0 -2px 0 var(--suit),0 0 1em color-mix(in srgb,var(--suit) 24%,transparent)}
+#rf-power[data-phase=cast] #rf-powerBar{background:linear-gradient(to right,var(--suit) 74%,white)}
+#rf-allyWard:not([hidden]){display:flex;align-items:center;gap:.45em;font-size:.86em;font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-variant-numeric:tabular-nums;color:#8cffd2;padding:.36em .25em;border-bottom:1px solid #78f7c467;background:linear-gradient(90deg,#1d82553b,transparent)}
+#rf-wardTime{margin-left:auto;color:#d9fff1}
 #rf-power i{display:block;height:4px;overflow:hidden;background:#d2e2f13d}
 #rf-powerBar{display:block;width:100%;height:100%;background:var(--suit);transform-origin:left center}
 .power-meta{display:flex;justify-content:space-between;font-size:.81em;line-height:1.65;text-transform:uppercase;gap:1em;letter-spacing:.04em}
@@ -1486,33 +1490,33 @@ const {PVE_KITS,pveKit,tickPve,pveHurt,castPve}=(()=>{
 
 
 // Q is a separate ruleset. A PvP transformation, instant kill, or movement
-// through a locked airlock must never enter a co-op run. Cooldowns start on
-// activation. Damage slots refer to distinct enemies, never to body parts.
+// through a locked airlock must never enter a co-op run. Cooldowns start
+// on release, after any wind-up. Damage slots refer to distinct enemies.
 const PVE_KITS={
   ranger:{name:'Ranger',role:'Schütze',ability:'Präzisionsschuss',color:'#ffba32',
     detail:'Ein präziser Treffer auf bis zu 32 m. Ziele direkt auf einen Gegner.',
-    range:32,duration:.5,cooldown:3,damage:[84],bossDamage:168,bossRange:32,waveDamage:[91],arc:5},
+    range:32,duration:.5,cast:0.24,cooldown:3.6,damage:[116],bossDamage:232,bossRange:32,waveDamage:[148],waveCooldown:3.3,arc:5},
   ace:{name:'Ace',role:'Sturmrufer',ability:'Kettenblitz',color:'#ffbe39',
     detail:'Ein Blitz springt von deinem Ziel auf bis zu zwei weitere Gegner. Pro Sprung sind 8 m möglich.',
-    range:24,duration:.7,cooldown:4,damage:[80,40,30],bossDamage:250,bossRange:28,waveDamage:[95,54,38],arc:14},
+    range:24,duration:.7,cast:0.32,cooldown:4.8,damage:[112,55,42],bossDamage:325,bossRange:28,waveDamage:[155,63,52],waveCooldown:4.4,arc:14},
   flux:{name:'Flux',role:'Panzerpilot',ability:'Panzerimpuls',color:'#53efea',
     detail:'Trifft bis zu drei Gegner in 9 m Umkreis. Für 1 s nimmst du 32 % weniger Schaden.',
-    range:9,duration:1,cooldown:3.5,damage:[79,42,30],bossDamage:195,bossRange:28,waveDamage:[130,60,45],waveCooldown:2.2,arc:180,guard:.32},
+    range:9,duration:1,cast:0,cooldown:4.2,damage:[100,52,40],bossDamage:239,bossRange:28,waveDamage:[190,63,55],waveCooldown:2.4,arc:180,guard:.32},
   ronin:{name:'Ronin',role:'Samurai',ability:'Doppelklinge',color:'#ff8d97',
     detail:'Zwei Klingenwellen treffen bis zu zwei Gegner vor dir auf 10 m.',
-    range:10,duration:.7,cooldown:3.5,damage:[86,48],bossDamage:194,bossRange:28,waveDamage:[135,60],waveCooldown:2.2,arc:60},
+    range:10,duration:.7,cast:0,cooldown:4.2,damage:[110,60],bossDamage:250,bossRange:28,waveDamage:[175,63],waveCooldown:2.5,arc:60},
   drake:{name:'Drake',role:'Flieger',ability:'Feuerkegel',color:'#80ffa9',
     detail:'Ein 15 m langer Feuerstoß trifft bis zu drei Gegner. Das Ziel im Visier nimmt den meisten Schaden.',
-    range:15,duration:.85,cooldown:4,damage:[85,42,30],bossDamage:235,bossRange:28,waveDamage:[112,60,39],waveCooldown:3.5,arc:29},
+    range:15,duration:.85,cast:0.28,cooldown:4.8,damage:[122,58,43],bossDamage:314,bossRange:28,waveDamage:[192,63,56],waveCooldown:3.7,arc:29},
   shade:{name:'Shade',role:'Schatten',ability:'Nebelmantel',color:'#b8a2ff',
     detail:'Trifft einen Gegner auf bis zu 18 m. Dein Nebelmantel mindert 1 s lang erlittenen Schaden um 48 %.',
-    range:18,duration:1,cooldown:3,damage:[76],bossDamage:165,bossRange:28,waveDamage:[107],arc:15,guard:.48},
+    range:18,duration:1,cast:0,cooldown:3.6,damage:[94],bossDamage:222,bossRange:28,waveDamage:[142],waveCooldown:3.5,arc:15,guard:.48},
   nox:{name:'Nox',role:'Magier',ability:'Gravitationsstoß',color:'#d2a4ff',
     detail:'Ein kurzer Kollaps trifft dein Ziel und bis zu zwei weitere Gegner in 5 m Umkreis.',
-    range:20,duration:1,cooldown:3.5,damage:[75,35,35],bossDamage:220,bossRange:28,waveDamage:[106,55,48],arc:17},
+    range:20,duration:1,cast:0.36,cooldown:4.2,damage:[117,51,51],bossDamage:332,bossRange:28,waveDamage:[169,62,59],waveCooldown:3.8,arc:17},
   aegis:{name:'Aegis',role:'Wächter',ability:'Gruppenbarriere',color:'#76ffbc',
-    detail:'Ein Lichtimpuls trifft dein Ziel auf 20 m. Für 1 s nimmst du 40 % weniger Schaden, Verbündete in 6 m Umkreis 18 %. Schutz ist nicht stapelbar.',
-    range:20,duration:1,cooldown:3.5,damage:[83],bossDamage:215,bossRange:28,waveDamage:[116],arc:15,guard:.40,shared:.18,auraRange:6}
+    detail:'Lichtimpuls auf 20 m. 1 s Schutz für dich (40 %) und das Team in 6 m (18 %). Verbündete in Sichtweite bis 6 m erhalten 30 Schild für 4 s.',
+    range:20,duration:1,cast:0,cooldown:4.2,damage:[105],bossDamage:258,bossRange:28,waveDamage:[170],waveCooldown:3.8,arc:15,guard:.40,shared:.18,auraRange:6}
 };
 function pveKit(value){
   return typeof value==='string'&&Object.hasOwn(PVE_KITS,value)?value:'ranger';
@@ -1635,6 +1639,65 @@ function castPve(p,{boxes=[],raid=null,bots=[]}={}){
 }
 
 return {PVE_KITS,pveKit,tickPve,pveHurt,castPve};
+})();
+
+// --- charge.js ---
+const {ALLY_BARRIER,BARRIER_SECONDS,resetCharge,beginCharge,advanceCharge,grantBarrier,absorbBarrier}=(()=>{
+
+
+
+// PvE timers are in seconds. A charge snapshots no hit data. All targets,
+// aim and cover are resolved on the authoritative simulation at release.
+const ALLY_BARRIER=30;
+const BARRIER_SECONDS=4;
+function resetCharge(p){
+  p.castLeft=p.allyShield=p.shieldTime=0;
+}
+function beginCharge(p){
+  if(!(p?.hp>0)||p.active===false||p.paused||p.castLeft>0||p.pveCd>0||p.pveTime>0)return null;
+  const duration=PVE_KITS[pveKit(p.pveKit)].cast||0;
+  p.castLeft=duration;
+  return duration?'cast':'instant';
+}
+function advanceCharge(p,dt){
+  if(!(dt>0)||!Number.isFinite(dt))return false;
+  if(!(p.hp>0)||p.active===false){resetCharge(p);return false}
+  if(p.shieldTime>0){
+    p.shieldTime=Math.max(0,p.shieldTime-dt);
+    if(p.shieldTime<1e-8)p.allyShield=p.shieldTime=0;
+  }
+  if(p.paused||p.rescuing){p.castLeft=0;return false}
+  if(!(p.castLeft>0))return false;
+  p.castLeft-=dt;
+  if(p.castLeft>1e-8)return false;
+  p.castLeft=0;
+  return true;
+}
+function grantBarrier(caster,squad,boxes=[]){
+  if(caster.pveKit!=='aegis'||!(caster.hp>0)||caster.active===false||!(caster.pveTime>0))return 0;
+  let n=0;
+  const a=new T.Vector3(caster.x,caster.y+1,caster.z),dir=new T.Vector3();
+  for(const p of squad){
+    if(caster===p||p.id!=null&&p.id===caster.id||p.active===false||!(p.hp>0))continue;
+    dir.set(p.x,p.y+1,p.z).sub(a);
+    const d=dir.length();
+    if(!(d<=PVE_KITS.aegis.auraRange))continue;
+    if(d>.001&&traceWorld(boxes,a,dir.normalize(),d)<d-.001)continue;
+    p.allyShield=ALLY_BARRIER;p.shieldTime=BARRIER_SECONDS;n++;
+  }
+  return n;
+}
+// Tear down the barrier before normal armour and health. A second impulse
+// can refresh it but never stacks. Core blast bypasses all class effects.
+function absorbBarrier(p,n){
+  if(!(p.allyShield>0&&p.shieldTime>0&&n>0))return n;
+  const saved=Math.min(n,p.allyShield);
+  p.allyShield-=saved;
+  if(!p.allyShield)p.shieldTime=0;
+  return n-saved;
+}
+
+return {ALLY_BARRIER,BARRIER_SECONDS,resetCharge,beginCharge,advanceCharge,grantBarrier,absorbBarrier};
 })();
 
 // --- compression.js ---
@@ -8546,6 +8609,17 @@ function createWeapons({onShot,audio,scavenging=false}={}){
     }
     // The support arm follows through while the weapon stays in the
     // trigger hand. Preserve the reload animation and the sights under ADS.
+    if(!loading&&input.focusQ>0&&!(input.toss>=0&&input.toss<.38)){
+      // Draw the forearm up to the focal point, then reseat the palm
+      // before discharge. Aiming down sights keeps the optic aligned.
+      const arc=Math.sin(Math.PI*clamp(input.focusQ)),reach=arc*arc*relaxed;
+      rig.position.y-=reach*.021;rig.position.z+=reach*.014;
+      rig.rotation.z-=.072*reach;
+      hand.position.x=lerp(hand.position.x,-.258,reach);
+      hand.position.y=lerp(hand.position.y,.121,reach);
+      hand.position.z=lerp(hand.position.z,-.138,reach);
+      hand.rotation.x-=.33*reach;hand.rotation.z+=.73*reach;
+    }
     if(!loading&&input.toss>=0&&input.toss<.38){
       const t=input.toss,reach=(smooth(0,.085,t)-smooth(.11,.38,t))*relaxed;
       rig.position.y-=reach*.041;support[0]=reach;
@@ -13973,12 +14047,12 @@ const SWARM_CAPACITY=8;
 const LENGTH=SWARM_STRIDE;
 const rigs=[
   null,
-  {kind:'flame',label:'Flammdrohne',attackName:'Flammenstoß',hint:'Seitlich ausweichen',duration:.72,activeTime:.38,maxHp:192,radius:1.65},
-  {kind:'saw',label:'Sägedrohne',attackName:'Kreissäge',hint:'Seitlich ausweichen',duration:.82,activeTime:1.08,maxHp:240,radius:.96},
-  {kind:'rail',label:'Lanzendrohne',attackName:'Lichtlanze',hint:'Aus der Linie treten',duration:.92,activeTime:.22,maxHp:184,radius:.56},
-  {kind:'mortar',label:'Mörserdrohne',attackName:'Mörser',hint:'Zielkreis verlassen',duration:1.12,activeTime:.25,maxHp:208,radius:2.8}
+  {kind:'flame',label:'Flammdrohne',attackName:'Flammenstoß',hint:'Seitlich ausweichen',duration:.72,activeTime:.38,maxHp:288,radius:1.65},
+  {kind:'saw',label:'Sägedrohne',attackName:'Kreissäge',hint:'Seitlich ausweichen',duration:.82,activeTime:1.08,maxHp:360,radius:.96},
+  {kind:'rail',label:'Lanzendrohne',attackName:'Lichtlanze',hint:'Aus der Linie treten',duration:.92,activeTime:.22,maxHp:276,radius:.56},
+  {kind:'mortar',label:'Mörserdrohne',attackName:'Mörser',hint:'Zielkreis verlassen',duration:1.12,activeTime:.25,maxHp:312,radius:2.8}
 ];
-const escorts=[{...rigs[1],maxHp:96},{...rigs[2],maxHp:120}];
+const escorts=[{...rigs[1],maxHp:144},{...rigs[2],maxHp:180}];
 function model(slot,variant){return variant?rigs[variant]:escorts[slot%2]}
 function fit(u,slot,variant){
   const rig=model(slot,variant),hp=variant?40:20;
@@ -14056,7 +14130,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     const x=b.x+sin(a)*2.21,z=b.z+cos(a)*2.21;
     const h=max(floor(x,z)+1.55,b.y+1.23);
     Object.assign(u,frame(i),{hp:u.maxHp,x,y:h,z,yaw:a,generation:u.generation+1});
-    if(replay){u.duration=u.saw?1.15:1.05;u.activeTime=u.saw?1.44:.58}
+    if(replay){u.hp=u.maxHp=u.saw?120:96;u.duration=u.saw?1.15:1.05;u.activeTime=u.saw?1.44:.58}
     for(const hub of u.hubs)hub.generation=u.generation;
     c.motors=createRotors(u,floor,undefined,true);
     u.speeds=c.motors.rpm;
@@ -14657,7 +14731,7 @@ function tools(){
   return [arm.finish(),jet.finish(),gunner.finish(),rack.finish()];
 }
 
-function createSwarmView(scene,floor=()=>0){
+function createSwarmView(scene,floor=()=>0,onBreak){
   const root=new T.Group();root.name='ARGOS · Abfangdrohnen';scene.add(root);
   const coat=new T.MeshStandardMaterial({vertexColors:true,metalness:.48,roughness:.43,emissive:0x090d17});
   const alloy=new T.MeshStandardMaterial({vertexColors:true,metalness:.71,roughness:.29});
@@ -14678,26 +14752,251 @@ function createSwarmView(scene,floor=()=>0){
   const pairs=SWARM_CAPACITY;
   const [frame,panels,led]=airframe(),[duct,fans]=motor();
   const [support,torch,rifle,tubes]=tools();
-  const deck=batch('Rumpf',frame,coat,pairs),trim=batch('Panzer',panels,coat,pairs);
+  // A slot can be reused by an incoming patrol while its wreck is still
+  // airborne. The severed assemblies share the live models and draws.
+  const deck=batch('Rumpf',frame,coat,2*pairs),trim=batch('Panzer',panels,coat,2*pairs);
   const lens=batch('Positionslicht',led,light,pairs);
-  const nacelle=batch('Schutzring',duct,alloy,4*pairs),rotors=batch('Rotoren',fans,alloy,4*pairs);
-  const lance=batch('Lichtlanze',rifle,coat,pairs),mortar=batch('Mörser',tubes,coat,pairs);
-  const blade=batch('Schneide',cutter(),alloy,pairs);
-  const bar=batch('Sägearm',support,coat,pairs),nozzle=batch('Brenner',torch,coat,pairs);
-  const shade=batch('Schatten',quad,new T.MeshBasicMaterial({map:radial,transparent:true,opacity:.56,depthWrite:false}),SWARM_CAPACITY,1);
+  const nacelle=batch('Schutzring',duct,alloy,8*pairs),rotors=batch('Rotoren',fans,alloy,4*pairs);
+  const lance=batch('Lichtlanze',rifle,coat,2*pairs),mortar=batch('Mörser',tubes,coat,2*pairs);
+  const blade=batch('Schneide',cutter(),alloy,2*pairs);
+  const bar=batch('Sägearm',support,coat,pairs),nozzle=batch('Brenner',torch,coat,2*pairs);
+  // Premultiplied quads share one draw. Positive weights lay down soot
+  // and shadows, negative weights emit light without covering the scene.
+  const shade=batch('Schatten',quad,new T.MeshBasicMaterial({map:radial,transparent:true,
+    premultipliedAlpha:true,depthWrite:false,toneMapped:false}),64*pairs,1);
+  const weight=new T.InstancedBufferAttribute(new Float32Array(64*pairs),1).setUsage(T.DynamicDrawUsage);
+  quad.setAttribute('softWeight',weight);
+  shade.material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float softWeight; varying float intensity;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n intensity=softWeight;');
+    shader.fragmentShader='varying float intensity;\n'+shader.fragmentShader
+      .replace('#include <premultiplied_alpha_fragment>',
+        'gl_FragColor.rgb*=gl_FragColor.a*abs(intensity); gl_FragColor.a*=max(0.,intensity);');
+  };
   const stain=batch('Bahn',box,fog(.31),20*SWARM_CAPACITY,6);
   const stripe=batch('Warnstreifen',box,fog(.93),54*SWARM_CAPACITY,7);
   const flames=batch('Feuer',box,fog(.66),68*pairs,11);
-  const sparks=batch('Funken',box,fog(.78,true),48*SWARM_CAPACITY,12);
+  const sparks=batch('Funken',box,fog(.78,true),116*pairs,12);
   const p=new T.Object3D(),hull=new T.Matrix4(),color=new T.Color(),speeds=new Float32Array(4*SWARM_CAPACITY);
-  const motion=Array.from({length:SWARM_CAPACITY},()=>({id:-1}));
-  let clock=0;
+  const motion=Array.from({length:pairs},()=>({id:-1,hubs:new Uint8Array(4),source:new V(),
+    trail:Array.from({length:10},()=>({life:0}))}));
+  const wrecks=Array.from({length:pairs},()=>({active:false,parts:Array.from({length:7},()=>({}))}));
+  const facing=new T.Quaternion(),flat=new T.Quaternion().setFromAxisAngle(new V(1,0,0),PI/2);
+  const socket=new V(),angles=new T.Euler();
+  let clock=0,eye;
   function paint(m,c,brightness=1){
     m.setMatrixAt(m.count,p.matrix);m.setColorAt(m.count++,color.setHex(c).multiplyScalar(brightness));
   }
   function put(m,c,x,y,z,w,h,d,yaw=0,roll=0,pitch=0){
     p.position.set(x,y,z);p.scale.set(w,h,d);p.rotation.set(pitch,yaw,roll,'YXZ');
     p.updateMatrix();paint(m,c);
+  }
+  function soft(x,y,z,w,c,alpha,ground=false,h=w){
+    if(!ground&&eye)alpha*=min(1,1.63*((eye.x-x)**2+(eye.y-y)**2+(eye.z-z)**2));
+    if(w<=0||Math.abs(alpha)<.006)return;
+    weight.setX(shade.count,alpha);
+    if(ground)p.quaternion.identity();else p.quaternion.copy(facing);
+    p.position.set(x,y,z);p.scale.set(w,1,h);p.updateMatrix();paint(shade,c);
+  }
+  function streaks(x,y,z,seed,age,life,n,speed,rise){
+    const fade=1-age/life;
+    if(fade<=0)return;
+    const base=floor(x,z)+.04;
+    for(let j=0;j<n;j++){
+      const a=seed+j*2.4,v=speed*(.58+.14*(j%5)),d=.05+age*v;
+      const vy=rise+speed*.71*sin(5.1*a),height=y+age*(vy-4.9*age);
+      if(height<base)continue;
+      const w=(j%4?.024:.042)*fade;
+      put(sparks,fade<.33?orange:j%3?brass:cream,x+d*sin(a),height,z+d*cos(a),
+        w,w,min(.49,.057*v)*fade,a,0,atan2(9.8*age-vy,v));
+    }
+  }
+  // Keep the smoke behind the moving craft, including across its last
+  // network snapshot. Each exhaust sample lives in world coordinates.
+  function smoke(m,dt){
+    for(const t of m.trail){
+      if(t.life<=0||(t.life-=dt)<=0)continue;
+      const f=1-t.life/.69,s=.31+f*.79;
+      soft(t.x+.11*f,t.y+f*(.36+.32*f),t.z,s,f<.16?0x864432:0x303341,.56*(1-f*f));
+    }
+  }
+  function damage(u,m,i,dt,q){
+    const fresh=u.generation!==m.id;
+    if(fresh){
+      m.id=u.generation;m.yaw=u.yaw;m.bank=m.kick=m.flash=m.spin=0;
+      m.vx=m.vy=m.vz=m.since=m.next=m.puff=0;m.hp=u.hp;m.failed=u.failed;
+      m.side=i%2?1:-1;m.nose=-1;
+      m.hubs.fill(0);speeds.fill(0,4*i,4*i+4);
+    }else if(dt>0){
+      const k=1-Math.exp(-14*dt);
+      m.vx+=k*((u.x-m.x)/dt-m.vx);m.vy+=k*((u.y-m.y)/dt-m.vy);m.vz+=k*((u.z-m.z)/dt-m.vz);
+    }
+    let port=-1,count=0;
+    const broken=u.failed&~m.failed;
+    for(let j=0;j<4;j++){
+      if(u.failed&(1<<j))count++;
+      const hp=u.hubs?.[j]?.hp??0;
+      if(hp<m.hubs[j]||broken&(1<<j))port=j;
+      m.hubs[j]=hp;
+    }
+    const struck=u.hp<m.hp||port>=0;
+    if(struck){
+      // The corner which just lost thrust dips first.
+      m.side=port<0?-m.side:-AIR_ARMS[port][0];
+      m.nose=port<0?-1:AIR_ARMS[port][1];
+    }
+    const stress=min(1,max(0,(.78-u.hp/u.maxHp)*1.44)+count*.24);
+    const diff=u.yaw-m.yaw;
+    m.bank+=(max(-.114,min(.114,atan2(sin(diff),cos(diff))*.036/max(.008,dt)))-m.bank)*(1-Math.exp(-11*dt));
+    m.yaw=u.yaw;m.hp=u.hp;m.failed=u.failed;
+    m.kick=struck||u.flash>m.flash+.07?1:m.kick*Math.exp(-14*dt);m.flash=u.flash;
+    m.x=u.x;m.y=u.y;m.z=u.z;m.base=floor(u.x,u.z);m.alt=u.y-m.base;
+    const phase=clock*10.4+i*2.3;
+    // The flight solver supplies the actual bank. Add a short damped
+    // reaction in the suspended body, leaving the four hit centres fixed.
+    const shudder=stress*(.084+.032*sin(phase*.47));
+    m.roll=u.roll+shudder*sin(phase)+m.kick*.093*m.side;
+    m.pitch=u.pitch+.72*shudder*cos(phase*.81)+.09*m.kick*m.nose;
+    m.sway=stress*(u.stage?.052:.22)*sin(phase-.61);
+    m.coat=u.ranged?(u.kind==='rail'?0x2ccad9:0xe6a423):u.saw?0x417cd5:0xee6426;
+    m.tool=u.ranged?(u.kind==='rail'?lance:mortar):u.saw?blade:nozzle;
+    angles.set(u.pitch,u.yaw,u.roll,'YXZ');
+    if(struck){
+      if(port>=0)socket.set(.411*AIR_ARMS[port][0],.211,.36*AIR_ARMS[port][1]);
+      else socket.set(-m.side*.18,.18,.13);
+      m.source.copy(socket.applyEuler(angles).add(u));
+      m.since=broken?.33:.21;m.jet=m.since;
+    }
+    if(m.since>0){
+      const a=m.source,f=m.since/m.jet;
+      soft(a.x,a.y,a.z,1.26*f,orange,-1.47*f);
+      streaks(a.x,a.y,a.z,i,m.jet-m.since,m.jet,m.jet>.25?10:7,3.8,1.1);
+      m.since-=dt;
+    }
+    if(!stress)return;
+    if(u.failed){
+      const j=31-Math.clz32(u.failed);
+      socket.set(.411*AIR_ARMS[j][0],.211,.36*AIR_ARMS[j][1]);
+    }else socket.set(.11,.15,-.28);
+    const a=socket.applyEuler(angles).add(u);
+    if((m.next-=dt)<=0){
+      const t=m.trail[m.puff++%m.trail.length];
+      t.x=a.x;t.y=a.y;t.z=a.z;t.life=.69;
+      m.next=q?.13-.079*stress:.22;
+    }
+    if(count||stress>.53){
+      const pulse=.74+.22*sin(phase*3.3);
+      soft(a.x,a.y,a.z,.84*pulse,orange,-pulse);
+      streaks(a.x,a.y,a.z,i,(clock+i*.11)%.42,.18,4,2.1,.45);
+    }
+  }
+  function rupture(w,m,u,q){
+    // Dead replicas carry zeroes, including a reset model id. Use the
+    // last measured transform, velocity and payload instead of those fields.
+    const local=u.generation===m.id;
+    w.x=local?u.x:m.x;w.z=local?u.z:m.z;
+    const base=floor(w.x,w.z);
+    const crash=m.failed===15&&m.alt<.79+.125*max(0,-m.vy);
+    w.y=local?u.y:crash?base+.35:m.y;
+    w.age=0;w.active=true;w.ground=w.y-base<.68;w.yaw=m.yaw;
+    w.count=q?7:4;
+    onBreak?.(w.x,w.y,w.z,w.ground);
+    angles.set(m.pitch,m.yaw,m.roll,'YXZ');
+    const inertia=min(.6,3/max(.01,hypot(m.vx,m.vy,m.vz)));
+    for(let j=0;j<w.count;j++){
+      const b=w.parts[j],motor=j>=3;
+      b.mesh=motor?nacelle:j===0?deck:j===1?trim:m.tool;
+      b.tint=motor?0xc2a99e:j===1?m.coat:0xc9a38e;
+      b.radius=motor?.048:j===0?.19:j===1?.061:m.tool===blade?.085:.13;
+      if(motor){
+        const [x,z]=AIR_ARMS[j-3];
+        socket.set(.411*x,.211,.36*z).applyEuler(angles);
+      }else if(j===2){
+        const d=m.tool===blade?.48:0;
+        socket.set(sin(m.aim)*d,-.14,cos(m.aim)*d);
+      }else socket.set(0,0,0);
+      b.x=w.x+socket.x;b.y=w.y+socket.y;b.z=w.z+socket.z;
+      const a=motor?atan2(socket.x,socket.z):m.yaw+j*2.39;
+      const v=j===0?.89:2.1+.44*(j%4);
+      b.vx=m.vx*inertia+v*sin(a);b.vz=m.vz*inertia+v*cos(a);
+      b.vy=(w.ground?1.17:m.vy*inertia)+[.8,3.8,1.62,2.4,.51,3.36,1.95][j];
+      b.pitch=j===2?0:m.pitch;b.yaw=j===2?m.aim:m.yaw;b.roll=j===2?0:m.roll;
+      b.spin=(j%2?1:-1)*(j?9+j:5.2);
+      b.contact=b.settled=false;b.impact=0;
+    }
+  }
+  function fireball(w,q){
+    const {x,y,z,age:t}=w;
+    if(t>1.31)return;
+    const flash=max(0,1-t/.24),f=max(0,1-t/.55),reach=1-Math.exp(-11*t);
+    const base=floor(x,z);
+    if(f){
+      soft(x,base+.051,z,3.8*f,orange,-min(1.25,2*f/(.64+y-base)),true);
+      streaks(x,y,z,w.yaw,t,.52,q?26:13,6.1,w.ground?2.61:1.04);
+    }
+    // A white ignition flash cools to a rolling copper rim. Hot lobes
+    // separate and rise unevenly through the slower soot cloud behind.
+    for(let j=0;j<(q?8:4);j++){
+      const a=w.yaw+2.4*j,d=reach*(.32+.094*(j%5)),u=x+sin(a)*d,v=z+cos(a)*d;
+      const h=y+t*(.49+.26*(j%4))+reach*.38*sin(a*3.1);
+      const size=1.08+.18*(j%3);
+      soft(u,h+.11,v,size*(.58+t),j%2?0x2d303a:0x544842,.58*(1-t/1.31));
+      if(f){
+        const r=size*(.55+reach)*f;
+        soft(u,h,v,r,0xf33e0d,.87*f);
+        soft(u,h,v,r*.83,j%3?orange:brass,-f*1.41);
+      }
+    }
+    soft(x,y+t*.8,z,1.83*f,brass,-f*1.68);
+    soft(x,y,z,2.65*flash,cream,-1.55*flash);
+    soft(x,y,z,4.7*flash,cream,-flash,false,.23*flash);
+  }
+  function debris(w,dt,q){
+    if(!w.active)return;
+    fireball(w,q);
+    for(let j=0;j<w.count;j++){
+      const b=w.parts[j],motor=b.mesh===nacelle;
+      const fade=min(1,(2.86-.074*j-w.age)*3.5);
+      if(fade<=0)continue;
+      let base=floor(b.x,b.z);
+      const r=b.radius*fade;
+      if(b.settled)b.y=base+r;
+      else for(let left=dt;left>0;left-=1/48){
+        const h=min(left,1/48);
+        const x=b.x+h*b.vx,z=b.z+h*b.vz,bed=floor(x,z);
+        // Reflect at the side of a raised deck rather than snapping
+        // fragments upward through the machinery onto its roof.
+        if(bed>b.y+.08){b.vx*=-.36;b.vz*=-.36}
+        else{base=bed;b.x=x;b.z=z}
+        b.y+=h*(b.vy-4.905*h);b.vy-=9.81*h;
+        b.pitch+=b.spin*h;b.roll+=.61*b.spin*h;b.yaw+=.34*b.spin*h;
+        if(b.y<=base+r){
+          if(!b.contact)b.impact=.22;
+          b.contact=true;b.y=base+r;
+          b.vy=-min(0,b.vy)*.26;b.vx*=.52;b.vz*=.52;b.spin*=.48;
+          if(b.vy<.56){b.settled=true;break}
+        }
+      }
+      if(b.contact){
+        const k=1-Math.exp(-19*dt),dp=(motor?PI:0)-b.pitch;
+        b.pitch+=k*atan2(sin(dp),cos(dp));b.roll-=k*atan2(sin(b.roll),cos(b.roll));
+      }
+      if(b.impact>0){
+        streaks(b.x,base+.06,b.z,j,.22-b.impact,.22,3,2.1,1.11);
+        b.impact-=dt;
+      }
+      const heat=max(0,1-w.age/(j===0?2.48:1.04));
+      const s=j===0?.92:.56;
+      if(b.y-base<1.37)soft(b.x,base+.043,b.z,s*fade,0x151222,.63*(1-(b.y-base)/1.4),true);
+      put(b.mesh,b.tint,b.x,b.y,b.z,fade,fade,fade,b.yaw,b.roll,b.pitch);
+      if(heat&&(q||!j)){
+        soft(b.x,b.y+.08,b.z,s*1.45,0xff5420,-heat);
+        const h=.053*heat;
+        put(sparks,orange,b.x,b.y+.12,b.z,h,h,.29*heat,b.yaw,b.roll,b.pitch);
+      }
+    }
+    w.age+=dt;
+    if(w.age>=2.86)w.active=false;
   }
   // Rasterise the danger strip along its centreline, conforming to moving
   // lift beds. Start and tip stay locked for both warning and active frames.
@@ -14731,14 +15030,14 @@ function createSwarmView(scene,floor=()=>0){
       }
     }
   }
-  function specialist(u,yaw,nx,nz,r,hot){
+  function specialist(u,yaw,nx,nz,r,hot,roll){
     const rail=u.kind==='rail',c=rail?0x20eeff:0xffc124;
     const active=u.stage===2,t=active?1:u.stage?min(1,max(0,1+u.time/u.duration)):0;
     const kick=rail&&active?.154*Math.exp(-10*u.time):0;
     const lift=!rail&&u.stage===1?.075*Math.exp(-10*(u.duration+u.time)):0;
     const pitch=rail?atan2(u.y-.124-u.ty,max(1,r)):0;
     const forward=1.07*cos(pitch)-kick;
-    p.rotation.set(pitch,yaw,0,'YXZ');
+    p.rotation.set(pitch,yaw,roll,'YXZ');
     p.position.set(u.x-kick*nx,u.y-.14-lift,u.z-kick*nz);
     p.scale.setScalar(1);p.updateMatrix();
     paint(rail?lance:mortar,0xffffff,hot);
@@ -14807,47 +15106,42 @@ function createSwarmView(scene,floor=()=>0){
     }
   }
   function update(units,dt=0,camera){
-    const q=scene.userData.quality??2,eye=camera?.position;
+    const q=scene.userData.quality??2;
+    eye=camera?.position;
     const range=[0,7,14,25][q];
     let detail=!eye&&q>0;
-    clock+=min(.1,dt);
+    if(camera?.quaternion)facing.copy(camera.quaternion).multiply(flat);else facing.copy(flat);
+    clock=units?.length?clock+min(.1,dt):0;
     for(const m of all)m.count=0;
     for(let i=0;i<SWARM_CAPACITY;i++){
       const u=units?.[i];
-      const m=motion[i];
-      if(!u||!u.hp){
-        // No network fields needed for the shower of sparks at touchdown.
-        if(!u||!dt)m.burst=0;
-        else if(m.id>=0&&m.alt<.94)m.burst=.34;
-        if(m.burst>0){
-          m.burst=max(0,m.burst-dt);
-          const age=.34-m.burst;
-          for(let j=0;j<14;j++){
-            const a=j*2.39+i,r=age*(1.8+.58*(j%4));
-            const h=max(.04,.18+age*(1.19+.44*(j%6)-age*9.4));
-            put(sparks,j%3?orange:cream,m.x+r*sin(a),m.base+h,m.z+r*cos(a),.024,.027,m.burst*.73,a,j,.4+6*age);
-          }
-        }
-        m.id=-1;continue;
+      const m=motion[i],w=wrecks[i];
+      if(!u){
+        m.id=m.broken=-1;w.active=false;
+        for(const t of m.trail)t.life=0;
+        continue;
       }
+      smoke(m,dt);
+      if(!u.hp&&m.id>=0&&m.id!==m.broken&&dt>0){
+        m.broken=m.id;
+        rupture(w,m,u,q);
+      }
+      debris(w,dt,q);
+      if(!u.hp){if(dt)m.id=-1;continue}
       if(eye&&!detail&&q>0)detail=(eye.x-u.x)**2+(eye.y-u.y)**2+(eye.z-u.z)**2<range*range;
-      const hot=1+u.flash*4;
-      if(u.generation!==m.id){
-        m.id=u.generation;m.yaw=u.yaw;m.burst=m.bank=m.kick=m.flash=m.spin=0;
-      }
-      const diff=u.yaw-m.yaw;
-      m.bank+=(max(-.114,min(.114,atan2(sin(diff),cos(diff))*.036/max(.008,dt)))-m.bank)*(1-Math.exp(-11*dt));
-      m.yaw=u.yaw;
-      m.kick=u.flash>m.flash+.07?1:m.kick*Math.exp(-14*dt);m.flash=u.flash;
-      const hit=m.kick*(i%2?.103:-.103);
+      damage(u,m,i,dt,q);
+      const hot=1+max(u.flash,m.kick*.68)*4;
+      const hit=m.kick*.103*m.side+m.sway;
       p.position.set(u.x,u.y,u.z);p.rotation.set(u.pitch,u.yaw,u.roll,'YXZ');
       p.scale.setScalar(1);p.updateMatrix();hull.copy(p.matrix);
-      // Rigid motor mounts match droneBounds exactly, even when hit.
       const rail=u.kind==='rail',lamp=u.ranged?(rail?ice:brass):u.saw?raspberry:orange;
       const charge=u.stage===2?1:u.stage===1?max(0,1+u.time/u.duration):0;
-      paint(deck,0xffffff,hot);
-      paint(trim,u.ranged?(rail?0x2ccad9:0xe6a423):u.saw?0x417cd5:0xee6426,hot);
-      paint(lens,lamp,hot*(1+charge*(1.85+1.23*sin(clock*32))));
+      const critical=u.hp<.35*u.maxHp||u.failed===15;
+      p.rotation.set(m.pitch,u.yaw,m.roll,'YXZ');p.updateMatrix();
+      paint(deck,critical?0xc1a89b:0xffffff,hot);
+      paint(trim,m.coat,hot*(critical?.58:1));
+      paint(lens,critical&&!u.stage?red:lamp,hot*(1+charge*(1.85+1.23*sin(clock*32))));
+      // Rigid motor mounts match droneBounds exactly, even when hit.
       for(let j=0;j<4;j++){
         const [x,z]=AIR_ARMS[j],n=i*4+j;
         p.matrix.makeTranslation(x*.411,.211,z*.36).premultiply(hull);
@@ -14871,16 +15165,16 @@ function createSwarmView(scene,floor=()=>0){
       }
       const dx=u.tx-(u.stage?u.ox:u.x),dz=u.tz-(u.stage?u.oz:u.z);
       const yaw=atan2(dx,dz),nx=sin(yaw),nz=cos(yaw),r=hypot(dx,dz);
-      const base=floor(u.x,u.z),w=max(.62,1.58-.18*(u.y-base));
-      put(shade,0x14162e,u.x,base+.061,u.z,w,1,w);
-      m.x=u.x;m.z=u.z;m.base=base;m.alt=u.y-base;
+      m.aim=yaw;
+      const base=m.base;
+      soft(u.x,base+.061,u.z,max(.62,1.58-.18*m.alt),0x14162e,.56,true);
       if(m.alt<.44&&u.flash>0){
         for(let j=0;j<6;j++){
           const a=j*tau/6+i,s=.36+.14*sin(clock*55+j);
           put(sparks,j%2?orange:brass,u.x+s*sin(a),base+.053+u.flash*.07,u.z+s*cos(a),.024,.021,.17,a,0,.4);
         }
       }
-      if(u.ranged){specialist(u,yaw,nx,nz,r,hot);continue}
+      if(u.ranged){specialist(u,yaw,nx,nz,r,hot,hit);continue}
       if(u.stage)signal(u,yaw,nx,nz,r);
       if(u.saw){
         const drive=u.stage===2?1:u.stage?max(0,1+u.time/u.duration):0;
@@ -14906,6 +15200,9 @@ function createSwarmView(scene,floor=()=>0){
         put(sparks,orange,u.x+.55*nx*cos(pitch),u.y-.154-.55*sin(pitch),u.z+.55*nz*cos(pitch),w,w,w,yaw,PI/4,pitch);
         if(u.stage===2)burn(u,yaw,nx,nz);
       }
+    }
+    if(shade.count){
+      weight.clearUpdateRanges();weight.addUpdateRange(0,shade.count);weight.needsUpdate=true;
     }
     for(const m of all){
       const g=m.geometry;
@@ -17570,7 +17867,10 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
   const model=createArgos(scene,arena.floor),weather=createTempestView(scene,sfx,arena.boxes);
   const aim=new T.Vector3(),v=new T.Vector3();
   const silkFX=createSilkView(scene,sfx);
-  const flock=createSwarmView(scene,arena.floor),path=createStampView(scene,arena,sfx);
+  const flock=createSwarmView(scene,arena.floor,(x,y,z,ground)=>{
+    const d=Math.hypot(x-player.position.x,y-player.position.y,z-player.position.z);
+    sfx.sound('shell',(ground?.84:.68)/(1+d*d*.004),pan(x,z));
+  }),path=createStampView(scene,arena,sfx);
   let airborne=false,bladeTick=0;
   const previous=new Int8Array(SWARM_CAPACITY),dummy=practiceTarget(scene);
   let demo='';
@@ -17629,12 +17929,16 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
   function feedback(hit,self=true){
     if(!hit)return;
     const pos=new T.Vector3().fromArray(hit.at);
-    effects.spark(pos,hit.kill?36:hit.broken?22:hit.plate?14:4,hit.broken||hit.kill,true,hit.plate?'shield':'');
+    // Rotor failures keep their own sparks. A destroyed hull gets one
+    // spatialised explosion when the shared swarm state turns it into debris.
+    const extra=21+4*SWARM_CAPACITY;
+    const hull=hit.broken&&(hit.i>=13&&hit.i<17||hit.i>=extra&&hit.i<extra+SWARM_CAPACITY-4);
+    if(!hull)effects.spark(pos,hit.kill?36:hit.broken?22:hit.plate?14:4,hit.broken||hit.kill,true,hit.plate?'shield':'');
     if(self){
       numbers.show(hit);
       if(!stats.multi)stats.score+=hit.amount;
       ui.hit(hit.kill||hit.broken,hit.i>0,hit.plate?'break':'');
-      sfx.sound(hit.kill?'shell':hit.broken?'blast':hit.plate?'shatter':'hit',.83);
+      sfx.sound(hit.kill?'shell':hull?'hit':hit.broken?'blast':hit.plate?'shatter':'hit',.83);
     }
     if(hit.kill){ui.toast('Argos besiegt');return}
     if(hit.broken)ui.toast(((encounter||replica)?.parts[hit.i]?.part.label||argosName(hit.i))+' zerstört');
@@ -17674,7 +17978,7 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     const silk=net?net.silk:ctrl.silk;
     silkFX.update(silk,stamp,pose,dt);
     path.update(stamp?.active?stamp:{active:false},pose,dt);
-    flock.update(pose.units,dt,camera);
+    flock.update(!arena.factory&&pose.phase===2?empty:pose.units,dt,camera);
     camera.getWorldDirection(aim);
     let warning=null;
     for(const [i,u] of pose.units.entries()){
@@ -17906,6 +18210,7 @@ function createRescue(seats,boxes,restore){
     const old=holds.get(p.id);
     if(old?.target===target&&old.life===target.life&&t-old.last<=LEASE)old.last=t;
     else holds.set(p.id,{helper:p,target,life:target.life,start:t,last:t});
+    return true;
   }
   function step(t){
     for(const p of seats.values())if(p.active&&!p.hp)restOnFloor(boxes,p);
@@ -18005,6 +18310,7 @@ const {FRAGS,START_SECONDS,SEATS,callSign,createReferee}=(()=>{
 
 
 
+
 const FRAGS=15;
 const START_SECONDS=5;
 const SEATS=['#ffba30','#50dfff','#ff6761','#86ef91','#cd99ff','#ff8ac3'];
@@ -18067,7 +18373,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     if(id===-1)return -1;
     const p={id,name:nameFor(raw,id),k:0,d:0,active:false,hp:100,armor:50,life:0,
       x:0,y:0,z:0,yaw:0,pitch:0,eye:1.62,weapon:'pistol',respawn:0,shield:0,paused:false,
-      pveKit:pveKit(pve),qDamage:0,pveTime:0,pveCd:0,pveAt:0,
+      pveKit:pveKit(pve),qDamage:0,pveTime:0,pveCd:0,pveAt:0,castLeft:0,allyShield:0,shieldTime:0,
       belt:createBelt(),guardUntil:0,kit:kitID(kit),powerUntil:0,ready:0,slashes:0,nextSlash:0,nextCannon:0,
       boostReady:0,hasteUntil:0,rounds:0,flight:null,storm:null,castUntil:0};
     seats.set(id,p);return id;
@@ -18103,7 +18409,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     return phase==='countdown'?Math.max(0,Math.ceil((startsAt-t)/1000)):0;
   }
   function cancel(p){
-    p.pveTime=0;
+    p.pveTime=0;resetCharge(p);
     rescue?.cancel(p.id);
     p.learnUntil=0;
     arena?.anticipation?.discard(p.id);
@@ -18312,13 +18618,21 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
   // Only the host chooses a target and spends the charge. Advancing each
   // seat on this same clock prevents double casts between two snapshots.
   function syncPve(p,t){
-    if(t>p.pveAt){tickPve(p,(t-p.pveAt)*.001);p.pveAt=t}
+    if(t<=p.pveAt)return;
+    const dt=(t-p.pveAt)*.001;
+    p.pveAt=t;tickPve(p,dt);
+    if(advanceCharge(p,dt)&&phase==='live'&&endedAt===null&&!regroupAt)releaseSkill(p,t);
   }
   function raidSkill(p,t){
     syncPve(p,t);
+    const prep=beginCharge(p);
+    return prep==='cast'||prep==='instant'&&releaseSkill(p,t);
+  }
+  function releaseSkill(p,t){
     const result=castPve(p,{boxes:arena.boxes,raid,allies:[...seats.values()].filter(o=>o.active&&o.hp>0)});
     if(!result)return false;
     const {kit,from,end,points,hits}=result;
+    if(kit==='aegis')grantBarrier(p,seats.values(),arena.boxes);
     if(hits.length)p.shield=0;
     for(const h of hits){
       p.k+=h.amount;p.qDamage+=h.amount;
@@ -18352,7 +18666,10 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     raid.step(dt,participants,(id,amount,attack,origin=raid.pose.body)=>{
       const p=seats.get(id);
       if(!p||p.shield>t||p.hp<=0)return;
-      if(attack!==CORE_HIT)amount=pveHurt(p,amount,living);
+      if(attack!==CORE_HIT){
+        amount=absorbBarrier(p,pveHurt(p,amount,living));
+        if(!amount)return;
+      }
       const armor=attack===CORE_HIT?0:Math.min(p.armor,Math.ceil(amount*.65));
       p.armor-=armor;p.hp=Math.max(0,p.hp-amount+armor);
       if(!p.hp){
@@ -18603,7 +18920,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       return true;
     }
     if(!p.active||msg.life!==p.life)return false;
-    if(msg.type==='pause'){rescue?.cancel(id);arena?.anticipation?.discard(id);p.learnUntil=0;p.jet=null;p.thrustUntil=0;p.paused=true;return true}
+    if(msg.type==='pause'){p.castLeft=0;rescue?.cancel(id);arena?.anticipation?.discard(id);p.learnUntil=0;p.jet=null;p.thrustUntil=0;p.paused=true;return true}
     if(phase!=='live')return false;
     flushJet(p,t);
     if(phase!=='live')return false;
@@ -18621,7 +18938,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     if(p.castUntil&&msg.type!=='pose')return false;
     if(phase!=='live'||p.flight||p.paused||!p.hp||!['pose','fire','take','ability','slash','cannon','boost','spikes','grenade','medkit','pve'].includes(msg.type)||!move(p,msg.pose,t,msg.frame))return false;
     if(msg.type==='pose'){
-      rescue?.hold(p,msg.aid,t);
+      if(rescue?.hold(p,msg.aid,t))p.castLeft=0;
       // Only a valid, recent pose for this life can opt its own sender in.
       if(arena.factory)p.learnUntil=msg.learn===true?t+220:0;
       if(!raid&&p.kit==='nox')p.thrustUntil=msg.jet===true&&!(p.wingUntil>t)?t+130:0;
@@ -18761,7 +19078,10 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       // positive cast remainder up so even the final sub-ms stays a cast.
       const power=p.castUntil?KITS[p.kit].duration+Math.ceil(p.castUntil-t)/1000:pack(Math.max(0,p.powerUntil-t)/1000);
       players.push({id,name,k,d,active,hp,armor,weapon,paused,...pose,...(p.bot?{bot:p.bot}:{}),
-        ...(arenaId==='forge'?{pveKit:p.pveKit,qDamage:p.qDamage,pveTime:phase==='live'?pack(p.pveTime):0,pveCd:phase==='live'?pack(p.pveCd):0}:{}),
+        ...(arenaId==='forge'?{pveKit:p.pveKit,qDamage:p.qDamage,
+          castLeft:phase==='live'?pack(p.castLeft):0,allyShield:phase==='live'?p.allyShield:0,
+          shieldTime:phase==='live'&&p.allyShield?Math.max(.001,pack(p.shieldTime)):0,
+          pveTime:phase==='live'?pack(p.pveTime):0,pveCd:phase==='live'?pack(p.pveCd):0}:{}),
         kit:p.kit,slashes:p.slashes,power:phase!=='live'?0:p.slashes||power,cooldown:pack(Math.max(0,p.ready-t)/1000),
         ...(p.guardUntil>t&&phase==='live'?{guarding:true}:{}),
         ...(p.kit==='nox'&&p.thrustUntil>t&&p.hp&&!p.paused&&!(p.wingUntil>t)?{jet:true}:{}),
@@ -18796,7 +19116,8 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-34q-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const version='rf-arenas-35-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -18857,6 +19178,9 @@ const isPlayer=p=>p&&isId(p.id)&&isGun(p.weapon)&&
   (p.bot===undefined||p.id>0&&typeof p.bot==='string'&&Object.hasOwn(BOT_LEVELS,p.bot))&&Number.isInteger(p.slashes)&&p.slashes>=0&&p.slashes<=5
   &&(p.pveKit===undefined||typeof p.pveKit==='string'&&Object.hasOwn(PVE_KITS,p.pveKit)&&
       Number.isSafeInteger(p.qDamage)&&p.qDamage>=0&&p.qDamage<=p.k&&
+      Number.isFinite(p.castLeft)&&p.castLeft>=0&&p.castLeft<=(PVE_KITS[p.pveKit].cast||0)+.001&&
+      Number.isInteger(p.allyShield)&&p.allyShield>=0&&p.allyShield<=ALLY_BARRIER&&
+      Number.isFinite(p.shieldTime)&&p.shieldTime>=0&&p.shieldTime<=BARRIER_SECONDS&&!!p.allyShield===!!p.shieldTime&&
       Number.isFinite(p.pveTime)&&p.pveTime>=0&&p.pveTime<=PVE_KITS[p.pveKit].duration+.001&&
       Number.isFinite(p.pveCd)&&p.pveCd>=0&&p.pveCd<=PVE_KITS[p.pveKit].cooldown+.001)
   &&(p.guarding===undefined||p.kit==='ronin'&&p.guarding===true)
@@ -18943,7 +19267,7 @@ function isEvent(m,state){
 function motionFrame(s,anchor){
   return {type:'frame',n:s.n,anchor,round:s.round,...(s.raid?{raid:s.raid}:{}),...(s.wing?{wing:s.wing}:{}),perks:s.perks,drops:s.drops,heals:s.heals,beams:s.beams,...(s.holes?{holes:s.holes}:{}),...(s.pulls?{pulls:s.pulls}:{}),
     players:s.players.map(p=>[p.id,p.x,p.y,p.z,p.yaw,p.pitch,p.eye,p.life,p.hp,p.armor,p.k,p.d,
-      p.weapon,p.respawn,(p.shield?1:0)|(p.active?2:0)|(p.paused?4:0)|(p.jet?8:0)|(p.guarding?16:0),p.power,p.cooldown,p.slashes,...(s.raid?[p.pveTime,p.pveCd,p.qDamage]:p.flightTime?[p.flightTime]:[])])};
+      p.weapon,p.respawn,(p.shield?1:0)|(p.active?2:0)|(p.paused?4:0)|(p.jet?8:0)|(p.guarding?16:0),p.power,p.cooldown,p.slashes,...(s.raid?[p.pveTime,p.pveCd,p.qDamage,p.castLeft,p.allyShield,p.shieldTime]:p.flightTime?[p.flightTime]:[])])};
 }
 function unpackFrame(m,prev,anchor){
   if(!prev||prev.phase!=='live'||m.anchor!==anchor||m.round!==prev.round||!Number.isSafeInteger(m.n)||m.n<=prev.n
@@ -18951,12 +19275,12 @@ function unpackFrame(m,prev,anchor){
   const players=[];
   for(let i=0;i<m.players.length;i++){
     const row=m.players[i],old=prev.players[i];
-    if(!Array.isArray(row)||(prev.arena==='forge'?row.length!==21:row.length!==18&&row.length!==19)||row[0]!==old.id)return;
+    if(!Array.isArray(row)||(prev.arena==='forge'?row.length!==24:row.length!==18&&row.length!==19)||row[0]!==old.id)return;
     const [id,x,y,z,yaw,pitch,eye,life,hp,armor,k,d,weapon,respawn,flags,power,cooldown,slashes]=row;
     if(!Number.isInteger(flags)||flags<0||flags>31)return;
     const p={id,name:old.name,x,y,z,yaw,pitch,eye,life,hp,armor,k,d,weapon,respawn,
       shield:!!(flags&1),active:!!(flags&2),paused:!!(flags&4)};
-    if(prev.arena==='forge')Object.assign(p,{pveKit:old.pveKit,pveTime:row[18],pveCd:row[19],qDamage:row[20]});
+    if(prev.arena==='forge')Object.assign(p,{pveKit:old.pveKit,pveTime:row[18],pveCd:row[19],qDamage:row[20],castLeft:row[21],allyShield:row[22],shieldTime:row[23]});
     if(old.kit)p.kit=old.kit;
     if(old.bot)p.bot=old.bot;
     if(flags&8)p.jet=true;
@@ -19096,7 +19420,8 @@ function createRoom({host,code,name,preferRaid=false,kit='ace',pve='ranger',chan
     const uncloaked=api.state?.players.some((p,i)=>p.kit==='shade'&&p.power&&!s.players[i]?.power);
     // The start of each telegraph must survive a lost movement packet.
     const old=api.state?.raid,r=s.raid;
-    const warning=r&&(api.state?.players.some((p,i)=>!!p.hp!==!!s.players[i]?.hp||p.life!==s.players[i]?.life)||
+    const warning=r&&(api.state?.players.some((p,i)=>!!p.hp!==!!s.players[i]?.hp||p.life!==s.players[i]?.life||
+        !!p.castLeft!==!!s.players[i]?.castLeft||p.allyShield!==s.players[i]?.allyShield)||
       (r.spell.kind&&r.spell.serial!==old?.spell.serial)||
       (r.silk?.serial!==old?.silk?.serial||r.silk?.id!==old?.silk?.id||!!r.air!==!!old?.air)||r.stamp?.serial!==old?.stamp?.serial||
       reinforcementCue(r,old)||r.drones?.some((v,i)=>i%SWARM_STRIDE===9&&v===1&&old?.drones?.[i]!==1));
@@ -21275,6 +21600,9 @@ function abilityHUD(el,text,hide){
     const def=KITS[kit],info=KIT_INFO[kit];
     const charging=on&&(kit==='ace'||kit==='drake')&&s.power>def.duration;
     const flying=on&&kit==='drake'&&!charging;
+    const ward=s.raid&&s.hp>0&&s.allyShield>0&&s.shieldTime>0;
+    hide('allyWard',!ward);
+    if(ward){text('wardPoints','Aegis  +'+s.allyShield);text('wardTime',seconds(s.shieldTime))}
     const warn=active&&s.incoming&&!flying;
     hide('beamWarn',!warn);
     if(warn){
@@ -21317,8 +21645,8 @@ function abilityHUD(el,text,hide){
       hide('dashFx',true);
       const ability=PVE_KITS[s.pveKit];
       if(ability&&s.hp>0&&!s.startIn&&(!s.multi||s.raid)){
-        const running=s.pveTime>0,cd=s.pveCd||0;
-        const phase=running?'on':cd>0?'wait':'ready';
+        const winding=s.castLeft>0&&ability.cast>0,running=s.pveTime>0,cd=s.pveCd||0;
+        const phase=winding?'cast':running?'on':cd>0?'wait':'ready';
         hide('power',false);
         if(previous!=='pve-'+s.pveKit+phase){
           previous='pve-'+s.pveKit+phase;
@@ -21326,9 +21654,9 @@ function abilityHUD(el,text,hide){
           el.power.style.setProperty('--suit',ability.color);
           el.power.dataset.phase=phase;
         }
-        text('powerTime',running?seconds(s.pveTime):cd?seconds(cd):'Bereit');
+        text('powerTime',winding?'Lädt '+seconds(s.castLeft):running?seconds(s.pveTime):cd?seconds(cd):'Bereit');
         const cooldown=s.raid?ability.cooldown:ability.waveCooldown??ability.cooldown;
-        const pct=Math.max(0,Math.min(100,Math.round(100*(running?s.pveTime/ability.duration:1-cd/cooldown))));
+        const pct=Math.max(0,Math.min(100,Math.round(100*(winding?1-s.castLeft/ability.cast:running?s.pveTime/ability.duration:1-cd/cooldown))));
         if(progress!==pct){progress=pct;el.powerBar.style.transform='scaleX('+pct/100+')'}
       }
       return;
@@ -21401,6 +21729,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:35,title:'Schutz und Zerstörung',label:'Solo · Koop · Deathmatch',color:'#87f3c9',items:[
+    ['Aegis schützt das Team','Die Gruppenbarriere gibt Verbündeten in Sichtweite bis 6 m einen Schild mit 30 Punkten für 4 s. Ein weiterer Schild erneuert den Schutz. Gegen die Kernexplosion hilft nur Deckung.'],
+    ['Mehr Wucht für Q','Im PvE treffen die Fähigkeiten härter und brauchen länger zum Abklingen. Ranger, Ace, Drake und Nox laden kurz auf. Halte dein Ziel bis zum Auslösen im Visier.'],
+    ['Sichtbare Magie','Breitere Leuchtspuren, helle Kerne und eigene Treffer für jede Klasse erscheinen auch im Mehrspieler. Drücke Q in der Charakterauswahl für eine Vorschau.'],
+    ['Rumpf oder Rotor','Drohnen haben 50 % mehr Rumpf-LP. Schieße auf die Rotoren, um sie ins Taumeln zu bringen. Beim Absturz fliegen glühende Teile. Für gemeinsame Runden brauchen alle Version 35.']
+  ]},
   {id:34,title:'Einsatzteam',label:'Solo · Koop · Deathmatch',color:'#88efdd',items:[
     ['Acht Charaktere','Wähle Ranger oder eine der sieben Klassen. Drehe die Figur, drücke Q für die Vorschau und bestätige deine Wahl. Farbige Rüstungen, Schulterzeichen und Rückenplatten unterscheiden die Klassen. Die Waffe dient nur zur Ansicht.'],
     ['Eigene PvE-Fähigkeiten','Q löst deine Fähigkeit aus. Bei regelmäßigem Einsatz sind etwa 25 % deines Schadens das Ziel. Im Spiel siehst du deinen tatsächlichen Anteil. Aegis feuert jetzt auch einen Lichtimpuls. Der Kernexplosion entkommst du weiterhin durch Deckung.'],
@@ -21440,7 +21774,12 @@ const releases=[
 ];
 const PATCH_VERSION=releases[0].id;
 function insignia(id){
-  const art=id===34?`
+  const art=id===35?`
+    <g fill="#123d46" stroke="currentColor" stroke-width="2.8">
+    <path d="M37 18 67 6l30 12v26q-1 23-30 37-29-14-30-37z"/>
+    <path d="M48 25l19-8 19 8v17q0 17-19 26-19-9-19-26z"/></g>
+    <path fill="#ffe59e" d="M67 24 78 39 67 59 56 39zM119 22l16 7 13-21-1 23 25-2-22 14 19 19-25-10-10 23 1-28-25 5 20-14z"/>
+    <path fill="currentColor" d="m105 11 8 6-7 5zm66 3 12-6-5 12zm-58 48 12-6-9 13zm49 7 10 3-3 6z"/>`:id===34?`
     <g fill="#18374a" stroke="currentColor" stroke-width="3">
     <path d="M12 24h35l10 10v27L36 74 9 62V28zM143 24h35l4 4v34l-27 12-21-13V34z"/>
     <path d="M66 20h8V10h42v10h8v45L95 85 66 65z"/></g>
@@ -21801,6 +22140,9 @@ return {lobbyHTML,rankTable,createLobby};
 const {createKitFx}=(()=>{
 
 
+
+
+
 // The referee picks every target. These ribbons only draw already resolved
 // contacts. They cannot acquire new targets, reveal cover or move a player.
 const V=T.Vector3,TAU=Math.PI*2;
@@ -21840,8 +22182,9 @@ function batch(scene){
   g.setIndex(new T.BufferAttribute(idx,1));
   const pos=new T.BufferAttribute(new Float32Array(vertices*3),3).setUsage(T.DynamicDrawUsage);
   const rgba=new T.BufferAttribute(new Float32Array(vertices*4),4).setUsage(T.DynamicDrawUsage);
-  g.setAttribute('position',pos);g.setAttribute('color',rgba);
-  const mat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,side:T.DoubleSide,
+  const uv=new T.BufferAttribute(new Float32Array(vertices*2),2).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('position',pos);g.setAttribute('color',rgba);g.setAttribute('uv',uv);
+  const mat=new T.MeshBasicMaterial({map:radialMap(.12),transparent:true,vertexColors:true,side:T.DoubleSide,
     depthWrite:false,toneMapped:false,fog:false,forceSinglePass:true});
   const mesh=new T.Mesh(g,mat);
   mesh.name='Riftfall · Fähigkeiten';mesh.frustumCulled=false;mesh.visible=false;
@@ -21851,14 +22194,18 @@ function batch(scene){
     pos.setXYZ(count,v.x,v.y,v.z);
     rgba.setXYZW(count++,c.r,c.g,c.b,a);
   }
-  function quad(a,b,c,d,tint,alpha,end=alpha){
+  // Sample the opaque texel for hard facets, a diameter for feathered
+  // ribbons and the whole falloff for light. All three share the draw.
+  function quad(a,b,c,d,tint,alpha,end=alpha,x=0,y=0){
     if(count>=vertices||Math.max(alpha,end)<.008)return;
+    uv.setXY(count,.5-x,.5-y);uv.setXY(count+1,.5+x,.5-y);
+    uv.setXY(count+2,.5+x,.5+y);uv.setXY(count+3,.5-x,.5+y);
     vertex(a,tint,alpha);vertex(b,tint,alpha);vertex(c,tint,end);vertex(d,tint,end);
   }
   function finish(){
     mesh.visible=count>0;
     g.setDrawRange(0,count*1.5);
-    if(count)for(const attr of [pos,rgba]){
+    if(count)for(const attr of [pos,rgba,uv]){
       attr.clearUpdateRanges();
       attr.addUpdateRange(0,count*attr.itemSize);
       attr.needsUpdate=true;
@@ -21876,28 +22223,44 @@ function createKitFx(scene,camera,player){
   const delta=new V(),width=new V(),a=new V(),b=new V(),c=new V(),d=new V();
   const r0=new V(),r1=new V(),r2=new V(),r3=new V();
   const u=new V(),v=new V(),o=new V(),tip=new V(),pivot=new V();
+  const head=new V(),tail=new V(),spark=new V(),streak=new V(),focus=new V();
   const far=75;
-  let tan=1;
+  let tan=1,dense=false;
   // Keep the angular width of a beam bounded as it passes the lens. A
   // teammate can fire from centimetres away, especially while reviving.
   function halfScreen(p){
     return Math.max(.001,tan*((p.x-eye.x)*forward.x+(p.y-eye.y)*forward.y+(p.z-eye.z)*forward.z));
   }
-  function rail(start,end,w,color,alpha,taper=1,span=.083){
+  function rail(start,end,w,color,alpha,taper=1,span=.083,soft=false){
     if(alpha<.008||w<=0)return;
     delta.subVectors(end,start);
     width.crossVectors(delta,view.subVectors(eye,start));
     if(width.lengthSq()<1e-10)width.copy(right);
     width.setLength(.5*Math.min(w,span*halfScreen(start)));
     a.copy(start).sub(width);b.copy(start).add(width);
-    width.setLength(.5*Math.min(w*taper,span*halfScreen(end)));
+    width.setLength(.5*Math.min(w,span*halfScreen(end))*taper);
     c.copy(end).add(width);d.copy(end).sub(width);
-    buffer.quad(a,b,c,d,color,alpha);
+    buffer.quad(a,b,c,d,color,alpha,alpha,soft?.5:0);
   }
   function hot(start,end,w,color,alpha,taper=1){
-    rail(start,end,w*3.4,color,alpha*.2,taper);
-    rail(start,end,w,color,alpha*.93,taper,.031);
-    rail(start,end,w*.32,white,alpha*.88,taper,.011);
+    rail(start,end,w*6.6,color,alpha*.55,taper,.18,true);
+    rail(start,end,w*1.52,color,alpha*.96,taper,.046);
+    rail(start,end,w*.58,white,alpha*.94,taper,.017);
+  }
+  function glow(center,r,color,alpha,span=.28){
+    if(r<=0||alpha<.008)return;
+    r=Math.min(r,span*halfScreen(center));
+    a.copy(center).addScaledVector(right,-r).addScaledVector(up,-r);
+    b.copy(a).addScaledVector(right,2*r);
+    c.copy(b).addScaledVector(up,2*r);
+    d.copy(a).addScaledVector(up,2*r);
+    buffer.quad(a,b,c,d,color,alpha,alpha,.5,.5);
+  }
+  function core(center,r,col,accent,fade){
+    glow(center,2.7*r,col,.51*fade);
+    glow(center,1.42*r,col,fade);
+    glow(center,.84*r,accent,fade);
+    glow(center,.54*r,white,fade);
   }
   function radial(out,center,h,k,r,angle){
     return out.copy(center).addScaledVector(h,r*Math.cos(angle)).addScaledVector(k,r*Math.sin(angle));
@@ -21929,7 +22292,8 @@ function createKitFx(scene,camera,player){
       const place=(p,f)=>radial(p,center,right,up,r*rate*(.04+f),q)
         .addScaledVector(forward,Math.cos(i*13.4)*r*f*.62).addScaledVector(Y,-r*.42*f*f);
       place(u,t);place(v,Math.max(0,t-.27*fade));
-      rail(u,v,r*.068*fade,i%3?col:accent,fade,.08);
+      rail(u,v,r*.104*fade,i%3?col:accent,fade,.06);
+      glow(u,r*.129*fade,i%3?col:accent,.84*fade);
     }
   }
   // Near-camera strips indicate personal activations without filling the
@@ -21943,15 +22307,16 @@ function createKitFx(scene,camera,player){
     for(const s of [-1,1])for(let i=0;i<3;i++){
       const x=.86+.04*i+.04*phase,y=.16+.073*i-.10*phase;
       anchor(u,x*s,-y);anchor(v,(x+.035)*s,-y+.11);
-      rail(u,v,.013*h,i===0?accent:col,alpha*(1-i*.17),.47);
-      if(!i){anchor(v,(x+.034)*s,-y-.11);rail(u,v,.013*h,col,alpha,.28)}
+      rail(u,v,.067*h,col,alpha*.47,.55,.09,true);
+      rail(u,v,.019*h,i===0?accent:col,alpha*(1-i*.17),.47);
+      if(!i){anchor(v,(x+.034)*s,-y-.11);rail(u,v,.021*h,col,alpha,.28)}
       if(kit==='shade'){
         anchor(a,(.83+.05*i)*s,.42-i*.4);anchor(b,(.84+.05*i)*s,-.04-i*.4);
         anchor(c,1.02*s,-.22-i*.4);anchor(d,1.02*s,.59-i*.4);
         buffer.quad(a,b,c,d,ink,0,alpha*.31);
       }
     }
-    const size=.058*h;
+    const size=.073*h;
     anchor(o,-.765,-.16+.1*phase);
     for(const line of emblems[kit]){
       for(let j=0;j<line.length;j+=2){
@@ -21961,58 +22326,201 @@ function createKitFx(scene,camera,player){
       }
     }
   }
+  // Charge and personal shields are continuous snapshot state. A late
+  // joiner needs no launch event and a cancelled cast leaves no trail.
+  function charge(p,progress){
+    const own=p.id===local,kit=p.pveKit,[col,accent]=tones[kit];
+    if(own){
+      // The weapon renders in a separate pass. Keep the focus on the
+      // free side, even at full scope zoom, so the gun cannot hide it.
+      const depth=.32,h=depth*tan;
+      focus.copy(eye).addScaledVector(forward,depth)
+        .addScaledVector(right,-h*camera.aspect*(.62-.14*progress)).addScaledVector(up,-h*.35);
+    }else{
+      const yaw=p.yaw||0,pitch=p.pitch||0,dist=.32-(WEAPONS[p.weapon]?.muzzle??-540)*.001;
+      const flat=dist*Math.cos(pitch),cs=Math.cos(yaw),sn=Math.sin(yaw);
+      focus.set(p.x+.095*cs-sn*flat,p.y+(p.eye??1.62)*.89+dist*Math.sin(pitch),p.z-.095*sn-cs*flat);
+    }
+    const h=halfScreen(focus),r=Math.min(.246,h*(own?.115:.175));
+    const spin=progress*5.7,size=r*(.31+.69*progress);
+    for(let i=0;i<16;i++){
+      const t=(i*.382+progress*1.35)%1,angle=i*2.39996+spin;
+      radial(u,focus,right,up,r*(2.25-1.89*t),angle);
+      radial(v,focus,right,up,r*(2.62-1.92*t),angle-.24);
+      const fade=Math.sin(Math.PI*t);
+      rail(u,v,r*.11,i%3?col:accent,fade,.08);
+      glow(u,r*.24,col,fade);
+    }
+    rim(focus,right,up,size*1.33,size*.12,spin,TAU,8,col,.9,.28);
+    rim(focus,right,up,size*1.09,size*.066,-spin,TAU,6,accent,1,.41);
+    core(focus,size,col,accent,1);
+  }
+  function barrier(p){
+    const [col,accent]=tones.aegis,age=BARRIER_SECONDS-p.shieldTime;
+    const strength=clamp(p.allyShield/ALLY_BARRIER),flash=clamp(1-age*3);
+    const fade=(.58+.42*strength)*clamp(p.shieldTime*5);
+    if(p.id===local){
+      edge('aegis',1-flash,fade*(.72+.28*flash));
+      const depth=.29,h=depth*tan,w=h*camera.aspect;
+      for(let s=-1;s<=1;s+=2){
+        focus.copy(eye).addScaledVector(forward,depth).addScaledVector(right,s*w*.965);
+        glow(focus,h*(.42+.37*flash),col,fade*(.23+.46*flash),.8);
+        for(let i=0;i<5;i++){
+          u.copy(focus).addScaledVector(up,h*(i-2)*.24);
+          v.copy(u).addScaledVector(right,-s*.058*w).addScaledVector(up,.101*h);
+          tip.copy(v).addScaledVector(right,-s*.058*w).addScaledVector(up,.034*h);
+          pivot.copy(u).addScaledVector(up,.21*h);
+          buffer.quad(u,pivot,v,tip,col,.21*fade,0);
+          rail(pivot,v,.015*h,i%2?col:accent,fade*.78,.21);
+        }
+      }
+      return;
+    }
+    // Two bands of transparent facets surround the receiver. The rim
+    // stays away from the floor so enemy warning circles remain readable.
+    const height=.985*(p.eye??1.62)/1.62,spin=.35*age,r=.74-.11*flash;
+    focus.set(p.x,p.y+height,p.z);
+    const near=clamp((eye.distanceTo(focus)-.86)*1.45);
+    if(!near)return;
+    const alpha=fade*near;
+    for(let i=0;i<8;i++){
+      const angle=spin+i*TAU/8,next=angle+TAU/8;
+      radial(u,focus,X,Z,r,angle);
+      radial(v,focus,X,Z,r,next);
+      radial(tip,focus,X,Z,r*.74,next).y+=.69*height;
+      radial(pivot,focus,X,Z,r*.74,angle).y+=.69*height;
+      buffer.quad(u,v,tip,pivot,col,.042*alpha,(.114+.19*flash)*alpha);
+      rail(u,pivot,.022,col,.65*alpha,.36);
+      rail(pivot,tip,.032,i%2?col:accent,.91*alpha,.28);
+      glow(pivot,.17,col,alpha);
+      head.copy(focus);head.y+=1.13*height;
+      buffer.quad(pivot,tip,head,head,col,.12*alpha,.02*alpha);
+      rail(pivot,head,.019,col,.55*alpha,.21);
+      radial(tip,focus,X,Z,r*.67,next).y-=.74*height;
+      radial(pivot,focus,X,Z,r*.67,angle).y-=.74*height;
+      buffer.quad(u,v,tip,pivot,col,.048*alpha,.12*alpha);
+      rail(u,pivot,.027,col,.58*alpha,.15);
+      rail(v,u,.032,i%2?accent:col,.73*alpha,.25);
+    }
+  }
+  function sustained(p){
+    return p.active!==false&&!p.paused&&!(p.hp<=0)&&!(p.kit==='shade'&&p.power>0)&&
+      (p.allyShield>0&&p.shieldTime>0||p.castLeft>0&&PVE_KITS[p.pveKit]?.cast>0);
+  }
   function pulse(f,t,col,accent,r){
     if(t>=1)return;
     const fade=1-t*t,reach=r*(1-(1-t)**3);
-    rim(f, X,Z,reach,r*.033*fade,t*.65,TAU,24,col,.70*fade,.06);
-    rim(f, X,Z,reach*.915,r*.012*fade,-t,TAU,12,accent,.91*fade,.31);
+    rim(f, X,Z,reach,r*.096*fade,t*.65,TAU,24,col,.17*fade,.06);
+    rim(f, X,Z,reach,r*.045*fade,t*.65,TAU,24,col,.82*fade,.06);
+    rim(f, X,Z,reach*.898,r*.021*fade,-t,TAU,12,accent,.95*fade,.31);
   }
   function source(f){
     muzzle.copy(f.from);
-    if(f.own)muzzle.addScaledVector(right,.22).addScaledVector(up,-.15).addScaledVector(forward,.43);
+    if(f.own&&PVE_KITS[f.kit].cast){
+      const h=.43*tan;
+      muzzle.addScaledVector(right,-h*camera.aspect*.48).addScaledVector(up,-.35*h).addScaledVector(forward,.43);
+      const fade=clamp(1-f.age/.27);
+      if(fade>0)core(muzzle,h*.13*fade,...tones[f.kit],fade);
+    }
+    else if(f.own)muzzle.addScaledVector(right,.22).addScaledVector(up,-.15).addScaledVector(forward,.43);
     else muzzle.addScaledVector(Y,-.16);
+  }
+  // A shaped head, braided wake and shedding sparks. Every piece travels
+  // between the resolved endpoints. This never delays the actual hit.
+  function bolt(start,end,t,radius,col,accent,twist){
+    if(t>=1.32)return;
+    const length=start.distanceTo(end);
+    if(length<.025)return;
+    basis(start,end);
+    const travel=clamp(t),fade=clamp((1.32-t)/.55);
+    head.lerpVectors(start,end,travel);
+    const r=Math.min(radius,.093*halfScreen(head)),wake=Math.min(travel,.57,4.2/length);
+    tail.lerpVectors(start,end,travel-wake);
+    rail(head,tail,r*4.9,col,.68*fade,.15,.25,true);
+    hot(head,tail,r*.66,col,fade,.035);
+    for(let i=0;i<3;i++){
+      const phase=t*7.2+i*TAU/3;
+      for(let j=0;j<=7;j++){
+        const k=j/7,angle=phase-twist*k;
+        focus.lerpVectors(head,tail,k);
+        const spread=Math.min(.135*halfScreen(focus),r*(.46+.76*Math.sin(Math.PI*k)));
+        radial(streak,focus,side,vertical,spread,angle);
+        if(j)rail(spark,streak,r*(.42-.35*k),i===2?accent:col,fade*(1-.5*k),.52);
+        spark.copy(streak);
+      }
+    }
+    const particles=dense?9:19;
+    for(let i=0;i<particles;i++){
+      const k=(i*.382+.73*t)%1,angle=i*2.39996+twist;
+      focus.lerpVectors(head,tail,k);
+      radial(spark,focus,side,vertical,Math.min(.18*halfScreen(focus),r*(.67+1.6*k)),angle);
+      streak.copy(spark).addScaledVector(axis,-Math.min(r*.93,length*wake*(1-k)));
+      const alpha=fade*(1-k*k),color=i%3?accent:col;
+      glow(spark,r*.38,color,.88*alpha);
+      rail(spark,streak,r*.143,color,alpha,.04);
+    }
+    core(head,r,col,accent,fade);
+  }
+  // Logical hits are at collider centres. Push only the light bloom to
+  // their exposed near surface, leaving the packet's endpoints intact.
+  function contact(f,i){
+    const p=f.targets[i],dist=p.distanceTo(f.from);
+    return focus.copy(p).lerp(f.from,Math.min(.4,(f.skins[i]||0)/Math.max(.01,dist)));
   }
   function marks(f,t,col,accent){
     if(t>=1)return;
-    for(const p of f.targets){
-      if(f.kit==='nox'&&p===f.targets[0])continue;
-      const size=Math.min(.49+.16*t,.123*halfScreen(p));
-      rim(p,right,up,size,.084*size*(1-t),.78-t*.48,TAU,4,col,1-t*t,.27);
-      burst(p,t,1.19*size,col,accent,7);
+    const fade=1-t*t;
+    for(let i=f.kit==='nox'?1:0;i<f.targets.length;i++){
+      const p=contact(f,i),size=Math.min(.64+.26*t,.17*halfScreen(p));
+      const n=f.kit==='flux'?6:f.kit==='drake'?5:f.kit==='ace'?3:4;
+      const angle=.78-t*.48;
+      glow(p,size*1.6,col,fade*.33);
+      rim(p,right,up,size,size*.141*fade,angle,TAU,n,col,fade,.22);
+      rim(p,right,up,size*.88,size*.052*fade,angle,TAU,n,accent,fade,.46);
+      if(f.kit==='flux'||f.kit==='drake'||f.kit==='ranger')for(let j=0;j<n;j++){
+        const phase=angle+j*TAU/n;
+        radial(u,p,right,up,size*.5,phase);
+        radial(v,p,right,up,size*(1.46+.3*Math.sin(j*13)),phase+.11);
+        hot(u,v,size*.132,accent,fade,.05);
+      }
+      if(t<.43)core(p,size*.57,col,accent,1-t/.43);
+      burst(p,t,1.86*size,col,accent,dense?5:8);
     }
   }
   function ranger(f,t,col,accent){
-    const l=1-t;
-    source(f);basis(muzzle,f.end);
-    u.lerpVectors(muzzle,f.end,t*.93);
-    rail(muzzle,u,.021,accent,l*l,.32,.017);
-    hot(u,f.end,.04*l,col,l,.62);
+    const l=1-t*t;
+    source(f);
+    hot(muzzle,f.end,.106*l,col,l*.86,.52);
+    bolt(muzzle,f.end,t*2.45,.246,col,accent,3.8);
+    basis(muzzle,f.end);
     // Two counter-rotating bands run down the bolt.
     for(let j=0;j<2;j++){
       o.lerpVectors(muzzle,f.end,clamp(t*2+j*.068));
-      const r=Math.min(.085+.15*t,.112*halfScreen(o));
-      rim(o,side,vertical,r,r*.18*l,j*1.57+t*6,TAU,6,j?accent:col,l,.35);
+      const r=Math.min(.19+.225*t,.129*halfScreen(o));
+      rim(o,side,vertical,r,r*.19*l,j*1.57+t*6,TAU,6,j?accent:col,l,.28);
     }
     marks(f,t,col,accent);
   }
   function lightning(f,t,col,accent){
     source(f);
     let start=muzzle;
-    const tick=Math.floor(f.age*24),fade=(1-t)*(.87+.13*Math.cos(t*38));
+    const tick=Math.floor(f.age*21),fade=(1-t*t)*(.89+.11*Math.cos(t*38));
+    bolt(muzzle,f.end,t*3.86,.275,accent,col,-5.7);
     // Keep chain topology fixed while the kinks re-strike.
     for(const end of f.path){
       basis(start,end);
-      const n=Math.max(4,Math.min(22,Math.ceil(start.distanceTo(end)*1.45)));
+      const n=Math.max(4,Math.min(dense?15:22,Math.ceil(start.distanceTo(end)*(dense?1.1:1.45))));
       u.copy(start);
       for(let j=1;j<=n;j++){
         const s=j/n,k=(j===n?0:.18)*Math.sin(s*Math.PI),a=j*11.01+tick*3.7;
         v.lerpVectors(start,end,s).addScaledVector(side,k*Math.sin(a))
           .addScaledVector(vertical,k*Math.cos(a*2.35));
-        hot(u,v,.047,j%3?col:accent,fade);
+        hot(u,v,.099,j%3?col:accent,fade);
         if(j%4===2){
           o.copy(v).addScaledVector(vertical,.33*Math.sin(a)).addScaledVector(side,.29*Math.cos(a))
             .addScaledVector(axis,.20);
-          rail(v,o,.036,accent,fade*.9,.02);
+          rail(v,o,.079,accent,fade*.97,.02);
+          glow(v,Math.min(.32,.107*halfScreen(v)),accent,.65*fade);
         }
         u.copy(v);
       }
@@ -22022,7 +22530,7 @@ function createKitFx(scene,camera,player){
   }
   function slash(f,t,col,accent){
     source(f);basis(muzzle,f.end);
-    const fade=(1-t)**.7,span=Math.min(1.28,.35*halfScreen(f.end));
+    const fade=1-t*t,span=Math.min(1.46,.44*halfScreen(f.end));
     // Two cuts cross in the same patch of space, offset in time. No
     // extrapolation past the hit or the last collision of a PvP dash.
     for(const s of [-1,1]){
@@ -22033,7 +22541,15 @@ function createKitFx(scene,camera,player){
         v.lerpVectors(muzzle,f.end,f.kind==='cut'?.08+.87*z:.69+.3*z)
           .addScaledVector(side,span*s*(.8-1.6*z))
           .addScaledVector(vertical,span*(1.44*k-1.1*k*k+.18));
-        if(j)hot(u,v,(.024+.067*Math.sin(z*3.1416))*fade,s>0?col:accent,fade,.72);
+        if(j){
+          const w=(.032+.136*Math.sin(z*Math.PI))*fade;
+          hot(u,v,w,s>0?col:accent,fade,.81);
+          if(j%2){
+            spark.copy(v).addScaledVector(vertical,-w*(1+t*3)).addScaledVector(side,w*s);
+            rail(v,spark,w*.53,col,fade,.05);
+            glow(spark,w*.96,accent,fade*.82);
+          }
+        }
         u.copy(v);
       }
     }
@@ -22042,6 +22558,7 @@ function createKitFx(scene,camera,player){
   function wings(f,t,col,accent){
     source(f);basis(muzzle,f.end);
     const fade=1-t*t,travel=clamp(2*t-t*t);
+    bolt(muzzle,f.end,t*2.26,.429,ember,col,4.6);
     pivot.lerpVectors(muzzle,f.end,travel);
     const span=Math.min(1.42,.48*halfScreen(pivot),.15+muzzle.distanceTo(f.end)*.142)*(.44+.56*Math.sin(t*Math.PI));
     for(const s of [-1,1]){
@@ -22052,15 +22569,19 @@ function createKitFx(scene,camera,player){
           .addScaledVector(vertical,span*(j*j*.63+.15*Math.sin(10*t)));
         v.copy(u).addScaledVector(side,s*span*(.57-.17*j))
           .addScaledVector(vertical,span*(.19+j*.35)).addScaledVector(axis,span*(-.61+.28*j));
-        hot(u,v,span*.104,i===4?accent:col,fade,.035);
+        hot(u,v,span*.157,i===4?accent:col,fade,.035);
+        glow(u,span*.24,i===4?ember:col,fade*.71);
       }
       for(let i=0;i<9;i++){
         const j=i/9,k=clamp(travel-j*.51);
         if(!k)continue;
-        o.lerpVectors(muzzle,f.end,k).addScaledVector(side,s*span*(.27+j*.51))
-          .addScaledVector(Y,j*j*.7+.09*Math.sin(j*39+t*8));
+        o.lerpVectors(muzzle,f.end,k);
+        const extent=Math.min(span,.37*halfScreen(o));
+        o.addScaledVector(side,s*extent*(.27+j*.51))
+          .addScaledVector(Y,extent*(j*j*.63+.09*Math.sin(j*39+t*8)));
         v.copy(o).addScaledVector(axis,-.26*(1-j)).addScaledVector(Y,.03);
-        rail(o,v,.06*(1-j),i%3?ember:accent,fade,.1);
+        glow(o,extent*.136*(1-j),ember,.83*fade);
+        rail(o,v,extent*.074*(1-j),i%3?ember:accent,fade,.1);
       }
     }
     if(t>.18)marks(f,(t-.18)*1.37,col,accent);
@@ -22068,26 +22589,30 @@ function createKitFx(scene,camera,player){
   function well(f,t,col,accent){
     source(f);
     const fade=1-t**3,spin=8*t+5*t*t;
-    if(f.kind==='pve'&&t<.22)hot(muzzle,f.end,.057,col,1-t/.22,.18);
-    const radius=Math.min(.27+.54*Math.sin(Math.PI*t)**.54,.285*halfScreen(f.end))*fade;
+    if(f.kind==='pve')bolt(muzzle,f.end,t*3.35,.351,col,accent,7.8);
+    const center=f.targets.length?pivot.copy(contact(f,0)):f.end;
+    const radius=Math.min(.35+.67*Math.sin(Math.PI*t)**.54,.28*halfScreen(center))*fade;
+    glow(center,radius*1.72,col,.61*fade);
     if(f.kind==='pve'){
-      rim(f.end,right,up,radius*.46,radius*.46,spin,TAU,12,ink,fade*.9);
-      rim(f.end,right,up,radius*.49,radius*.054,-spin,TAU,12,accent,fade);
+      rim(center,right,up,radius*.43,radius*.43,spin,TAU,12,ink,fade*.69);
+      rim(center,right,up,radius*.49,radius*.082,-spin,TAU,12,accent,fade);
     }
     for(let i=0;i<3;i++){
       const a=i*TAU/3+spin;
-      for(let j=0;j<=13;j++){
-        const s=j/13;
-        radial(v,f.end,right,up,radius*(.42+.85*s),a+s*2.48)
+      const steps=dense?9:13;
+      for(let j=0;j<=steps;j++){
+        const s=j/steps;
+        radial(v,center,right,up,radius*(.42+.85*s),a+s*2.48)
           .addScaledVector(forward,.31*radius*Math.sin(a+s*4));
-        if(j)rail(u,v,radius*(.068-.052*s),j%4?col:accent,fade,.74);
+        if(j)hot(u,v,radius*(.089-.075*s),j%4?col:accent,fade,.81);
         u.copy(v);
       }
     }
     for(let i=0;i<13;i++){
       const a=i*2.39996+spin,r=radius*(.54+1.2*((3+i*.386-t*2)%1));
-      radial(u,f.end,right,up,r,a);radial(v,f.end,right,up,r*.94,a+.16);
-      rail(u,v,.092*radius,i%4?col:accent,fade*.84,.55);
+      radial(u,center,right,up,r,a);radial(v,center,right,up,r*.94,a+.16);
+      rail(u,v,.123*radius,i%4?col:accent,fade*.92,.55);
+      glow(u,radius*.19,accent,fade*.82);
     }
   }
   function veil(f,t,col,accent){
@@ -22096,14 +22621,16 @@ function createKitFx(scene,camera,player){
       const angle=2.39996*j+t*1.46,reach=.25+.49*t;
       radial(u,root,X,Z,reach,angle).y+=.19+(j%8)*.16+.88*t;
       v.copy(u).addScaledVector(Y,.1+.17*Math.sin(angle)**2).addScaledVector(X,.05);
-      rail(u,v,.125*fade,ink,.68*fade,.37);
-      rail(u,v,.032*fade,j%3?col:accent,.91*fade,.15);
+      glow(u,.31*fade,ink,.8*fade);
+      rail(u,v,.155*fade,ink,.68*fade,.37);
+      hot(u,v,.041*fade,j%3?col:accent,.91*fade,.15);
     }
     if(f.kind==='pve'&&t<.63){
       source(f);
+      bolt(muzzle,f.end,t*2.92,.309,col,accent,-6.8);
       for(let s=-1;s<2;s+=2){
-        u.lerpVectors(muzzle,f.end,.52+t*.29).addScaledVector(right,s*.18);
-        hot(u,f.end,.046,col,(.62-t)*1.36,.1);
+        u.lerpVectors(muzzle,f.end,.34+t*.33).addScaledVector(right,s*.36);
+        hot(u,f.end,.093,col,(.63-t)*1.51,.1);
       }
       marks(f,t*1.5,col,accent);
     }
@@ -22124,7 +22651,8 @@ function createKitFx(scene,camera,player){
           .addScaledVector(vertical,-.24*reach);
         v.lerpVectors(u,p,travel);
         u.lerp(p,t*1.36);
-        hot(u,v,.054,s<0?col:accent,.79*(1-t/.68),.07);
+        hot(u,v,.121,s<0?col:accent,.91*(1-t/.68),.1);
+        core(v,Math.min(.213,.079*halfScreen(v)),s<0?col:accent,white,1-t/.68);
       }
       if(!t)continue;
       // A split shield silhouette bursts outwards. Keep the centre clear
@@ -22132,15 +22660,16 @@ function createKitFx(scene,camera,player){
       // The hit packet stores the centre of a sphere. Place the sparks
       // on its near skin so they are not lost inside Argos's opaque hull.
       o.copy(p).addScaledVector(axis,-Math.min(f.skin,length*.4));
-      const size=Math.min(.77,.18*halfScreen(o))*(.72+.35*t);
+      const size=Math.min(.94,.21*halfScreen(o))*(.75+.39*t);
+      glow(o,size*1.44,col,fade*.46);
       for(let s=-1;s<=1;s+=2){
         u.copy(o).addScaledVector(right,s*size*(.16+.63*t)).addScaledVector(up,size*.84);
         v.copy(o).addScaledVector(right,s*size*(.80+.45*t)).addScaledVector(up,size*.48);
         tip.copy(v).addScaledVector(up,-size*.87);
         pivot.copy(u).addScaledVector(up,-size*1.86);
-        rail(u,v,size*.075,accent,fade);
-        rail(v,tip,size*.092,col,fade,.64);
-        rail(tip,pivot,size*.070,accent,fade,.12);
+        hot(u,v,size*.087,accent,fade);
+        hot(v,tip,size*.094,col,fade,.67);
+        hot(tip,pivot,size*.078,accent,fade,.12);
       }
       burst(o,t,size*1.75,accent,white,6);
     }
@@ -22152,8 +22681,8 @@ function createKitFx(scene,camera,player){
     if(!barrier)marks(f,f.age/.46,col,accent);
     if(barrier){
       // A low broken arc traces the actual radius of the moving ally aura.
-      rim(o,X,Z,r,.072,f.age*.45,TAU,48,col,.59*expiry,.12);
-      rim(o,X,Z,r-.15,.035,-f.age*.25,TAU,24,accent,.59*expiry,.63);
+      rim(o,X,Z,r,.115,f.age*.45,TAU,48,col,.72*expiry,.12);
+      rim(o,X,Z,r-.18,.052,-f.age*.25,TAU,24,accent,.71*expiry,.57);
       aegisPulse(f,col,accent);
     }
     if(f.own)return;
@@ -22167,9 +22696,10 @@ function createKitFx(scene,camera,player){
       const size=barrier?.37:.25;
       u.copy(o).addScaledVector(side,-size);v.copy(o).addScaledVector(side,size);
       tip.copy(o).addScaledVector(Y,-size*(barrier?1.18:.64));pivot.copy(o).addScaledVector(Y,size*.72);
-      buffer.quad(u,pivot,v,tip,col,.13*fade,.025*fade);
-      rail(u,pivot,.028,col,fade);rail(v,pivot,.028,col,fade);
-      rail(u,tip,.031,accent,.8*fade,.14);rail(v,tip,.031,accent,.8*fade,.14);
+      glow(o,size*1.56,col,.46*fade);
+      buffer.quad(u,pivot,v,tip,col,.18*fade,.045*fade);
+      rail(u,pivot,.047,col,fade);rail(v,pivot,.047,col,fade);
+      rail(u,tip,.051,accent,.88*fade,.14);rail(v,tip,.051,accent,.88*fade,.14);
       if(barrier){
         u.lerp(o,.63);v.lerp(o,.63);tip.lerp(o,.55);pivot.lerp(o,.58);
         buffer.quad(u,pivot,v,tip,accent,.86*fade,.06*fade);
@@ -22184,9 +22714,12 @@ function createKitFx(scene,camera,player){
   function flare(f,t,col,accent){
     const fade=1-t*t;
     if(f.kind==='impact'){
-      const end=f.end,r=(f.kit==='flux'?.94:.47)*(.7+.6*t);
-      rim(end,right,up,r,r*.084,t*1.35,TAU,f.kit==='flux'?6:4,col,fade,.18);
-      burst(end,t,r*1.36,col,accent,12);
+      const end=f.end,r=Math.min(.18*halfScreen(end),(f.kit==='flux'?1.04:.68)*(.7+.6*t));
+      const n=f.kit==='flux'?6:f.kit==='ace'?3:f.kit==='drake'?5:4;
+      core(end,r*.72,col,accent,fade*.73);
+      rim(end,right,up,r,r*.138,t*1.35,TAU,n,col,fade,.18);
+      rim(end,right,up,r*.76,r*.073,-t*1.42,TAU,n,accent,fade,.34);
+      burst(end,t,r*1.57,col,accent,12);
       return;
     }
     if(f.kind==='storm'){
@@ -22195,7 +22728,8 @@ function createKitFx(scene,camera,player){
         const a=TAU*j/5+.33*t;
         radial(u,root,X,Z,.78+t*.57,a).y+=.27+2.18*t;
         v.copy(u).addScaledVector(Y,.72*fade);
-        hot(u,v,.042,accent,fade,.06);
+        hot(u,v,.099,accent,fade,.06);
+        core(u,.184,col,accent,fade);
       }
       return;
     }
@@ -22205,7 +22739,8 @@ function createKitFx(scene,camera,player){
         const k=i/6,r=(.36+1.23*k)*(.24+t);
         u.copy(f.from).addScaledVector(f.wing,s*r).addScaledVector(Y,t*(k-.5));
         v.copy(u).addScaledVector(f.wing,s*.58).addScaledVector(Y,.44+.33*k);
-        hot(u,v,.11*fade,i===5?accent:col,fade,.04);
+        hot(u,v,.153*fade,i===5?accent:col,fade,.04);
+        glow(v,.24,ember,.68*fade);
       }
       return;
     }
@@ -22218,7 +22753,8 @@ function createKitFx(scene,camera,player){
       const angle=TAU*i/n+t*(guard?.34:1.45);
       radial(u,root,X,Z,.82-.23*t,angle).y+=t*.84;
       radial(v,root,X,Z,.71,angle+(guard?0:.32)).y+=t*1.52+.17;
-      rail(u,v,guard?.139:.058,i%2?col:accent,fade*.78,.15);
+      hot(u,v,guard?.128:.066,i%2?col:accent,fade*.88,.15);
+      glow(v,.23,col,.8*fade);
     }
   }
 
@@ -22237,7 +22773,8 @@ function createKitFx(scene,camera,player){
     const f=add('pve',kit,m.id??self,self,m.from,m.end,def.duration,Array.isArray(m.points)?m.points:[]);
     if(!f)return;
     f.life=m.life;f.guard=!!def.guard;f.range=def.auraRange??def.range;
-    if(kit==='aegis')f.skin=m.hits?.[0]?.i===0?1.77:(m.hits?.length||m.robots?.length) ? .52 : 0;
+    f.skins=f.targets.map((_,i)=>m.hits?.[i]?.i===0 ? 1.77 : (m.hits?.[i]||m.robots?.[i]) ? .52 : 0);
+    f.skin=f.skins[0]||0;
   }
   function event(m,self){
     // No effects originate at a hidden muzzle. The only trail here is
@@ -22286,12 +22823,26 @@ function createKitFx(scene,camera,player){
   function step(dt,players,self=0,raid=false){
     roster=players;local=self;
     if(roster&&!raid)transitions();else power.clear();
-    if(!queue.length)return;
+    // At full party load retain all contacts and shield silhouettes,
+    // saving vertices on curve subdivisions and loose embers instead.
+    dense=queue.length>4;
+    const active=roster?.some(sustained);
+    if(!queue.length&&!active){buffer?.finish();return}
     buffer??=batch(scene);
     right.copy(X).applyQuaternion(camera.quaternion);
     up.copy(Y).applyQuaternion(camera.quaternion);
     forward.copy(Z).applyQuaternion(camera.quaternion).negate();
     tan=Math.tan(camera.fov*Math.PI/360)/(camera.zoom||1);
+    if(active)for(const p of roster){
+      if(!sustained(p))continue;
+      if(p.id!==self){
+        if(!Number.isFinite(p.x+p.y+p.z))continue;
+        if(root.set(p.x,p.y,p.z).distanceToSquared(eye)>far*far)continue;
+      }
+      if(p.allyShield>0&&p.shieldTime>0)barrier(p);
+      const total=PVE_KITS[p.pveKit]?.cast;
+      if(p.castLeft>0&&total>0)charge(p,clamp(1-p.castLeft/total));
+    }
     let allied=0;
     for(let i=queue.length-1;i>=0;i--){
       const f=queue[i],kit=f.kit,pve=f.kind==='pve',owner=players?.find(p=>p.id===f.id);
@@ -22381,6 +22932,7 @@ const {createMatch}=(()=>{
 
 
 
+
 const clamp=(x,l,h)=>Math.max(l,Math.min(x,h));
 const V=T.Vector3;
 function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticipation}){
@@ -22397,6 +22949,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   const stats={best,score:0,wave:1,waves:5,kills:0,enemies:0,hp:100,armor:50,weapon:null,speed:0,pickup:'',countdown:0};
   const player=createMovement({boxes:arena.boxes,factory:arena.factory,onJump:()=>sound('jump',.67),onLand:v=>{if(v>2.9)sound('land',Math.min(1,v/11))}});
   const kitFx=createKitFx(scene,camera,player);
+  const soloPose=[{id:0,active:true,life:1}];
   const motion=createKitMotion(player,stats,sound);
   const listener=p=>{
     const d=p.clone().sub(camera.position),len=Math.max(1,d.length());
@@ -22441,7 +22994,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     room=session;life=0;resumeDrake=false;nextPose=0;killName='';localFlight=null;
     patientId=null;stats.rescue=null;kitFx.clear();
     stats.pveKit=room&&!raid?null:pveKit(restore?.pveKit??choice);
-    stats.pveTime=stats.pveCd=0;
+    stats.pveTime=stats.pveCd=0;resetCharge(stats);
     stats.qDamage=restore?.qDamage??0;stats.waveDamage=0;
     player.pveKit=stats.pveKit;player.pveTime=0;
     stats.shields=null;stats.armorRegen=false;
@@ -22515,10 +23068,11 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     }
     for(const hit of m.hits)raid?.feedback(hit,self);
   }
-  function abilityPve(){
+  function abilityPve(release=false){
     if(stats.hp<=0||stats.countdown||stats.startIn||stats.raid?.pose?.dead)return;
     if(stats.pveCd>0){ui.toast(PVE_KITS[stats.pveKit].ability+' in '+(Math.ceil(10*stats.pveCd)/10).toFixed(1).replace('.',',')+' s');return}
-    if(room){send('pve');if(room.host)readWorld();return}
+    if(room){if(!stats.castLeft)send('pve');if(room.host)readWorld();return}
+    if(!release&&beginCharge(stats)!=='instant')return;
     const pos=player.position;
     const caster={id:0,x:pos.x,y:pos.y,z:pos.z,yaw,pitch,eye:player.eyeHeight,hp:stats.hp,pveKit:stats.pveKit,pveTime:stats.pveTime,pveCd:stats.pveCd};
     const m=castPve(caster,{boxes:arena.boxes,raid:raid?.encounter,bots:bots.bots});
@@ -22705,6 +23259,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     }
     if(me.paused)return false;
     if(raid){
+      stats.castLeft=me.castLeft||0;stats.allyShield=me.allyShield||0;stats.shieldTime=me.shieldTime||0;
       stats.qDamage=me.qDamage||0;stats.pveKit=pveKit(me.pveKit);stats.pveTime=me.pveTime||0;stats.pveCd=me.pveCd||0;
       const index=state.perks?.checkpoint??0;
       if(index>stats.checkpoint)ui.toast('Kontrollpunkt  ·  '+arena.halls[index].name);
@@ -23171,7 +23726,8 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     }
     camera.position.set(p.x,p.y+player.eyeHeight,p.z);
     const helping=patientId!==null;
-    if(!helping&&(!room||raid)&&input.abilityPressed)abilityPve();
+    if(!room&&advanceCharge(stats,dt))abilityPve(true);
+    else if(!helping&&(!room||raid)&&input.abilityPressed)abilityPve();
     handleGrenades(!helping&&input.grenadePressed);
     const channel=(stats.kit==='ace'||stats.kit==='nox'||stats.kit==='drake')&&stats.power>0;
     if(!input.fire)releaseCast=false;
@@ -23179,6 +23735,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     const special=helping||room&&((stats.kit!=='shade'&&stats.kit!=='aegis'&&stats.power>0)||stats.burst>0||stats.swing>0||heldAfterBlade||releaseCast);
     const w=stats.weapon=guns.update(dt,{
       ...input,toss:time-thrownAt,blocked:!!special,fire:special?false:input.fire,aim:special?false:input.aim,
+      focusQ:stats.castLeft>0?1-stats.castLeft/PVE_KITS[stats.pveKit].cast:0,
       moving:player.speed>.2,speed:player.speed,grounded:player.grounded,vertical:player.velocity.y
     });
     if(!special&&!w.ammo&&!w.reserve&&input.fire&&time%2<.08)ui.toast(raid?'Leer  ·  E für gelbe Munitionskisten':'Leer  ·  Neue Waffe mit E aufnehmen');
@@ -23230,7 +23787,8 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   function render(renderer,aspect,renderTime=time){
     if(camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix()}
     const dt=clamp(time-fireTime,0,.1);
-    kitFx.step(dt,room?.state?.players,room?.id??0,!!raid);
+    if(!room)Object.assign(soloPose[0],{x:player.position.x,y:player.position.y,z:player.position.z,eye:player.eyeHeight,hp:stats.hp,pveKit:stats.pveKit,castLeft:stats.castLeft,pveTime:stats.pveTime,yaw,pitch});
+    kitFx.step(dt,room?.state?.players??soloPose,room?.id??0,!room||!!raid);
     fireView?.step(dt,camera,guns,arena.boxes);fireTime=time;
     const light=lighting.before(renderer,camera,renderTime);haze(renderTime,camera);
     loot.draw(camera);
@@ -23424,6 +23982,10 @@ const template = `
   <div id="rf-vitals">
    <div id="rf-med" hidden><span>✚ &nbsp;Heilung</span><b id="rf-medDistance"></b>
      <svg id="rf-medArrow" viewBox="0 0 32 32" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16 1 29 28 16 22 3 28Z"/></svg>
+   </div>
+   <div id="rf-allyWard" hidden>
+     <svg aria-hidden="true" viewBox="0 0 24 26" width="19" height="21"><path fill="currentColor" d="M12 1 1 5v7q0 8 11 13 11-5 11-13V5z"/><path fill="#092935" d="M12 5 5 8v4q0 5 7 9 7-4 7-9V8z"/><path fill="currentColor" d="M12 7l3 5-3 6-3-6z"/></svg>
+     <b id="rf-wardPoints"></b><span id="rf-wardTime"></span>
    </div>
    ${vital('armor')}${vital('hp')}
    <div id="rf-medkit" hidden><b>F</b><span>Heilung</span><strong id="rf-healLabel"></strong><i><em id="rf-healFill"></em></i></div>
@@ -33093,6 +33655,85 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
 return {createRaidView};
 })();
 
+// --- rescue.js ---
+const {RESCUE_MS,RETURN_MS,canHelp,nearestFallen,restOnFloor,createRescue}=(()=>{
+
+// The room clock owns both timers. Regular pose updates renew a short
+// lease, so a dropped release, a closed tab or a pause cannot finish a hold.
+const RESCUE_MS=2200;
+const RETURN_MS=15000;
+const LEASE=280;
+const eye={},dir={};
+function canHelp(boxes,from,target){
+  if(!target?.active||target.hp!==0||target.respawn<=0||Math.abs(from.y-target.y)>1.35)return false;
+  const dx=target.x-from.x,dz=target.z-from.z;
+  if(dx*dx+dz*dz>2.45**2)return false;
+  eye.x=from.x;eye.z=from.z;eye.y=from.y+(from.eye??1.62);
+  const dy=target.y+.68-eye.y,d=Math.hypot(dx,dy,dz);
+  if(d<.02)return true;
+  dir.x=dx/d;dir.y=dy/d;dir.z=dz/d;
+  return traceWorld(boxes,eye,dir,d)>=d-.04;
+}
+function nearestFallen(boxes,from,players,preferred){
+  let best=Infinity,patient=null;
+  for(const p of players){
+    if(!canHelp(boxes,from,p))continue;
+    if(p.id===preferred)return p;
+    const d=Math.hypot(p.x-from.x,p.z-from.z,p.y-from.y);
+    if(d<best){patient=p;best=d}
+  }
+  return patient;
+}
+// Follow the supporting floor even when a player fell mid-jump, on a
+// stair or on one of the moving hydraulic platforms.
+function restOnFloor(boxes,p){
+  let y=0;
+  for(const b of boxes){
+    if(b.y1<=y||(!b.lift&&b.y1>p.y+.06))continue;
+    const dx=Math.max(0,b.x0-p.x,p.x-b.x1),dz=Math.max(0,b.z0-p.z,p.z-b.z1);
+    if(dx*dx+dz*dz<.33**2)y=b.y1;
+  }
+  p.y=y;
+}
+function createRescue(seats,boxes,restore){
+  const holds=new Map();
+  function cancel(id){holds.delete(id)}
+  function hold(p,id,t){
+    const target=seats.get(id);
+    if(!Number.isInteger(id)||p===target||!canHelp(boxes,p,target)){cancel(p.id);return}
+    const old=holds.get(p.id);
+    if(old?.target===target&&old.life===target.life&&t-old.last<=LEASE)old.last=t;
+    else holds.set(p.id,{helper:p,target,life:target.life,start:t,last:t});
+  }
+  function step(t){
+    for(const p of seats.values())if(p.active&&!p.hp)restOnFloor(boxes,p);
+    for(const [id,h] of holds){
+      const {helper,target}=h;
+      if(seats.get(id)!==helper||!helper.hp||helper.paused||!helper.active||
+        seats.get(target.id)!==target||target.life!==h.life||target.respawn<=t||
+        t-h.last>LEASE||!canHelp(boxes,helper,target)){
+        cancel(id);continue;
+      }
+      // Only a newly confirmed input can finish the rescue, never the
+      // remaining lease time after E was released.
+      if(h.last-h.start>=RESCUE_MS){
+        restore(target,helper,t);
+        cancel(id);
+      }
+    }
+  }
+  function pack(perks){
+    for(const [id,h] of holds)if(!h.target.hp&&h.helper.hp)
+      (perks.aid??=[]).push([h.target.id,id,Math.min(RESCUE_MS,Math.floor(h.last-h.start))]);
+    for(const p of seats.values())if(p.savedBy!=null&&p.hp)
+      (perks.saved??=[]).push([p.id,p.savedBy,p.rounds]);
+  }
+  return {hold,cancel,step,pack};
+}
+
+return {RESCUE_MS,RETURN_MS,canHelp,nearestFallen,restOnFloor,createRescue};
+})();
+
 // --- referee.js ---
 const {FRAGS,START_SECONDS,SEATS,callSign,createReferee}=(()=>{
 
@@ -35321,7 +35962,7 @@ const {runComparison}=(()=>{
 // The standalone build injects an isolated version of the original renderer.
 // Both versions get the same context, resolution, seed, fixed timestep, lens
 // and camera poses. Keep the renderer on-screen to avoid background throttling.
-async function runComparison(v30,v34,q){
+async function runComparison(v30,v35,q){
   const noop=()=>{},raf=()=>new Promise(r=>requestAnimationFrame(r));
   const size=[1280,720],aspect=size[0]/size[1],seed=17319;
   const jobs=[['canyon','Brücke',true],['canyon','Verladehof'],['forge','Reaktor'],['canyon','Einsatzteam',true,true],['forge','Patrouille',true,false,true],['market','Brunnen'],['skyport','Flugdeck']];
@@ -35342,7 +35983,7 @@ async function runComparison(v30,v34,q){
   @media(max-width:680px){#rf-lab section{grid-template-columns:1fr}}
   </style><div><header>RIFTFALL &nbsp; / &nbsp; WERKSTATT <a href="#">Zurück zum Spiel</a></header>
    <h1>Grafikvergleich</h1>
-   <p>Version 30 und 34 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
+   <p>Version 30 und 35 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
    <div role="status"></div><progress max="${jobs.length*2}" value="0"></progress><section></section>
    <p>Gemessen werden sichtbare Browserframes der Kamerafahrt, einschließlich Schatten und Waffe in der Egoansicht. Die Bildwiederholrate des Bildschirms kann den Wert begrenzen. Die Patrouille zeigt eine aktive PvE-Begegnung mit einem Simulationsschritt pro Bild. Argos bewegt sich in der Reaktorvorschau. In den übrigen Szenen bleibt die Gegner-KI aus.</p></div>`;
   document.body.appendChild(page);
@@ -35365,11 +36006,11 @@ async function runComparison(v30,v34,q){
     };
     for(const [arenaId,view,fp,squad,patrol] of jobs){
       put(gallery,'h2',MAPS[arenaId]+' · '+view);
-      const builds=[[30,v30],[34,v34]];
+      const builds=[[30,v30],[35,v35]];
       for(let k=0;k<builds.length;k++){
         const [ver,{build,rangers}]=builds[k];
         let squadView;
-        const label='Version '+ver+(ver===34?' · '+quality:'');
+        const label='Version '+ver+(ver===35?' · '+quality:'');
         status.textContent='Messung '+(progress.value+1)+' von '+progress.max+' · '+view+' · '+label+' · Tab im Vordergrund lassen';
         const tile=put(gallery,'figure','');tile.appendChild(canvas);
         const description=put(tile,'figcaption',label);
@@ -35570,11 +36211,12 @@ function buildPicker(){
   const $=q=>page.querySelector(q);
   const canvas=$('canvas'),status=$('[role=status]'),gun=$('select'),frame=$('.frame'),test=$('.test');
   const start=Math.PI-.74;
-  let kit='ranger',yaw=start,full=false,active=null,prior,job,play,fx,paint;
+  let kit='ranger',yaw=start,full=false,active=null,prior,job,play,fx,paint,preview;
   let pointer=null;
   gun.value='ar';
   const choose=id=>{
     kit=id;fx?.clear();
+    if(preview)preview.castLeft=preview.allyShield=preview.shieldTime=0;
     const def=PVE_KITS[id];
     page.style.setProperty('--tone',def.color);
     $('h1').textContent=def.name;
@@ -35586,7 +36228,7 @@ function buildPicker(){
     test.setAttribute('aria-label',def.ability+' ansehen · Q · '+cd+' Sekunden Abklingzeit');
     const extra=active.free&&def.waveCooldown?' Wellen · '+seconds(def.waveCooldown)+' s.':
       !active.free&&!active.waves&&def.bossRange>def.range?' Gegen Argos bis '+def.bossRange+' m.':'';
-    $('.skill p').textContent=def.detail+extra;
+    $('.skill p').textContent=(def.cast?seconds(def.cast)+' s Aufladezeit. ':'')+def.detail+extra;
     page.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kit===id)));
   };
   function close(apply=false){
@@ -35637,9 +36279,10 @@ function buildPicker(){
       const art=document.getElementById('art');
       if(!art.complete)await art.decode().catch(()=>{});
       const {scene,camera,stage,player}=createShowroom();
+      preview=player;
       const roster=[player];
       fx=createKitFx(scene,camera);
-      play=()=>{
+      const release=()=>{
         if(!active)return;
         // Use the real effect renderer, with demo targets safely isolated
         // from the active run. Slow the short flashes for inspection.
@@ -35648,7 +36291,12 @@ function buildPicker(){
         const scale=full?1:.73;
         const from=[x*.28,1.42,z*.28],end=[x*1.14*scale,1.07,z*1.14*scale];
         const points=[end,[x*1.28*scale,.82,z*1.28*scale],[x*1.22*scale,1.5,z*1.22*scale]].slice(0,d.damage.length);
-        fx.clear();fx.pve({id:0,kit,from,end,points},-1);
+        fx.pve({id:0,kit,from,end,points},-1);
+      };
+      play=()=>{
+        if(!active)return;
+        fx.clear();player.pveKit=kit;player.castLeft=PVE_KITS[kit].cast||0;
+        if(!player.castLeft)release();
       };
       test.disabled=false;test.onclick=play;
       const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
@@ -35698,6 +36346,10 @@ function buildPicker(){
         if(save)resize(1920,1080,.111,true);
         else resize(Math.max(1,Math.round(size.width*q)),Math.max(1,Math.round(size.height*q)),compact?0:.134);
         stage(dt,width/height,kit,gun.value,yaw,full,center,save);
+        if(player.castLeft>0){
+          player.castLeft=Math.max(0,player.castLeft-dt*.72);
+          if(!player.castLeft)release();
+        }
         fx.step(dt*(PVE_KITS[kit].duration<1.1?.45:1),roster,-1,true);
         renderer.render(scene,camera);
       }
@@ -35712,7 +36364,7 @@ function buildPicker(){
           const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
             Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
           const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
-          save.download='Riftfall-'+title(kit)+'-34.png';save.href=url;
+          save.download='Riftfall-'+title(kit)+'-35.png';save.href=url;
           setTimeout(()=>{if(save.href===url)save.href='#modelle';URL.revokeObjectURL(url)},60000);
           status.hidden=true;
         }catch(err){
