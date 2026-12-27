@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 31 · Gegenfeuer</title>
+<title>RIFTFALL 32 · Stahlflügel</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -911,6 +911,17 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 #rf-compare{display:inline-block;font:600 13px/1.3 system-ui,sans-serif;color:#79e6d9;margin-top:8px;text-underline-offset:3px}
 #rf-compare[hidden]{display:none}
 #rf-compare:hover,#rf-compare:focus-visible{color:#ffca76}
+/* Werk 09 · situative Heilung, directly below the health gauge */
+#rf-medkit{--aid:#80f4cb;display:flex;align-items:center;gap:.62em;font-size:.81em;line-height:1;letter-spacing:.045em;font-weight:800;text-transform:uppercase;position:relative;padding:.45em 0 .58em;margin-top:.18em;border-top:1px solid #d6ebfb30}
+#rf-medkit b{display:grid;place-items:center;background:var(--aid);color:#082132;text-shadow:none;width:1.55em;height:1.55em;clip-path:var(--cut)}
+#rf-medkit strong{margin-left:auto;color:var(--aid);font-variant-numeric:tabular-nums}
+#rf-medkit i{position:absolute;height:3px;bottom:0;left:0;right:0;background:#ffffff20}
+#rf-medkit em{display:block;height:100%;background:var(--aid)}
+#rf-medkit[data-state=cool]{--aid:#a4bbcf}
+#rf-medkit[data-state=full]{--aid:#9bcec3}
+#rf-medkit[hidden],#rf-again[hidden]{display:none}
+#rf-again{font-size:.94em}
+#rf-end:has(#rf-again:not([hidden])) .rf-actions{margin-top:clamp(12px,3.8vh,32px)}
 
 </style>
 </head>
@@ -3692,7 +3703,7 @@ const BLUEPRINTS=[
 const START_WALL=182;
 function factorySector(z){return Math.max(0,Math.min(5,Math.floor((START_WALL-z)/32)))}
 const FACTORY_GUNS=['ar','smg','eagle','dmr','flame','ar','rocket','smg','dmr','ar','flame','eagle','ar','smg','dmr','rocket'];
-const CRATE_ROUNDS={pistol:30,smg:75,ar:60,dmr:3,rocket:1,eagle:14,flame:45};
+const CRATE_ROUNDS={pistol:240,smg:600,ar:480,dmr:24,rocket:8,eagle:112,flame:360};
 // The third and fifth exit run a timed lockdown. Defeating patrols can
 // open them early, but a missing pilot or empty magazine never locks a run.
 const SHUTTER_TIME=[2.6,4.6,14,0,16];
@@ -4660,10 +4671,10 @@ function kineticHit(pose,i,dir,weapon,at){
   const u=part>=0?pose.units[part]:i>=60?pose.rushers[i-60]:pose.body;
   if(!u?.hp||u.kind==='pulse'&&(u.warn||u.blast))return;
   const big=u===pose.body,ball=!!u.r;
-  const forceScale=big?.085:ball?1.06:1;
+  const forceScale=.24*(big?.085:ball?1.06:1);
   // Keep the first impact readable. Stacking full rifle impulses on a
   // tougher chassis every 88 ms used to pin it against the far wall.
-  const burst=!big&&!ball&&!u.reactor&&['ar','smg','flame'].includes(weapon);
+  const burst=!big&&['ar','smg','flame'].includes(weapon);
   const kick=(force[weapon]||4)*forceScale*(burst&&u.recoil>0?.2:1);
   if(burst)u.recoil=.38;
   const clamp=(v,n)=>max(-n,min(n,v));
@@ -4676,7 +4687,7 @@ function kineticHit(pose,i,dir,weapon,at){
     u.stagger=max(u.stagger,min(.28,.023*kick));
     if(ball){
       u.grounded=false;u.wx=u.vz/u.r;u.wz=-u.vx/u.r;
-    }else if(kick>=5.2&&u.stage){
+    }else if(kick>=2.4&&u.stage){
       // A solid hit interrupts a committed attack. Never silently slide
       // its damage lane onto a new target.
       u.stage=u.time=0;u.interrupt=true;
@@ -6493,7 +6504,7 @@ return {createCastRig,createCastBurst};
 })();
 
 // --- weapons.js ---
-const {WEAPONS,createWeaponModel,createKitWeapon,carryReserve,createWeapons}=(()=>{
+const {WEAPONS,createWeaponModel,createKitWeapon,carryReserve,factoryCapacity,createWeapons}=(()=>{
 
 
 
@@ -7745,7 +7756,12 @@ function makeSound(getAudio){
 }
 
 function carryReserve(w,scavenging=false){
-  return scavenging?Math.min(w.mag,w.reserve):w.reserve;
+  // Multiply the actual factory loadout, including its loaded magazine.
+  // A rifle was 30+30, a sniper 5+0. Keep reloads at the original size.
+  return scavenging?8*(w.mag+Math.min(w.mag,w.reserve))-w.mag:w.reserve;
+}
+function factoryCapacity(w){
+  return 8*(w.mag+w.reserve);
 }
 // The weapon lens is fixed at the origin. Express the world lighting in
 // that frame, including sky rotation, overhead strips and shadow transitions.
@@ -7841,7 +7857,7 @@ function createWeapons({onShot,audio,scavenging=false}={}){
     flash.visible=false; muzzleLight.intensity=0;
     ammo=w.mag;reserve=carryReserve(w,scavenging);
     if(scavenging&&Number.isInteger(remaining)){
-      ammo=Math.min(w.mag,remaining);reserve=Math.max(0,remaining-ammo);
+      ammo=Math.min(w.mag,remaining);reserve=Math.max(0,Math.min(factoryCapacity(w),remaining)-ammo);
     }
     swap=.31; cooldown=.22; shotTime=10; loading=null;
     aimStep=ads=kick=kickV=drift=driftV=heat=press=flashTime=burst=reloadPose=0;
@@ -7858,10 +7874,10 @@ function createWeapons({onShot,audio,scavenging=false}={}){
   }
   function addRounds(n){
     if(!scavenging||!Number.isInteger(n)||n<=0)return 0;
-    const gain=Math.max(0,Math.min(n,w.mag+w.reserve-ammo-reserve));
+    const gain=Math.max(0,Math.min(n,factoryCapacity(w)-ammo-reserve));
     reserve+=gain;status.reserve=reserve;return gain;
   }
-  function refill(){ if(id==='rocket')return;reserve=w.reserve; status.reserve=reserve; }
+  function refill(){ if(id==='rocket')return;reserve=scavenging?factoryCapacity(w)-ammo:w.reserve; status.reserve=reserve; }
   function reload(){
     if(loading || ammo>=w.mag || reserve<=0) return false;
     loading={t:0,loaded:false,empty:!ammo,
@@ -7901,7 +7917,7 @@ function createWeapons({onShot,audio,scavenging=false}={}){
     cooldown+=w.interval;
     if(shotTime>.28) burst=0;
     shotTime=0;
-    const force=w.kick*(1-.18*ads);
+    const force=w.kick*(scavenging?.25:1)*(1-.18*ads);
     const side=(Math.random()-.5)*.8+Math.sin(++burst*.91)*.19;
     // The bullet exits before the recoil impulse of this round. The next
     // shot inherits the decaying angular displacement of earlier rounds.
@@ -8146,7 +8162,7 @@ function createWeapons({onShot,audio,scavenging=false}={}){
   return {update,render,setKit,equip,addRounds,refill,reload,reset,scene,camera,muzzle};
 }
 
-return {WEAPONS,createWeaponModel,createKitWeapon,carryReserve,createWeapons};
+return {WEAPONS,createWeaponModel,createKitWeapon,carryReserve,factoryCapacity,createWeapons};
 })();
 
 // --- fire.js ---
@@ -8347,14 +8363,14 @@ function createAudio(settings) {
       case 'fireWarn':tap(340,92,.53,.21,'triangle');tap(920,4270,.42,.3);break;
       // Narrow rising coil whine, falling shell whistle and a low resonant
       // drum. The roller repeats on the live fuse, so killing it stops it.
-      case 'railWarn':tap(510,2900,1.08,.14,'triangle');tap(970,4200,.48,.15);tap(1250,2380,.35,.078,'sine',.26);break;
+      case 'railWarn':tap(510,2900,.87,.14,'triangle');tap(970,4200,.48,.15);tap(1250,2380,.35,.078,'sine',.26);break;
       case 'railFire':tap(8300,1100,.106,.54);tap(3120,154,.25,.19,'triangle');tap(160,47,.165,.22,'sine');break;
-      case 'mortarWarn':tap(220,58,.23,.34,'triangle');tap(1080,180,.24,.49);tap(1910,380,1.11,.145,'sine',.13);tap(3200,840,.58,.21,'',.21);break;
+      case 'mortarWarn':tap(220,58,.23,.34,'triangle');tap(1080,180,.24,.49);tap(1910,380,.94,.145,'sine',.13);tap(3200,840,.58,.21,'',.21);break;
       case 'mortarFire':tap(118,28,.61,.53,'sine');tap(1760,85,.64,.87);tap(4050,500,.23,.38,'',.076);tap(2150,140,.34,.34,'',.15);break;
       case 'pulseWarn':tap(120,375,.19,.24,'triangle');tap(345,140,.16,.13,'sine',.038);break;
       case 'pulseFire':tap(75,38,.51,.47,'sine');tap(108,935,.39,.2,'triangle');tap(350,2580,.34,.33);break;
-      case 'sawRun':tap(280,860,.82,.078,'sawtooth');tap(820,4030,.7,.24);tap(620,130,.62,.08,'sawtooth',.57);break;
-      case 'flameRun':tap(180,35,.49,.21,'sine');tap(4200,480,.59,.65);tap(2600,460,.48,.5,'',.21);break;
+      case 'sawRun':tap(280,860,.82,.078,'sawtooth');tap(820,4030,.7,.24);tap(620,130,.52,.08,'sawtooth',.52);break;
+      case 'flameRun':tap(180,35,.34,.21,'sine');tap(4200,480,.35,.65);tap(2600,460,.24,.5,'',.14);break;
       case 'unfold':tap(194,30,.82,.36,'sine');tap(2600,260,.44,.49);tap(2100,120,.5,.5,'',.36);tap(60,570,1.8,.12,'sawtooth',.51);tap(295,3800,1.15,.42,'',.52);break;
       case 'rotor':tap(175,63,.31,.06,'triangle');tap(490,120,.25,.19);tap(305,146,.249,.14,'',.07);break;
       case 'deploy':tap(164,723,.32,.13,'triangle');tap(250,3220,.37,.31);tap(2290,980,.34,.052,'sine',.085);break;
@@ -10298,8 +10314,10 @@ function createLoot({scene,arena,player,guns,stats,ui,sound,collect}){
         nearest=o;dist=d;
         if(o.id==='ammo'||arena.factory&&o.id===stats.weapon.id){
           const w=stats.weapon;
-          const gain=Math.min(o.id==='ammo'?CRATE_ROUNDS[w.id]:w.mag+carryReserve(WEAPONS[w.id],true),w.mag+WEAPONS[w.id].reserve-w.ammo-w.reserve);
-          stats.pickup=gain>0?'Munition · +'+gain+' Schuss':'Munition · voll';
+          const gain=Math.min(o.id==='ammo'?CRATE_ROUNDS[w.id]:w.mag+carryReserve(WEAPONS[w.id],true),factoryCapacity(WEAPONS[w.id])-w.ammo-w.reserve);
+          const unlock=o.id==='ammo'&&stats.raid?.routeSector===1&&stats.raid.lock<0;
+          stats.pickup=unlock?'Kiste öffnen'+(gain>0?' · +'+gain+' Schuss':' · Tor freigeben'):
+            gain>0?'Munition · +'+gain+' Schuss':'Munition · voll';
         }else stats.pickup=WEAPONS[o.id].name+' · '+names[o.id];
       }
     }
@@ -11466,7 +11484,90 @@ function predictMotion(weights,input,out){
   out[0]=forward;out[1]=side;
   return out;
 }
-function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,feedback=null){
+// Sweep a horizontal footprint along a leg, not just its end. At the
+// closest wall, the motor can keep sliding on the free axis. The crate
+// tops remain usable by feet when the chassis has actually jumped up.
+function lineLimit(a,x,z,b,pad){
+  const u=x-a.x,v=z-a.z;
+  if((x<=b.x0-pad&&a.x<=b.x0-pad)||(x>=b.x1+pad&&a.x>=b.x1+pad)||
+     (z<=b.z0-pad&&a.z<=b.z0-pad)||(z>=b.z1+pad&&a.z>=b.z1+pad))return 1;
+  let lo=0,hi=1;
+  if(Math.abs(u)>.000001){
+    const l=(b.x0-pad-a.x)/u,h=(b.x1+pad-a.x)/u;
+    lo=Math.max(0,Math.min(l,h));hi=Math.min(1,Math.max(l,h));
+  }
+  if(Math.abs(v)>.000001){
+    const l=(b.z0-pad-a.z)/v,h=(b.z1+pad-a.z)/v;
+    lo=Math.max(lo,Math.min(l,h));hi=Math.min(hi,Math.max(l,h));
+  }
+  return lo<hi?Math.max(0,lo-.002):1;
+}
+function linkBlocked(a,k,b,r,t=1){
+  const x=k.x-a.x,y=k.y-a.y,z=k.z-a.z;
+  if(Math.min(a.y,a.y+t*y)>=b.y1+r||Math.max(a.y,a.y+t*y)<=b.y0-r)return false;
+  let lo=0,hi=t;
+  for(let i=0;i<3;i++){
+    const p=i===0?a.x:i===1?a.z:a.y,d=i===0?x:i===1?z:y;
+    const min=(i===0?b.x0:i===1?b.z0:b.y0)-r,max=(i===0?b.x1:i===1?b.z1:b.y1)+r;
+    if(Math.abs(d)<1e-8){
+      if(p<=min||p>=max)return false;
+    }else{
+      const enter=(min-p)/d,exit=(max-p)/d;
+      lo=Math.max(lo,Math.min(enter,exit));hi=Math.min(hi,Math.max(enter,exit));
+      if(lo>hi)return false;
+    }
+  }
+  return lo<hi;
+}
+// The boot is flat: taper the last part of the shin into its socket so
+// that normal contact at a support plane is legal.
+function clearLinks(near,a,k,f){
+  if(k.y<.46)return false;
+  for(const b of near){
+    if(k.y<b.y1+.51&&k.y>b.y0-.51&&k.x>b.x0-.585&&k.x<b.x1+.585&&k.z>b.z0-.585&&k.z<b.z1+.585)return false;
+    if(linkBlocked(a,k,b,.45)||linkBlocked(k,f,b,.445,.7)||linkBlocked(k,f,b,.235,.925))return false;
+  }
+  return true;
+}
+function clearHips(b,obstacles){
+  for(const a of obstacles){
+    const margin=2.57;
+    if(b.x<=a.x0-margin||b.x>=a.x1+margin||b.z<=a.z0-margin||b.z>=a.z1+margin||
+       b.y-1.6>=a.y1||b.y+1.6<=a.y0)continue;
+    const dx=b.x<(a.x0+a.x1)*.5?a.x0-margin-b.x:a.x1+margin-b.x;
+    const dz=b.z<(a.z0+a.z1)*.5?a.z0-margin-b.z:a.z1+margin-b.z;
+    const dy=a.y1+1.6-b.y;
+    if(dy<Math.min(.6,Math.abs(dx),Math.abs(dz))){
+      b.y+=dy;b.vy=Math.max(0,b.vy);
+    }else if(Math.abs(dx)<Math.abs(dz)){
+      b.x+=dx;if(b.vx*dx<0)b.vx=0;
+    }else{b.z+=dz;if(b.vz*dz<0)b.vz=0}
+  }
+}
+function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,feedback=null,boxes=[]){
+  const obstacles=boxes.filter(o=>o.y1>1.8),decks=boxes.filter(o=>o.y1<=1.8);
+  const local=[];
+  function support(x,z){
+    if(!boxes.length)return floor(x,z);
+    let y=0;
+    for(const a of local)if(a.y0<=0&&a.y1>y&&a.y1<9&&
+        x>a.x0-.72&&x<a.x1+.72&&z>a.z0-.72&&z<a.z1+.72)y=a.y1;
+    return y;
+  }
+  // An unpowered body may settle on a rising platform with its centre
+  // outside the platform. Keep load-bearing hip pins out of the side.
+  function supportHips(c,s,cp,sp,cr,sr){
+    for(const a of decks){
+      if(a.y1+1.66<b.y||b.x<a.x0-2.46||b.x>a.x1+2.46||b.z<a.z0-2.46||b.z>a.z1+2.46)continue;
+      for(const l of legs){
+        const xx=1.79*l.sx*cr+.17*sr,yy=1.79*l.sx*sr-.17*cr,zz=1.79*l.sz*cp+yy*sp;
+        const x=b.x+xx*c+zz*s,z=b.z+zz*c-xx*s;
+        if(x<a.x0-.65||x>a.x1+.65||z<a.z0-.65||z>a.z1+.65)continue;
+        const top=a.y1+.52-yy*cp+1.79*l.sz*sp;
+        if(b.y<top){b.y=top;b.vy=Math.max(0,b.vy)}
+      }
+    }
+  }
   const b={...piece(930,270,Math.round(3500*scale),Math.round(1380*scale)),x:0,y:2.86,z:-3,
     yaw:0,pitch:0,roll:0,wp:0,wr:0,vx:0,vy:0,vz:0,omega:0,mass:0,contacts:0};
   const jointScale=Math.sqrt(scale);
@@ -11616,6 +11717,12 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
   // circle formed by intersecting the two fixed-radius spheres.
   function geometry(useMotors=false){
     const c=cos(b.yaw),s=sin(b.yaw),cp=cos(b.pitch),sp=sin(b.pitch),cr=cos(b.roll),sr=sin(b.roll);
+    if(obstacles.length&&!(pose.fold>0))clearHips(b,obstacles);
+    if(boxes.length){
+      if(!pose.fold)supportHips(c,s,cp,sp,cr,sr);
+      local.length=0;
+      for(const box of boxes)if(b.x>box.x0-7.1&&b.z>box.z0-7.1&&b.x<box.x1+7.1&&b.z<box.z1+7.1)local.push(box);
+    }
     b.floor=floor(b.x,b.z);
     for(let i=0;i<legs.length;i++){
       const l=legs[i];
@@ -11623,7 +11730,16 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
       const xx=1.79*l.sx*cr+.17*sr,yy=1.79*l.sx*sr-.17*cr,zz=1.79*l.sz*cp+yy*sp;
       a.x=b.x+xx*c+zz*s;a.z=b.z+zz*c-xx*s;a.y=b.y+yy*cp-1.79*l.sz*sp;
       if(useMotors)Object.assign(f,toes[i]);
-      let base=floor(f.x,f.z);
+      for(const box of local){
+        if(box.y1<=1.8)continue;
+        if(b.y-1.6>=box.y1||b.y+2.6<box.y0)continue;
+        const stop=lineLimit(a,f.x,f.z,box,.73);
+        if(stop<1){
+          f.x=a.x+(f.x-a.x)*stop;f.z=a.z+(f.z-a.z)*stop;
+          if(f.y>box.y1&&a.y<box.y1)f.y=Math.min(a.y,f.y);
+        }
+      }
+      let base=support(f.x,f.z);
       f.y=max(f.y,base+.065);
       let dx=f.x-a.x,dy=f.y-a.y,dz=f.z-a.z;
       if(l.sag>0&&f.y<=base+.066){
@@ -11634,7 +11750,7 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
         const stop=FAR+(limit-FAR)*l.sag;
         if(span>stop&&rise<THIGH){
           dx*=stop/span;dz*=stop/span;f.x=a.x+dx;f.z=a.z+dz;
-          base=floor(f.x,f.z);f.y=max(f.y,base+.065);dy=f.y-a.y;
+          base=support(f.x,f.z);f.y=max(f.y,base+.065);dy=f.y-a.y;
         }
       }
       let d=hypot(dx,dy,dz);
@@ -11647,7 +11763,7 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
         let t=1;
         for(;;){
           f.x=a.x+dx*t;f.z=a.z+dz*t;
-          base=floor(f.x,f.z);f.y=max(a.y+dy*t,base+.065);
+          base=support(f.x,f.z);f.y=max(a.y+dy*t,base+.065);
           d=hypot(f.x-a.x,f.y-a.y,f.z-a.z);
           if(d<=FAR+1e-8&&d>=NEAR-1e-8)break;
           if((t-=.0625)<=0){
@@ -11673,6 +11789,40 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
       }
       k.x=a.x+nx*out+nz*side;k.z=a.z+nz*out-nx*side;
       k.y=centreY+bend*hor/d;
+      if(!local.length||clearLinks(local,a,k,f))continue;
+      // The requested pole points into a solid. Search both directions on
+      // the intersection circle, retaining both strut lengths and the toe.
+      // If the entire arc is blocked, retract towards the hip and try again.
+      const ax=f.x,az=f.z,ay=f.y;
+      let solved=false;
+      for(let j=0;j<=5&&!solved;j++){
+        if(j){
+          const q=1-j*.2;
+          f.x=a.x+(ax-a.x)*q;f.z=a.z+(az-a.z)*q;
+          f.floor=support(f.x,f.z);f.y=max(ay,f.floor+.065);
+          if(j===5){
+            // A final high step tucks the claw under the keel. A nonzero
+            // horizontal separation keeps the pole above a raised bed.
+            f.x=a.x+(b.x-a.x)*.74;f.z=a.z+(b.z-a.z)*.74;
+            f.floor=support(f.x,f.z);f.y=max(a.y,f.floor+.74);
+          }
+          dx=f.x-a.x;dy=f.y-a.y;dz=f.z-a.z;d=hypot(dx,dy,dz);
+          if(d<NEAR||d>FAR){
+            f.y=a.y+.75;dy=.75;d=hypot(dx,dy,dz);
+            if(d>FAR)continue;
+          }
+        }
+        const h=hypot(dx,dz),u=h>1e-6?dx/h:nx,v=h>1e-6?dz/h:nz;
+        const middle=(THIGH*THIGH-SHIN*SHIN+d*d)/(2*d);
+        const r=Math.sqrt(max(0,THIGH*THIGH-middle*middle));
+        const bias=j?0:Math.atan2(side,bend);
+        for(let n=0;n<24;n++){
+          const theta=bias+(n%2?1:-1)*l.cycle*((n+1)>>1)*Math.PI/12;
+          const y=r*cos(theta),w=r*sin(theta),stride=(middle*h-y*dy)/d;
+          k.x=a.x+u*stride+v*w;k.z=a.z+v*stride-u*w;k.y=a.y+(middle*dy+y*h)/d;
+          if(clearLinks(local,a,k,f)){solved=true;break}
+        }
+      }
     }
   }
   // The gimballed booster passes through the centre of mass. Latch its
@@ -11721,7 +11871,9 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
       const rx=lx*c+lz*s,rz=lz*c-lx*s,wx=b.x+rx,wz=b.z+rz;
       inertia+=hip*2.7**2+knee*(rx*rx+rz*rz);
       const offset=lx*b.roll-lz*b.pitch;
-      const anchor=l.contact>0,ground=anchor?floor(l.anchorX,l.anchorZ):floor(wx,wz);
+      const anchor=l.contact>0;
+      let ground=anchor?floor(l.anchorX,l.anchorZ):floor(wx,wz);
+      if(obstacles.length&&ground>1.8&&ground>b.y-1.6)ground=0;
       const depth=l.reach+ground-b.y-offset;
       const gv=anchor?clamp((ground-l.level)/H,-2,2):0;
       const speed=b.vy+lx*b.wr-lz*b.wp-gv;
@@ -11731,7 +11883,8 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
         // No thrust in free flight. The foot leaves its anchor continuously.
         const rate=power?.28:.12;
         f.x+=(wx-f.x)*rate;f.z+=(wz-f.z)*rate;
-        const contactY=floor(f.x,f.z);
+        let contactY=floor(f.x,f.z);
+        if(obstacles.length&&contactY>1.8&&contactY>b.y-1.6)contactY=0;
         if(!power&&l.reach>b.y+offset-contactY){
           l.reach=b.y+offset-contactY;l.vl=0;
         }
@@ -11749,7 +11902,7 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
       const traction=min(1,1.18*load/max(1,hypot(fx,fz)));
       fx*=traction;fz*=traction;
       l.anchorX+=ux*(1-traction);l.anchorZ+=uz*(1-traction);
-      f.x=l.anchorX;f.z=l.anchorZ;f.y=floor(f.x,f.z)+.065;
+      f.x=l.anchorX;f.z=l.anchorZ;f.y=(obstacles.length?ground:floor(f.x,f.z))+.065;
       Fx+=fx;Fz+=fz;torque+=rz*fx-rx*fz;
       pitchTorque+=-lz*load-(c*fz+s*fx)*1.6;
       rollTorque+=lx*load+(c*fx-s*fz)*1.6;
@@ -11788,6 +11941,7 @@ function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,fee
       const nx=b.x/dist,nz=b.z/dist,into=max(0,nx*b.vx+nz*b.vz);
       b.x=nx*limit;b.z=nz*limit;b.vx-=into*nx;b.vz-=into*nz;
     }
+    if(obstacles.length)clearHips(b,obstacles);
   }
   function step(dt,target){
     debt+=dt;
@@ -11814,7 +11968,7 @@ return {JOINT_ARMOR,predictMotion,createArgosPhysics};
 })();
 
 // --- airframe.js ---
-const {AIR_ARMS,droneBounds,airBounds,attachAircraft}=(()=>{
+const {AIR_ARMS,droneBounds,airBounds,createAirContact,attachAircraft}=(()=>{
 
 // The hit volumes and the four thrust centres share the same local coordinates.
 const AIR_ARMS=[[1,1],[-1,1],[-1,-1],[1,-1]];
@@ -11838,6 +11992,128 @@ function airBounds(pose,bounds){
     point.set(2.45*x,.38,2.45*z).applyEuler(euler).add(b);
     bounds[i].center.copy(point);
   }
+}
+// The guard is a tilted cylinder, not a point at the motor hub. Project
+// its radius and rim thickness onto each world axis. The bounding extents
+// also include the nacelle, which hangs below the rotating disc.
+function createAirContact(pose,boxes){
+  const b=pose.body;
+  const normal=new T.Vector3(),v=new T.Vector3(),rot=new T.Euler();
+  const proxies=Array.from({length:9},()=>({x:0,y:0,z:0,w:0,h:0,d:0}));
+  const near=[];
+  function hull(i,p,w,h,d){
+    const c=proxies[i];
+    c.x=p.x;c.y=p.y;c.z=p.z;c.w=w;c.h=h;c.d=d;
+  }
+  function ext(n,k,h){
+    return Math.max(.855*k,1.57*k*Math.sqrt(Math.max(0,1-n*n))+.41*h*Math.abs(n));
+  }
+  // Jammed between different faces? Project along each axis through the
+  // union of expanded boxes and take the shortest free translation. This
+  // avoids alternating opposing corrections in the two narrow aisles.
+  function unjam(){
+    let best=Infinity,dx=0,dy=0,dz=0;
+    for(let i=0;i<5;i++){
+      let x=b.x,y=b.y,z=b.z;
+      for(let j=0;j<=boxes.length*proxies.length;j++){
+        let moved=false;
+        for(const a of boxes)for(const c of proxies){
+          if(x+c.x+c.w<=a.x0||x+c.x-c.w>=a.x1||z+c.z+c.d<=a.z0||z+c.z-c.d>=a.z1||
+            y+c.y+c.h<=a.y0||y+c.y-c.h>=a.y1)continue;
+          if(i===0)x=a.x0-c.w-c.x-.003;
+          if(i===1)x=a.x1+c.w-c.x+.003;
+          if(i===2)z=a.z0-c.d-c.z-.003;
+          if(i===3)z=a.z1+c.d-c.z+.003;
+          if(i===4)y=a.y1+c.h-c.y+.003;
+          moved=true;
+        }
+        if(y>14||x*x+z*z>17.4**2)break;
+        const d=Math.abs(x-b.x)+Math.abs(y-b.y)+Math.abs(z-b.z);
+        if(d>=best)break;
+        if(!moved){dx=x-b.x;dy=y-b.y;dz=z-b.z;best=d;break}
+      }
+    }
+    b.x+=dx;b.y+=dy;b.z+=dz;
+    if(b.vx*dx<0)b.vx=0;
+    if(b.vy*dy<0)b.vy=0;
+    if(b.vz*dz<0)b.vz=0;
+  }
+  function collide(dt,power){
+    if(dt)b.overhang=false;
+    near.length=0;
+    for(const a of boxes)if(b.x>a.x0-5.8&&b.x<a.x1+5.8&&b.z>a.z0-5.8&&b.z<a.z1+5.8&&b.y<a.y1+5.8&&b.y>a.y0-5.8)near.push(a);
+    const k=T.MathUtils.smoothstep(pose.fold,.05,.79),h=.48+.52*k;
+    rot.set(b.pitch,b.yaw,b.roll,'YXZ');
+    normal.set(0,1,0).applyEuler(rot);
+    const ex=ext(normal.x,k,h),ey=Math.max(.81*h,ext(normal.y,k,h)),ez=ext(normal.z,k,h);
+    // Resolve the keel and folded limbs first, then each nacelle and
+    // arm. The interpolation matches attachAircraft's deployment curve.
+    const tilt=Math.sqrt(Math.max(0,1-normal.y*normal.y));
+    const belly=Math.max(1.46,1.69*tilt+.55*normal.y+.51,1.01*tilt+1.12*normal.y+.28);
+    hull(0,v.set(0,0,0),2.57,belly,2.57);
+    for(let i=0;i<4;i++){
+      const [x,z]=AIR_ARMS[i];
+      v.set(2.45*x*k,.48*(1-k)+.38*h,2.45*z*k).applyEuler(rot);
+      hull(1+i,v,ex,ey,ez);
+      hull(5+i,v.multiplyScalar(.63),.88*k,.75,.88*k);
+    }
+    for(const c of proxies)if(b.y+c.y<c.h){
+      b.y=c.h-c.y;b.vy=Math.max(0,b.vy);b.contacts=1;
+    }
+    if(!near.length)return;
+    // Separate the entire rigid craft. Cancel only a velocity into the
+    // surface; steering parallel to the obstacle remains possible.
+    for(let pass=0;pass<3;pass++){
+      let moved=false;
+      for(const a of near)for(const c of proxies){
+        const x=b.x+c.x,y=b.y+c.y,z=b.z+c.z;
+        if(x+c.w<=a.x0||x-c.w>=a.x1||z+c.d<=a.z0||z-c.d>=a.z1||y+c.h<=a.y0||y-c.h>=a.y1)continue;
+        const dx=x<(a.x0+a.x1)*.5?a.x0-c.w-x-.002:a.x1+c.w-x+.002;
+        const dz=z<(a.z0+a.z1)*.5?a.z0-c.d-z-.002:a.z1+c.d-z+.002;
+        const dy=a.y0>0&&y<(a.y0+a.y1)*.5?a.y0-c.h-y-.002:a.y1+c.h-y+.00001;
+        if(Math.abs(dy)<Math.min(Math.abs(dx),Math.abs(dz))){
+          b.y+=dy;if(b.vy*dy<0)b.vy=0;
+          if(dy>0){
+            // A single rotor resting on a ledge cannot hold the craft
+            // level if the centre of mass hangs outside its support.
+            // Convert the unsupported part of gravity into an outward
+            // slide once per fixed tick, never on a guest or render call.
+            if(dt&&!power&&!b.contacts&&a.y1>b.floor+.025){
+              const x=b.x-Math.max(a.x0,Math.min(a.x1,b.x));
+              const z=b.z-Math.max(a.z0,Math.min(a.z1,b.z));
+              const d=Math.hypot(x,z);
+              if(d>0){
+                const impulse=9.81*dt/Math.hypot(d,1.46);
+                b.vx+=x*impulse;b.vz+=z*impulse;b.overhang=true;
+              }
+            }
+            b.contacts=1;
+          }
+        }else if(Math.abs(dx)<Math.abs(dz)){
+          b.x+=dx;if(b.vx*dx<0)b.vx=0;
+        }else{b.z+=dz;if(b.vz*dz<0)b.vz=0}
+        moved=true;
+      }
+      if(!moved)return;
+    }
+    unjam();
+  }
+  return function resolve(dt=0,power=1){
+    collide(dt,power);
+    if(dt)return;
+    // The cockpit altimeter measures the shortest gap below the entire
+    // undercarriage. The centre probe alone can miss the load-bearing rim.
+    let gap=b.y;
+    for(const c of proxies){
+      const y=b.y+c.y-c.h,x=b.x+c.x,z=b.z+c.z;
+      gap=Math.min(gap,y);
+      for(const a of boxes){
+        if(y<a.y1-.0001||x+c.w<=a.x0||x-c.w>=a.x1||z+c.d<=a.z0||z-c.d>=a.z1)continue;
+        gap=Math.min(gap,y-a.y1);
+      }
+    }
+    b.clearance=Math.max(0,gap);
+  };
 }
 function attachAircraft(body,smith,material){
   const group=new T.Group();group.name='ARGOS · Flugrahmen';body.add(group);
@@ -11927,7 +12203,7 @@ function attachAircraft(body,smith,material){
   };
 }
 
-return {AIR_ARMS,droneBounds,airBounds,attachAircraft};
+return {AIR_ARMS,droneBounds,airBounds,createAirContact,attachAircraft};
 })();
 
 // --- argos.js ---
@@ -12512,9 +12788,13 @@ function createArgos(scene,floor=()=>0){
         const l=pose.legs[i],{hip,hinge}=l;
         let {base,knee,foot}=l;
         if(pose.fold){
-          const k=T.MathUtils.smoothstep(pose.fold,0,.73);
+          const k=T.MathUtils.smoothstep(pose.fold,.17,.73);
           const fold=(j,p,r,y)=>sockets[i][j].set(l.sx*r,y,l.sz*r).applyQuaternion(body.quaternion).add(body.position).lerp(p,1-k);
           base=fold(0,base,1.35,-.18);knee=fold(1,knee,1.69,-.55);foot=fold(2,foot,1.01,-1.12);
+          // Lift before pulling inward. A straight retraction could drag
+          // a claw through the side of a moving deck. The shin can only
+          // contract while retracting into the undercarriage.
+          foot.y+=Math.min(Math.max(0,knee.y-foot.y-.20),1.96*(1-k)*T.MathUtils.smoothstep(pose.fold,0,.17));
         }
         const heading=Math.atan2(knee.x-b.x,knee.z-b.z);
         const h=state(i*2,base,hip),k=state(i*2+1,knee,hinge);
@@ -12978,7 +13258,7 @@ const {createRotors}=(()=>{
 const RH=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const flat=()=>0;
-function createRotors(body,floor=flat,model=ROTOR_BRAIN,small=false,recovery=RECOVERY){
+function createRotors(body,floor=flat,model=ROTOR_BRAIN,small=false,recovery=RECOVERY,resolve=null){
   const feedback=recovery?.[small?'small':'large'];
   const b=body,w=small?model?.small:model?.large;
   // An absent or erased policy must not arm the ESCs. A midpoint in the
@@ -13081,11 +13361,14 @@ function createRotors(body,floor=flat,model=ROTOR_BRAIN,small=false,recovery=REC
     b.floor=floor(b.x,b.z);
     const ground=b.floor+keel;
     b.contacts=+(b.y<=ground);
+    if(b.contacts){b.y=ground;b.vy=max(0,b.vy)}
+    if(b.y>14){b.y=14;b.vy=min(0,b.vy)}
+    if(resolve)resolve(RH,power);
     if(b.contacts){
-      b.y=ground;b.vy=max(0,b.vy);b.vx*=.93;b.vz*=.93;
+      const friction=b.overhang?.997:.93;
+      b.vx*=friction;b.vz*=friction;
       b.wp-=RH*(12*b.wp+75*b.pitch);b.wr-=RH*(12*b.wr+75*b.roll);
     }
-    if(b.y>14){b.y=14;b.vy=min(0,b.vy)}
   }
   function step(dt,target,power=1){
     if(!(dt>0&&Number.isFinite(dt)))return b;
@@ -13118,8 +13401,92 @@ const SWARM_BRAIN = [-0.49461078662592994,0.2169180242478548,0.32367425622170815
 return {SWARM_BRAIN};
 })();
 
+// --- adaptivebrain.js ---
+const {SQUAD_V32,HUNTER_V32}=(()=>{
+// Neural policies, trained by episodic policy search. See training/pressure.
+const SQUAD_V32=[0.5862415,-0.0938393,-0.616918,0.6560976,1.3827199,-1.3859657,0.3624153,0.115433,-1.2849543,0.2802891,-0.469863,1.1071107,0.8255126,-0.0185731,-0.1053082,0.4516131,0.4168189,-0.1079524,-0.1804866,-0.5888611,-1.1878838,-0.8539954,-0.3924028,0.2101483,0.2763999,-0.2485655,0.0186059,-0.8464463,0.7677726,0.1628129,-0.9373877,-1.4666938,-0.833312,-1.2907646,-1.4232852,-0.1908468,-0.1705962,-0.4589549,2.9889221,-0.0119454,-0.8565755,0.8089049,0.7188271,-0.7988451,0.4711078,0.2833272,-0.6961343,-0.1788559,-0.9244769,0.247399,-0.0810789,0.4180886,-0.7496329,0.1976058,-0.5213197,0.2493497,0.8777862,-1.5759899,-0.5640915,-0.0138673,1.0216672,1.5860632,0.0105669,0.0894669,-1.7366605,0.2225624,-0.8962038,-0.9148698,0.4506092,-0.2517497,-1.2504024,0.6609457,0.4527148,-0.7213479,-0.3824764,0.3412363,-0.2549767,-0.304925,-0.6598303,0.6765974,0.9083225,0.6730646,1.4095304,-0.3959428,-0.0727918,-0.0806528,0.9695249,-0.7510397,0.8907271,0.485191,-0.8072696,-0.5976361,-1.2840438,1.1394783,-0.6346887,0.2701582,0.2347496,-0.5108476,-0.3240599,-0.27403,1.7465034,0.2277337,0.9360795,0.0563624,-0.4139812,-0.6622959,1.172619,1.5877985,2.1193599,-1.48496,-0.9165798,-1.0826272,0.6304948,-0.0348083,0.1921169,0.6019927,-1.1868015,-0.2941649,-1.2155705,-0.0306804,1.4668052,0.3330204,1.2917717,-0.5382544,-0.2769588,0.5215418,-0.0658013,0.1432981,1.4107731,0.6983671,0.8816372,0.0736032,0.2378422,0.2426705,0.8690017,0.3600493,-1.104776,0.0380495,-0.4569097,-0.137618,-0.6660258,0.9643215,0.8859643,-0.271395,0.3128818,2.0809378,0.310631,-0.1848732,1.067292,0.0330004,-1.214855,-1.029709,0.5524318,-1.0217909,-0.2436392,-1.1745641,-0.256385,0.6824618,-1.625197,0.0545849,1.1804896];
+const HUNTER_V32=[-0.2694044,-0.1201925,1.9606416,1.9782696,-0.9083599,-0.3380893,1.2188408,0.4630883,2.4283121,0.2889994,1.4572178,0.8120454,-0.2509004,0.7605819,-1.0458018,0.1271821,1.0601012,0.6546109,-1.0938934,-1.1238635,-0.930069,1.0519856,0.4802714,1.986901,-1.3634226,1.0535525,-0.4674565,-0.6774769,-1.0616633,-0.2331093,1.494832,0.3658632,-0.2377813,-0.1386456,-0.3808347,-0.2647858,-0.2018414,-0.1239211,-1.3621124,0.1132662,0.0985787,-1.5561562,0.7394101,-1.7363342,-0.7010344,-0.4956482,0.3328134,0.5451703,-0.5972922,0.0149295,0.4710574,-0.6112938,-1.3887935,-1.4975129,0.3655419,0.2086713,-0.622363,1.0064066,1.4122602,-1.0138571,-0.0736996,0.8391987,0.5158965,0.0045412,0.4904475,-1.1590743,0.8263539,-0.4898716,0.1158379,0.0029149,-0.0319006,-3.9214837,0.3596584,0.8575382,0.4320037,-0.4405407,1.0581857,-2.0675391,-0.5500958,0.6557421,1.5011592,-0.0097616,1.8135986,1.8327304,0.0851408,0.7682398,-1.7951279,-0.8392982,0.8392496,-0.6006921,0.0705509,1.2901118,-0.3583333,-0.293061,1.9161457,-0.7201441,0.0359782,-1.1467239,-0.7892282,-0.1713707,-0.9925072,-0.3598682,1.3722318,-0.1580111,0.6265485,-0.9313543,0.0970989,0.7219271,-0.2207239,-0.3500429,1.4790961,1.7705774,2.4728804,-0.2100754,0.5495607,0.5873926,1.7232845,-1.1112972,-0.1128482,0.8854097];
+
+return {SQUAD_V32,HUNTER_V32};
+})();
+
+// --- adaptive.js ---
+const {SQUAD_PARAMS,squadPolicy}=(()=>{
+
+
+// Residual policy in the pilot's line-of-sight frame. A reflected pass
+// preserves symmetry when an entire encounter is mirrored left/right.
+const {hypot,min,max,tanh,abs}=Math;
+const clip=(x,l=-1,h=1)=>max(l,min(h,x));
+const inputs=new Float64Array(18),ray={x:0,y:0,z:0};
+const SQUAD_PARAMS=7*23;
+function decide(arena,u,c,p,units,i,f,w,state){
+  const dx=p.x-u.x,dz=p.z-u.z,d=max(.01,hypot(dx,dz)),nx=dx/d,nz=dz/d;
+  let flank=0,pressure=0,count=0;
+  for(const a of units){
+    if(!a.hp||a===u||a.reactor!==u.reactor)continue;
+    const x=p.x-a.x,z=p.z-a.z,reach=hypot(x,z);
+    if(reach>16||reach<.01)continue;
+    const alignment=clip((x*nx+z*nz)/reach);
+    const side=(x*nz-z*nx)/reach;
+    const engaged=a.stage?1:.5;
+    flank+=side*engaged*(.7+.3*alignment);
+    pressure+=engaged*(1-reach/20);
+    count++;
+  }
+  function space(sign){
+    ray.x=nz*sign;ray.z=-nx*sign;
+    return traceWorld(arena.boxes,u,ray,5.25);
+  }
+  const left=space(-1),right=space(1);
+  const x=inputs;
+  x[0]=1;x[1]=f[0];x[2]=f[1];x[3]=f[3];x[4]=f[6];
+  x[5]=u.saw?1:-1;x[6]=u.ranged?1:-1;x[7]=u.kind==='mortar'?1:-1;
+  x[8]=clip(c.ready/1.5);x[9]=clip(2*u.hp/u.maxHp-1);
+  x[10]=clip(pressure);x[11]=clip((left+right-6)/5);
+  x[12]=clip(abs(f[2])*1.5);
+  // Odd features. A slot-specific wing preference breaks deadlocks.
+  x[13]=f[2];x[14]=f[4];x[15]=clip(flank);
+  x[16]=clip((right-left)/4);x[17]=((i&1)?1:-1)*(count?.86:.33);
+  let lateral=0,spacing=0,lead=0,aim=0,lift=0;
+  for(let k=0;k<w.length;k+=23){
+    let a=0,b=0;
+    for(let n=0;n<13;n++)a+=x[n]*w[k+n];
+    for(let n=13;n<18;n++)b+=x[n]*w[k+n];
+    const l=tanh(a+b),r=tanh(a-b),even=.5*(l+r);
+    lateral+=.5*(l-r)*w[k+18];spacing+=even*w[k+19];lead+=even*w[k+20];
+    aim+=even*w[k+21];lift+=even*w[k+22];
+  }
+  const steer=tanh(lateral);
+  state.side=steer*max(0,min(1.42,((steer<0?left:right)-.6)/2.35));
+  state.spacing=1.12*tanh(spacing);
+  state.lead=.87*tanh(lead);
+  state.aim=.91*tanh(aim);
+  state.lift=.79*tanh(lift);
+}
+// Only called in seek(), after visible target acquisition. This does
+// not change charge clocks, attack selection, attack lanes or damage.
+function squadPolicy(arena,u,c,p,units,i,dt,f,o){
+  const w=arena.squadWeights===undefined?SQUAD_V32:arena.squadWeights;
+  if(w?.length!==SQUAD_PARAMS||u.stage||!u.hp||p.protected)return;
+  let s=c.squad;
+  if(s?.hubs!==u.hubs||s?.target!==p.id||s?.life!==p.life||s?.w!==w){
+    s=c.squad={hubs:u.hubs,target:p.id,life:p.life,w,t:0};
+  }
+  if((s.t-=dt)<=0){decide(arena,u,c,p,units,i,f,w,s);s.t=.13}
+  o[0]=clip(o[0]+s.spacing,-1.62,1.68);
+  o[1]=clip(o[1]+s.lead,-1.2,1.33);
+  o[2]=clip(o[2]+s.side,-1.95,1.95);
+  o[4]=clip(o[4]+s.aim,-1,1.27);
+  o[5]=clip(o[5]+s.lift,-1.35,1.38);
+}
+
+return {SQUAD_PARAMS,squadPolicy};
+})();
+
 // --- swarm.js ---
 const {SWARM_STRIDE,SWARM_CAPACITY,createSwarmUnits,createSwarm,validSwarm,readSwarm}=(()=>{
+
 
 
 
@@ -13136,10 +13503,10 @@ const SWARM_CAPACITY=8;
 const LENGTH=SWARM_STRIDE;
 const rigs=[
   null,
-  {kind:'flame',label:'Flammdrohne',attackName:'Flammenstoß',hint:'Seitlich ausweichen',duration:1.05,maxHp:192,radius:1.65},
-  {kind:'saw',label:'Sägedrohne',attackName:'Kreissäge',hint:'Seitlich ausweichen',duration:1.15,maxHp:240,radius:.96},
-  {kind:'rail',label:'Lanzendrohne',attackName:'Lichtlanze',hint:'Aus der Linie treten',duration:1.35,maxHp:184,radius:.56},
-  {kind:'mortar',label:'Mörserdrohne',attackName:'Mörser',hint:'Zielkreis verlassen',duration:1.6,maxHp:208,radius:2.8}
+  {kind:'flame',label:'Flammdrohne',attackName:'Flammenstoß',hint:'Seitlich ausweichen',duration:.72,activeTime:.38,maxHp:192,radius:1.65},
+  {kind:'saw',label:'Sägedrohne',attackName:'Kreissäge',hint:'Seitlich ausweichen',duration:.82,activeTime:1.08,maxHp:240,radius:.96},
+  {kind:'rail',label:'Lanzendrohne',attackName:'Lichtlanze',hint:'Aus der Linie treten',duration:.92,activeTime:.22,maxHp:184,radius:.56},
+  {kind:'mortar',label:'Mörserdrohne',attackName:'Mörser',hint:'Zielkreis verlassen',duration:1.12,activeTime:.25,maxHp:208,radius:2.8}
 ];
 const escorts=[{...rigs[1],maxHp:96},{...rigs[2],maxHp:120}];
 function model(slot,variant){return variant?rigs[variant]:escorts[slot%2]}
@@ -13152,7 +13519,7 @@ function fit(u,slot,variant){
 function frame(slot,variant=0){
   return fit({hubs:Array.from({length:4},()=>({armor:0,maxArmor:0})),failed:0,speeds:[0,0,0,0],hp:0,armor:0,maxArmor:0,flash:0,generation:0,
     x:0,y:0,z:0,pitch:0,yaw:0,roll:0,wp:0,wr:0,omega:0,vx:0,vy:0,vz:0,mass:8,
-    stage:0,time:0,ox:0,oz:0,tx:0,tz:0,ty:0,rpm:0},slot,variant);
+    stage:0,time:0,contacts:0,groundDelay:0,ox:0,oz:0,tx:0,tz:0,ty:0,rpm:0},slot,variant);
 }
 function createSwarmUnits(){return Array.from({length:SWARM_CAPACITY},(_,i)=>frame(i))}
 
@@ -13181,6 +13548,9 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
   // original two pilots without changing the observation or motor model.
   const opening=count>=4?4:count>=2?3:2;
   const patrol=arena.factory&&!arena.exhibit;
+  // Old replay data measures the original two isolated flight controllers.
+  // Never apply the historical timing to the live arena or network play.
+  const replay=arena.swarmReplay26===true&&!waves&&!patrol;
   const slots=patrol||waves?SWARM_CAPACITY:opening;
   const patrols=patrol&&createPatrol(arena,units,count,'air',assign);
   function assign(i,path,drop,variant){
@@ -13216,6 +13586,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     const x=b.x+sin(a)*2.21,z=b.z+cos(a)*2.21;
     const h=max(floor(x,z)+1.55,b.y+1.23);
     Object.assign(u,frame(i),{hp:u.maxHp,x,y:h,z,yaw:a,generation:u.generation+1});
+    if(replay){u.duration=u.saw?1.15:1.05;u.activeTime=u.saw?1.44:.58}
     for(const hub of u.hubs)hub.generation=u.generation;
     c.motors=createRotors(u,floor,undefined,true);
     u.speeds=c.motors.rpm;
@@ -13238,6 +13609,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     f[8]=clip((order?.pressure??(patrol?.94:.5))*2-1);f[9]=clip(order?.flank??0);
     f[10]=clip((hypot(p.x,p.z-(patrol?u.homeZ:0))-14)/7);
     const o=brain.infer();
+    if(patrol)squadPolicy(arena,u,c,p,units,i,dt,f,o);
     const lead=.58+.63*o[1],offset=1.28*o[0]+3.95-f[8]*.24+(u.ranged?4.5:0);
     const wing=(u.saw?-1:1)*(i&2?-1:1);
     const side=2.35*o[2]+wing*(1.55+.9*f[9])*clip(d/8,0,1);
@@ -13255,7 +13627,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     if(lock>0||c.ready>0||d>(u.ranged?15.7:u.saw?6.75:6.25)||u.y-p.y>4.65||o[3]<=0)return;
     if(u.ranged&&(units.some(v=>v.hp&&v.stage===1)||
        balls?.some(v=>v.hp&&v.warn&&hypot(v.x-p.x,v.z-p.z)<8)))return;
-    const eta=.54+.67*o[4],k=clip(eta*2,0,1);
+    const eta=(.54+.67*o[4])*(replay?1:u.duration/(u.ranged?1.28:u.saw?1.15:1.05)),k=clip(eta*2,0,1);
     const ax=dx+c.vx*eta+(p.forecastX||0)*k,az=dz+c.vz*eta+(p.forecastZ||0)*k;
     const norm=hypot(ax,az);
     const x=norm>.06?ax/norm:sin(u.yaw),z=norm>.06?az/norm:cos(u.yaw);
@@ -13283,13 +13655,27 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     u.stage=1;u.time=-u.duration;
     c.height=u.y;c.lives.clear();c.tick=0;
     for(const other of players)if(!patrol||!other.protected&&!(other.hp<=0))c.lives.set(other.id,other.life);
-    lock=u.ranged?u.duration+.08:patrol?(count>1?.73:.88):waves?(count>2?.87:1.04):1.43;
+    // A wingman can take the next opening. Special weapons still reserve
+    // the entire warning, and a roller's live fuse has priority.
+    lock=u.ranged?u.duration+.08:patrol?(count>1?.62:.72):waves?(count>2?.87:1.04):1.43;
   }
   function commit(u,c){
-    const g=c.goal,run=u.saw&&u.stage===2;
+    // Preload thrust during the last third of the wind-up. The motors
+    // need time to tilt the chassis and build forward acceleration.
+    const g=c.goal,run=u.saw&&(u.stage===2||!replay&&u.time>=-.32);
     g.x=run?u.tx:u.ox;g.z=run?u.tz:u.oz;
     g.y=run?max(floor(u.tx,u.tz)+.82,u.ty):max(floor(g.x,g.z)+.6,c.height);
     g.yaw=atan2(u.tx-u.ox,u.tz-u.oz);
+    if(!replay){
+      // Compress the suspension before the lunge and let the motors dip
+      // towards the target. Neither end of the actual lane can move.
+      const charge=u.stage===1?sin(Math.PI*(1+u.time/u.duration)):0;
+      g.y+=charge*(u.saw?.21:u.ranged?.33:.12);
+      if(run){
+        const pull=.15*clip(u.time+.32,0,1);
+        g.x+=(u.tx-u.ox)*pull;g.z+=(u.tz-u.oz)*pull;
+      }
+    }
   }
   // Both ranged weapons spend a single damage budget at the end of their
   // warning. The short illuminated after-effect cannot hit a second time.
@@ -13340,7 +13726,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
       hurt(p.id,u.saw?24:6,u.saw?'Kreissäge':'Flammenwerfer',u);
       if(u.saw)c.lives.delete(p.id);
     }
-    if(!u.saw)c.tick+=.225;
+    if(!u.saw)c.tick+=replay?.225:.145;
   }
   // Contact solver only. A 2 t chassis is effectively immovable relative to
   // an 8 kg interceptor. Two interceptors split the impulse equally.
@@ -13360,6 +13746,27 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
       v.y=max(v.y,floor(v.x,v.z)+.35);
     }
   }
+  // Only the flight keel can trigger a crash. A yellow floor marker,
+  // hovering above a deck or brushing a vertical wall never causes wear.
+  // The host applies whole HP in timed pulses, never one hit per frame.
+  function groundDamage(u,c,dt,down){
+    if(replay)return false;
+    const h=u.y-floor(u.x,u.z);
+    if(!u.contacts&&h>.401){
+      if(h>.56)u.groundDelay=0;
+      return false;
+    }
+    if(u.failed===15)u.hp=0;
+    else if((u.groundDelay-=dt)<=1e-8){
+      const impact=min(40,Math.round(4*max(0,-down-2)));
+      u.hp=max(0,u.hp-Math.ceil(u.maxHp/8)-impact);
+      u.flash=1;
+      u.groundDelay+=.2;
+    }
+    u.stage=u.time=0;
+    c.ready=max(.48,c.ready);
+    return true;
+  }
   function step(dt,b,players,hurt,order,drop,balls){
     if(!b||b.hp<=0){reset();return}
     if(!players.length||!(dt>0&&Number.isFinite(dt)))return;
@@ -13376,10 +13783,12 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
       c.ready-=dt;
       if(u.recoil>0)u.recoil-=dt;
       u.flash=max(0,u.flash-dt*7);
+      const down=u.vy;
       if(!armed||u.failed===15){
         u.stage=u.time=0;
         c.motors.step(dt,null);
-        if(u.failed===15&&u.contacts)u.hp=0;
+        u.rpm=0;
+        groundDamage(u,c,dt,down);
         continue;
       }
       if(u.interrupt){u.interrupt=false;c.ready=.63}
@@ -13412,10 +13821,12 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
       if(patrol){separatePlant(u,boxes,.4);containPatrol(u)}
       const r=c.motors.rpm;
       u.rpm=.25*(r[0]+r[1]+r[2]+r[3]);
+      if(groundDamage(u,c,dt,down))continue;
       if(u.stage===2){
         strike(u,c,players,hurt,px,py,pz);
-        if(u.time>=(u.ranged?.34:u.saw?1.44:.58)){
-          u.stage=0;u.time=0;c.ready=u.ranged?3.35:patrol?(u.saw?2.08:2.33):u.saw?3.05:3.35;
+        if(u.time>=u.activeTime){
+          u.stage=0;u.time=0;
+          c.ready=u.ranged?2.81:patrol?(u.saw?1.79:1.95):u.saw?3.05:3.35;
         }
       }
     }
@@ -13447,10 +13858,10 @@ function validSwarm(a){
     }
     const stage=a[i+9],time=a[i+10];
     if(!Number.isInteger(a[i])||a[i]<0||![0,1,2].includes(stage)||a[i+8]<0||a[i+8]>1||
-       (stage===1?(time>0||time<-rig.duration):stage===2?(time<0||time>1.44):time!==0))return false;
+       (stage===1?(time>0||time<-rig.duration):stage===2?(time<0||time>rig.activeTime):time!==0))return false;
     if(stage&&variant>=3){
       const length=hypot(a[i+13]-a[i+11],a[i+14]-a[i+12]);
-      if((variant===3&&(length<2.09||length>16.01))||length>17.82||time>.34)return false;
+      if((variant===3&&(length<2.09||length>16.01))||length>17.82)return false;
     }
   }
   return true;
@@ -13487,89 +13898,184 @@ const {createSwarmView}=(()=>{
 
 
 
+
 // These models share their render batches across the entire swarm.
 // The weapon cradle can swivel independently from the tilting flight deck.
 const {PI,cos,sin,atan2,hypot,min,max}=Math;
 const iron=0x182435,carbon=0x0b1625,gun=0x3e526a,steel=0x7993a6,tin=0xd6e8ed,
   bronze=0xb05620,brass=0xffcb63,orange=0xff701d,red=0xfe3d4d,ice=0x6ff6ff,
   cream=0xfff6cf,blue=0x27558e,raspberry=0xff3873;
-const shoulders=[[1,1],[-1,1],[-1,-1],[1,-1]];
-// Turned parts share the static shell's vertex buffer. Keep smooth bearing
-// normals separate from the flat panels, without a draw call per joint.
-function bearings(shell,parts){
-  const g=shell.geometry(),c=new T.Color(),index=Array.from(g.index.array);
-  const a=g.attributes,pos=Array.from(a.position.array),rgb=Array.from(a.color.array),norm=Array.from(a.normal.array);
-  for(const [x,y,z,axis,r,w,colour] of parts){
-    const piece=new T.CylinderGeometry(r,r,w,12),offset=pos.length/3;
-    if(axis==='x')piece.rotateZ(PI/2);
-    if(axis==='z')piece.rotateX(PI/2);
-    piece.translate(x,y,z);c.setHex(colour);
-    pos.push(...piece.attributes.position.array);norm.push(...piece.attributes.normal.array);
-    for(let i=0;i<piece.attributes.position.count;i++)rgb.push(c.r,c.g,c.b);
-    for(const n of piece.index.array)index.push(offset+n);
-    piece.dispose();
+// One indexed mesh per rigid assembly. A revolution runs along local Y.
+// Profiles can turn back along the inside of a duct to leave a real bore.
+// Fine screws, piping and trim are a suffix of the index buffer. Skipping
+// them costs no extra material or vertex buffer for the lower detail level.
+const tau=2*PI,V=T.Vector3;
+const bare=0xc6d8df,satin=0x9ca9b3,seal=0x0e1723;
+function workshop(){
+  const p=[],t=[],idx=[],q=new T.Quaternion(),Y=new V(0,1,0),v=new V(),colour=new T.Color();
+  let coarse=0;
+  function vertex(x,y,z,c,f=1){
+    const i=p.length/3;
+    colour.setHex(c);p.push(x,y,z);t.push(colour.r*f,colour.g*f,colour.b*f);return i;
   }
-  g.deleteAttribute('uv');
-  for(const [key,data] of [['position',pos],['normal',norm],['color',rgb]])g.setAttribute(key,new T.Float32BufferAttribute(data,3));
-  g.setIndex(index);g.computeBoundingSphere();return g;
+  function loft(n,rows,point){
+    let last;
+    for(const row of rows){
+      const base=p.length/3;
+      for(let j=0;j<n;j++)point(row,tau*j/n,j);
+      if(last!==undefined)for(let j=0;j<n;j++){
+        const k=(j+1)%n;
+        idx.push(last+j,last+k,base+j,last+k,base+k,base+j);
+      }
+      last=base;
+    }
+  }
+  function turn(x,y,z,axis,rows,c,n=12){
+    if(axis==='x')q.setFromAxisAngle(new V(0,0,1),-PI/2);
+    else if(axis==='z')q.setFromAxisAngle(new V(1,0,0),PI/2);
+    else if(axis==='y')q.identity();
+    else q.setFromUnitVectors(Y,axis);
+    loft(n,rows,([h,r,col=c],a)=>{
+      v.set(sin(a)*r,h,cos(a)*r).applyQuaternion(q);
+      vertex(x+v.x,y+v.y,z+v.z,col);
+    });
+  }
+  function rod(x,y,z,axis,r,w,c,n=8){
+    const h=w/2;
+    turn(x,y,z,axis,[[-h,.0001],[-h,r],[h,r],[h,.0001]],c,n);
+  }
+  function line(a,b,r,c,n=6){
+    const d=new V().fromArray(b).sub(new V().fromArray(a));
+    const h=d.length()/2;
+    // Open ends sit inside their mechanical sockets.
+    turn((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,d.normalize(),[[-h,r],[h,r]],c,n);
+  }
+  function hose(path,r,c){
+    const curve=new T.CatmullRomCurve3(path.map(a=>new V(...a)));
+    const g=new T.TubeGeometry(curve,9,r,5,false),b=p.length/3,a=g.attributes.position;
+    for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i);vertex(v.x,v.y,v.z,c)}
+    for(const i of g.index.array)idx.push(i+b);
+    g.dispose();
+  }
+  // Loft superelliptical cross sections along Z. Radius exponent below 1
+  // produces a broad machined face with a rounded edge, not a cuboid.
+  function shell(x,y,z,rows,c,n=12,k=.54,bank=0){
+    const shape=a=>Math.sign(a)*Math.abs(a)**k;
+    loft(n,rows,([d,w,h,dy=0,col=c],a)=>{
+      const u=w*shape(-sin(a)),v=h*shape(cos(a));
+      vertex(x+u*cos(bank)-v*sin(bank),y+dy+u*sin(bank)+v*cos(bank),z+d,col,.88+.12*cos(a));
+    });
+  }
+  function panel(x,y,z,w,h,d,c,bank=0){
+    const r=min(.016,w*.22,h*.28,d*.17);
+    shell(x,y,z,[[-d,.0001,.0001],[-d,w-r,h-r],[r-d,w,h],[d-r,w,h],[d,w-r,h-r],[d,.0001,.0001]],c,8,.35,bank);
+  }
+  function finish(){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(t,3));g.setIndex(idx);
+    g.computeVertexNormals();g.computeBoundingSphere();
+    g.userData.profile=coarse||idx.length;
+    return g;
+  }
+  return {turn,rod,line,hose,shell,panel,loft,vertex,trim(){coarse=idx.length},finish};
 }
-function chassis(saw){
-  const shell=blocks(),lamp=blocks(),b=shell.box,l=lamp.box;
-  const accent=saw?blue:bronze,edge=saw?tin:brass,led=saw?raspberry:orange;
-  b(0,0,0,.49,.28,.59,iron);
-  b(0,.085,0,.57,.17,.39,gun);
-  b(0,.17,-.036,.36,.076,.42,accent);
-  b(0,.218,-.03,.22,.031,.27,carbon);
-  // Raised heat-fins and twin segmented rear battery packs.
-  for(let n=-1;n<=1;n++){
-    b(0,.239,n*.068-.035,.167,.021,.027,steel);
-    b(0,.025+n*.061,-.315,.286,.031,.06,steel);
+function airframe(){
+  const body=workshop(),trim=workshop(),led=workshop();
+  body.shell(0,0,0,[[-.356,.034,.022,.035],[-.317,.14,.12,.028],[-.242,.224,.165],
+    [-.084,.271,.175],[.099,.267,.166],[.231,.196,.134],[.309,.119,.099,.011],[.327,.04,.055]],iron,20,.73);
+  // Raised dorsal access panel and sloping protective side cheeks.
+  trim.shell(0,.153,0,[[-.297,.06,.021],[-.222,.143,.056],[.012,.186,.084],
+    [.15,.156,.064,-.01],[.246,.112,.032,-.026],[.267,.046,.017,-.036]],0xfffdf7,14,.64);
+  for(const s of [-1,1]){
+    body.shell(s*.209,0,-.045,[[-.243,.032,.055],[-.186,.071,.104],[.01,.086,.129],
+      [.195,.062,.105],[.25,.04,.071],[.267,.015,.013]],gun,12,.57,-s*.2);
+    trim.shell(s*.202,.056,.031,[[-.25,.018,.024],[-.176,.063,.071],[.02,.099,.092],
+      [.147,.068,.071],[.247,.026,.032,-.01],[.261,.006,.008,-.02]],0xf8f8ed,12,.68,-s*.41);
+    // Protective eyebrow and the rear lamp housing.
+    body.line([s*.053,.099,.291],[s*.221,.137,.183],.025,bare,8);
+    led.line([s*.095,.043,.282],[s*.212,.086,.216],.018,0xffffff,8);
+    body.rod(s*.109,-.006,-.321,'z',.069,.072,gun,12);
+    body.rod(s*.109,-.006,-.36,'z',.055,.019,carbon,12);
+    led.rod(s*.109,-.006,-.371,'z',.039,.007,0xffffff,12);
+  }
+  // Central gimbal bearing and nested camera lens.
+  body.turn(0,-.139,0,'y',[[-.061,.12],[-.045,.172],[-.023,.172],[-.017,.19,bare],[.01,.19],[.03,.15]],gun,16);
+  body.turn(0,.023,.292,'z',[[-.04,.119],[.051,.105],[.062,.088,bare],[.073,.089],
+    [.086,.081,steel],[.089,.065,seal],[.078,.055,carbon]],gun,20);
+  // Illuminated aperture, a dark glass pupil and a second inner reticle.
+  led.turn(0,.023,.292,'z',[[.074,.063],[.087,.053],[.094,.045],[.082,.041]],0xffffff,16);
+  body.turn(0,.023,.292,'z',[[.082,.044],[.09,.035],[.096,.019],[.096,.001]],0x0b243e,16);
+  led.rod(0,.023,.389,'z',.014,.004,0xffffff,10);
+  body.rod(-.019,.044,.386,'z',.009,.005,bare);
+  for(const [s,t] of AIR_ARMS){
+    const x=s*.411,z=t*.36;
+    // Two diagonals form the load path to each bearing. The chrome
+    // hydraulic is narrower than its outer sleeve.
+    body.line([x*.36,.063,z*.42],[x,.101,z],.05,gun,8);
+    body.line([x*.47,.071,z*.49],[x*.69,.086,z*.71],.056,steel,8);
+    body.line([x*.43,-.071,z*.42],[x,-.007,z],.024,satin);
+    trim.line([x*.48,-.067,z*.47],[x*.73,-.032,z*.73],.039,0xf2f2eb);
+    body.line([x*.76,-.028,z*.76],[x*.86,.087,z*.86],.014,carbon);
+  }
+  body.trim();trim.trim();led.trim();
+  // Small hardware is cut by the draw range at a distance.
+  for(const s of [-1,1]){
+    body.line([s*.086,.22,.059],[s*.071,.199,.152],.006,satin);
+    body.rod(s*.074,.206,.139,'y',.012,.013,seal,6);
+    for(let i=0;i<3;i++)body.line([s*(.074+.014*i),.171,.183],[s*(.048+.014*i),.164,.211],.006,carbon);
+  }
+  for(let n=-2;n<=2;n++){
+    body.line([-.095,.232-.002*n*n,.034*n],[.095,.232-.002*n*n,.034*n],.008,seal);
+    body.line([-.084,.222-.002*n*n,.034*n-.009],[.084,.222-.002*n*n,.034*n-.009],.004,bare);
   }
   for(const s of [-1,1]){
-    b(s*.195,.164,-.044,.089,.073,.465,edge,-s*.2);
-    b(s*.214,-.036,-.212,.118,.181,.289,carbon);
-    b(s*.216,-.008,-.25,.126,.152,.099,accent);
-    l(s*.233,.012,-.359,.074,.077,.014,led);
-    // Outer arches and diagonal rotor booms.
-    b(s*.231,.048,.172,.095,.243,.291,steel,-s*.21,s*.19);
-    b(s*.18,.131,.224,.19,.072,.235,accent,-s*.31,s*.18);
-    b(s*.13,.097,.285,.258,.049,.12,edge,-s*.22);
-    b(s*.187,-.099,.257,.081,.194,.112,gun,s*.27);
-    l(s*.135,.031,.303,.122,.054,.041,led,-s*.22);
-    b(s*.149,-.166,-.018,.04,.113,.296,edge);
-  }
-  b(0,.081,.314,.144,.174,.098,iron,PI/4);
-  l(0,.075,.366,.075,.075,.03,ice,PI/4);
-  for(const [s,t] of shoulders){
-    const x=s*.411,z=t*.36;
-    b(x*.71,.052,z*.69,.111,.094,.343,gun,-s*.17,s*t*.79);
-    b(x*.77,.119,z*.748,.069,.056,.204,edge,-s*.12,s*t*.83);
-    b(x,.127,z,.114,.206,.114,iron,0,PI/4);
-    b(x,.079,z,.122,.054,.122,accent,0,PI/4);
-    l(x,.011,z,.057,.044,.057,led,0,PI/4);
-    // Guard rails protect the four blade tips.
-    for(let i=0;i<10;i++){
-      const a=i*PI/5;
-      b(x+.224*sin(a),.177,z+.224*cos(a),.148,.049,.028,i%3?gun:edge,0,a);
-      if(!(i%5))l(x+.239*sin(a),.177,z+.239*cos(a),.083,.022,.016,led,0,a);
+    for(let i=-1;i<=1;i++)body.rod(.284*s,.064,.086*i,'x',.012,.025,satin,6);
+    for(let i=0;i<5;i++){
+      const z=-.133+.034*i;
+      body.line([s*.274,-.091,z],[s*.299,-.01,z+.022],.008,seal);
     }
-    b(x,.167,z,.035,.037,.422,steel);
+    for(const t of [-1,1]){
+      const x=s*.411,z=t*.36;
+      body.hose([[x*.43,.01,z*.38],[x*.63,.034,z*.78],[x*.92,.038,z*.89],[x,.044,z]],.009,carbon);
+      trim.line([x*.61,.118,z*.60],[x*.83,.139,z*.81],.01,0xe3e4ed);
+    }
+    body.rod(.112*s,.164,-.21,'y',.013,.028,gun,6);
+    led.rod(.119*s,.134,.235,'y',.009,.019,0xffffff,6);
   }
-  const parts=[[0,-.137,0,'y',.19,.084,iron],[0,-.179,0,'y',.171,.036,steel],
-    [0,.073,.364,'z',.066,.035,steel],[0,.073,.382,'z',.055,.019,carbon]];
-  l(0,.073,.397,.066,.066,.013,ice,PI/4);
-  for(const [s,t] of shoulders){
-    const x=s*.411,z=t*.36;
-    parts.push([x,.082,z,'y',.103,.114,iron],[x,.025,z,'y',.092,.034,steel],
-      [x,.005,z,'y',.077,.026,carbon],[x,.142,z,'y',.085,.024,edge]);
-    // A diagonal pair of compression struts supporting each motor nacelle.
-    for(const side of [-1,1]){
-      const dx=side*.047*t,dz=-side*.047*s;
-      b(.74*x+dx,-.013,.74*z+dz,.032,.038,.208,tin,0,s*t*.85);
-      b(.61*x+dx,-.013,.61*z+dz,.05,.058,.132,accent,0,s*t*.85);
+  return [body.finish(),trim.finish(),led.finish()];
+}
+function motor(){
+  const m=workshop(),d=workshop();
+  // Only 5 mm separate the tips and the polished throat of the shroud.
+  m.turn(0,0,0,'y',[[-.064,.21],[-.054,.233],[-.025,.235,iron],[.018,.235,gun],
+    [.035,.229,bare],[.035,.211,satin],[.019,.203,gun],[-.042,.203,iron],[-.064,.21]],gun,24);
+  m.turn(0,0,0,'y',[[-.225,.001],[-.221,.043],[-.201,.066],[-.17,.071,steel],
+    [-.151,.075],[-.069,.075],[-.041,.059,bare],[-.012,.055],[-.008,.001]],iron,12);
+  for(let i=0;i<4;i++){
+    const a=PI*.5*i,x=sin(a),z=cos(a);
+    m.line([.054*x,-.104,.054*z],[.216*x,-.047,.216*z],.014,steel);
+  }
+  m.trim();
+  m.turn(0,0,0,'y',[[-.143,.077],[-.125,.077]],brass,12);
+  for(let i=0;i<8;i++){
+    const a=PI*.25*i;
+    m.rod(sin(a)*.222,.035,cos(a)*.222,'y',.007,.008,carbon,6);
+    if(!(i%2)){
+      m.line([sin(a-.13)*.236,.003,cos(a-.13)*.236],[sin(a+.13)*.236,.003,cos(a+.13)*.236],.009,brass);
     }
   }
-  return [bearings(shell,parts),lamp.geometry()];
+  // Swept blade chord and local twist both change with radius.
+  for(let i=0;i<3;i++){
+    const a=tau*i/3;
+    d.loft(6,[[.024,.018,0],[.086,.034,.012],[.153,.024,.004],[.17,.022,-.007,brass],[.194,.012,-.021,brass]],
+      ([z,w,s,c=iron],t)=>{
+        const x=-w*sin(t),y=.006*cos(t)+x*(.58-2.1*z);
+        d.vertex((x+s)*cos(a)+z*sin(a),y,z*cos(a)-(x+s)*sin(a),c);
+      });
+  }
+  d.turn(0,0,0,'y',[[-.023,.047],[.014,.045],[.029,.021],[.031,.001]],satin,10);
+  return [m.finish(),d.finish()];
 }
 function cutter(){
   // Each sector has a dark cutting rim, a recessed face and a swept
@@ -13602,74 +14108,81 @@ function cutter(){
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   g.computeVertexNormals();return g;
 }
-function machinery(){
-  const fans=blocks(),torch=blocks(),clamp=blocks();
-  // Two blade tips are painted, so spinning remains visible at distance.
-  for(let j=0;j<3;j++){
-    const a=2*PI*j/3;
-    fans.box(sin(a)*.1,0,cos(a)*.1,.059,.022,.191,carbon,.16,a);
-    fans.box(sin(a)*.177,.006,cos(a)*.177,.058,.02,.039,brass,.16,a);
-  }
-  fans.box(0,.014,0,.066,.055,.066,tin,0,PI/4);
-  clamp.box(0,0,.257,.107,.081,.446,iron);
-  clamp.box(0,.039,.41,.118,.089,.143,blue);
-  for(const s of [-1,1]){
-    clamp.box(.126*s,.014,.186,.058,.051,.292,steel,0,-s*.22);
-    torch.box(.134*s,-.022,-.021,.096,.147,.297,bronze);
-    torch.box(.134*s,-.013,-.106,.108,.154,.063,brass);
-    torch.box(.128*s,-.008,.134,.043,.039,.178,steel,0,-s*.31);
-  }
-  torch.box(0,0,.21,.169,.145,.382,gun);
-  for(let j=0;j<4;j++)torch.box(0,0,.179+j*.064,.183,.16,.03,j%2?orange:bronze);
-  torch.box(0,0,.432,.199,.188,.107,carbon,PI/4);
-  torch.box(0,0,.49,.176,.162,.042,brass,PI/4);
-  torch.box(0,0,.519,.136,.136,.024,iron,PI/4);
-  const joints=[[0,0,0,'x',.101,.39,gun]];
-  for(const s of [-1,1])joints.push([s*.202,0,0,'x',.073,.04,steel],[s*.228,0,0,'x',.042,.016,brass]);
-  return [bearings(fans,[[0,.015,0,'y',.05,.044,steel]]),cutter(),
-    bearings(clamp,[...joints,[0,.02,.48,'y',.076,.125,gun],[0,.089,.48,'y',.052,.024,brass]]),
-    bearings(torch,[...joints,[0,0,.446,'z',.135,.098,bronze],[0,0,.5,'z',.112,.04,steel],[0,0,.524,'z',.082,.027,carbon]])];
-}
-
-// Two specialist payloads on the same four physical rotor mounts.
-// Long twin rails and swept stabilisers contrast with the mortar's
-// broad vertical launch tubes, even with no warning active.
-function payload(rail){
-  const rig=blocks(),b=rig.box;
-  b(0,0,0,.37,.22,.35,carbon);
-  for(const s of [-1,1]){
-    if(rail){
-      b(s*.11,.015,.42,.092,.13,1.24,steel);
-      b(s*.11,.015,.53,.098,.064,.79,blue);
-      b(s*.11,.015,1.04,.105,.15,.095,ice);
-      b(s*.33,.32,-.4,.086,.74,.38,blue,-s*.43,0,.52);
-      b(s*.46,.62,-.54,.12,.19,.32,ice,-s*.43,0,.52);
-      b(s*.27,.018,-.22,.19,.22,.48,gun);
-    }else{
-      b(s*.3,.03,-.05,.34,.28,.7,bronze);
-      b(s*.3,-.08,.27,.39,.17,.19,brass);
-      for(let j=0;j<8;j++){
-        const a=j*PI/4,x=s*.258+.162*sin(a),z=.12+.162*cos(a);
-        b(x,.38,z,.143,.75,.054,j%2?gun:steel,0,a);
-        b(x,.65,z,.155,.14,.074,0xffb016,0,a);
-        b(x,.795,z,.153,.083,.061,carbon,0,a);
-      }
+function tools(){
+  const arm=workshop(),jet=workshop(),gunner=workshop(),rack=workshop();
+  // Same servo axle and seals on all ventral tools.
+  for(const w of [arm,jet,gunner,rack]){
+    w.rod(0,0,0,'x',.096,.35,gun,12);
+    for(const s of [-1,1]){
+      w.rod(s*.169,0,0,'x',.087,.044,iron,10);
+      w.rod(s*.194,0,0,'x',.057,.012,bare,10);
+      w.rod(s*.205,0,0,'x',.033,.013,bronze);
     }
   }
-  const parts=[];
+  arm.shell(0,0,.2,[[-.23,.13,.06],[-.045,.085,.064],[.122,.051,.041],[.216,.066,.059],[.284,.044,.032]],blue);
+  arm.rod(0,.026,.48,'y',.063,.138,steel,12);
+  arm.rod(0,.101,.48,'y',.041,.019,brass);
+  jet.turn(0,0,0,'z',[[-.168,.069],[-.106,.102],[.096,.106],[.162,.082],[.35,.072],
+    [.406,.125],[.463,.127,bronze],[.481,.112,brass],[.511,.112,brass],
+    [.533,.093,steel],[.529,.078,carbon],[.476,.063,seal],[.474,.001]],gun,16);
+  jet.rod(0,0,.504,'z',.035,.056,orange);
   for(const s of [-1,1]){
-    if(rail){
-      parts.push([s*.251,-.036,.12,'z',.063,.59,gun],[s*.251,-.036,.48,'z',.034,.23,tin]);
-      b(s*.19,-.022,.567,.17,.1,.087,blue);
-      for(let j=0;j<6;j++)b(s*.142,.014,.225+.127*j,.063,.133,.035,j%3?iron:ice);
-    }else{
-      parts.push([s*.258,.774,.12,'y',.152,.06,iron],[s*.258,.81,.12,'y',.126,.04,carbon],
-        [s*.44,.214,.12,'x',.118,.11,gun],[s*.50,.214,.12,'x',.07,.034,brass]);
-      for(let j=0;j<2;j++)parts.push([s*(.19+.129*j),.264,-.105,'y',.039,.37,tin],
-        [s*(.19+.129*j),.12,-.105,'y',.056,.226,iron]);
-    }
+    arm.line([.16*s,.024,.004],[.04*s,.034,.42],.03,satin);
+    arm.line([.16*s,.024,.004],[.1*s,.028,.21],.046,gun);
+    // Twin oxidiser cells behind the flared nozzle.
+    jet.turn(.125*s,0,-.139,'z',[[-.157,.005],[-.136,.056],[-.112,.064,brass],
+      [.124,.064,bronze],[.154,.043],[.161,.016]],bronze);
+    jet.hose([[s*.125,0,-.013],[s*.158,-.012,.084],[s*.115,0,.172],[s*.075,.009,.19]],.015,brass);
+    // Split induction rails. Offset ceramic tips bracket the beam.
+    gunner.panel(s*.092,0,.345,.051,.066,.498,gun);
+    gunner.panel(s*.092,.016,.911,.056,.078,.099,blue);
+    gunner.rod(.092*s,.016,1.015,'z',.052,.024,bare);
+    gunner.rod(.092*s,.016,1.032,'z',.036,.022,ice);
+    gunner.rod(s*.197,.001,.083,'z',.059,.417,blue,10);
+    gunner.rod(s*.197,.001,.303,'z',.041,.065,satin);
+    gunner.line([s*.197,.001,.329],[s*.098,.004,.538],.027,steel);
+    gunner.line([s*.045,0,.012],[s*.045,0,.961],.014,ice);
+    // Rear conformal capacitors. No vanes through the rotor plane.
+    gunner.shell(s*.108,-.038,-.243,[[-.181,.026,.025,.048],[-.138,.081,.072,.022],
+      [.011,.084,.085],[.143,.065,.069],[.185,.044,.055]],blue);
+    // Mortar tubes over the spine sit between the rotor discs. Their
+    // support arms carry the breech up from the common ventral axle.
+    const x=s*.127,z=-.13;
+    rack.line([.168*s,.005,0],[.24*s,.341,-.102],.051,gun);
+    rack.line([.24*s,.341,-.102],[x,.52,z],.053,satin);
+    rack.rod(s*.236,.336,-.106,'x',.082,.071,bronze,10);
+    rack.rod(s*.278,.336,-.106,'x',.051,.023,brass,8);
+    rack.turn(x,0,z,'y',[[.302,.023],[.336,.088],[.386,.111,bronze],[.521,.113],
+      [.562,.098],[.705,.097,gun],[.732,.113,brass],[.787,.113,brass],
+      [.81,.101,steel],[.816,.083,bare],[.787,.081,iron],[.594,.079,carbon],[.59,.001]],gun,16);
+    rack.rod(s*.125,-.036,-.207,'z',.1,.294,bronze,10);
   }
-  return bearings(rig,parts);
+  for(const w of [arm,jet,gunner,rack])w.trim();
+  for(let i=0;i<5;i++){
+    const z=.155+i*.043;
+    jet.turn(0,0,z,'z',[[-.012,.085],[-.008,.097],[.008,.097],[.012,.085]],i%2?bronze:brass);
+  }
+  for(let i=0;i<8;i++){
+    const a=PI*i/4;
+    jet.line([.126*sin(a),.126*cos(a),.424],[.126*sin(a),.126*cos(a),.45],.009,seal);
+  }
+  for(const s of [-1,1]){
+    arm.hose([[s*.162,.014,0],[s*.124,.093,.132],[s*.066,.097,.325],[s*.043,.051,.436]],.012,red);
+    for(let i=0;i<3;i++)arm.rod(s*(.087-i*.018),.055,.165+i*.076,'y',.013,.028,bare,6);
+    for(const n of [-1,1]){
+      jet.rod(s*.125,0,-.146+.084*n,'z',.067,.023,steel,10);
+      gunner.rod(s*.197,0,.08+.14*n,'z',.064,.022,bare,10);
+    }
+    for(let j=0;j<7;j++){
+      gunner.panel(s*.092,0,.166+.097*j,.059,.073,.017,j%3?blue:ice);
+      const a=j*tau/7;
+      rack.line([s*.127+.098*sin(a),.554,-.13+.098*cos(a)],
+        [s*.127+.098*sin(a),.701,-.13+.098*cos(a)],.011,steel,5);
+    }
+    rack.hose([[s*.19,.007,-.082],[s*.271,.141,-.168],[s*.232,.293,-.22],[s*.159,.442,-.211]],.016,seal);
+    rack.rod(s*.127,.494,-.13,'y',.115,.031,brass,12);
+  }
+  return [arm.finish(),jet.finish(),gunner.finish(),rack.finish()];
 }
 
 function createSwarmView(scene,floor=()=>0){
@@ -13683,25 +14196,27 @@ function createSwarmView(scene,floor=()=>0){
   const all=[],box=new T.BoxGeometry();
   function batch(name,geometry,mat,n,order=0){
     const m=new T.InstancedMesh(geometry,mat,n);m.name='Schwarm · '+name;
-    m.frustumCulled=!!mat.isMeshStandardMaterial;m.count=0;m.renderOrder=order;m.visible=false;
+    m.frustumCulled=!!mat.isMeshStandardMaterial||mat===light;
+    m.receiveShadow=!!mat.isMeshStandardMaterial;
+    m.count=0;m.renderOrder=order;m.visible=false;
     m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     m.setColorAt(0,new T.Color());m.instanceColor.setUsage(T.DynamicDrawUsage);
     root.add(m);all.push(m);return m;
   }
-  const decks=[],lamps=[],pairs=SWARM_CAPACITY;
-  for(const saw of [false,true]){
-    const [frame,lens]=chassis(saw),name=saw?'Kreissäge':'Flammenwerfer';
-    decks.push(batch(name,frame,coat,pairs));lamps.push(batch(name+' · Licht',lens,light,pairs));
-  }
-  const [fans,disc,support,torch]=machinery();
-  const lance=batch('Lichtlanze',payload(true),coat,pairs),mortar=batch('Mörser',payload(false),coat,pairs);
-  const rotors=batch('Rotoren',fans,alloy,4*SWARM_CAPACITY),blade=batch('Schneide',disc,alloy,pairs);
+  const pairs=SWARM_CAPACITY;
+  const [frame,panels,led]=airframe(),[duct,fans]=motor();
+  const [support,torch,rifle,tubes]=tools();
+  const deck=batch('Rumpf',frame,coat,pairs),trim=batch('Panzer',panels,coat,pairs);
+  const lens=batch('Positionslicht',led,light,pairs);
+  const nacelle=batch('Schutzring',duct,alloy,4*pairs),rotors=batch('Rotoren',fans,alloy,4*pairs);
+  const lance=batch('Lichtlanze',rifle,coat,pairs),mortar=batch('Mörser',tubes,coat,pairs);
+  const blade=batch('Schneide',cutter(),alloy,pairs);
   const bar=batch('Sägearm',support,coat,pairs),nozzle=batch('Brenner',torch,coat,pairs);
   const shade=batch('Schatten',quad,new T.MeshBasicMaterial({map:radial,transparent:true,opacity:.56,depthWrite:false}),SWARM_CAPACITY,1);
   const stain=batch('Bahn',box,fog(.31),20*SWARM_CAPACITY,6);
   const stripe=batch('Warnstreifen',box,fog(.93),54*SWARM_CAPACITY,7);
   const flames=batch('Feuer',box,fog(.66),68*pairs,11);
-  const sparks=batch('Funken',box,fog(.78,true),44*SWARM_CAPACITY,12);
+  const sparks=batch('Funken',box,fog(.78,true),48*SWARM_CAPACITY,12);
   const p=new T.Object3D(),hull=new T.Matrix4(),color=new T.Color(),speeds=new Float32Array(4*SWARM_CAPACITY);
   const motion=Array.from({length:SWARM_CAPACITY},()=>({id:-1}));
   let clock=0;
@@ -13744,20 +14259,25 @@ function createSwarmView(scene,floor=()=>0){
       }
     }
   }
-  function specialist(u,yaw,nx,nz,r){
+  function specialist(u,yaw,nx,nz,r,hot){
     const rail=u.kind==='rail',c=rail?0x20eeff:0xffc124;
     const active=u.stage===2,t=active?1:u.stage?min(1,max(0,1+u.time/u.duration)):0;
     const kick=rail&&active?.154*Math.exp(-10*u.time):0;
-    const lift=!rail&&u.stage===1?.108*Math.exp(-9*(u.duration+u.time)):0;
-    put(rail?lance:mortar,0xffffff,u.x-kick*nx,u.y-.14-lift,u.z-kick*nz,1,1,1,yaw);
+    const lift=!rail&&u.stage===1?.075*Math.exp(-10*(u.duration+u.time)):0;
+    const pitch=rail?atan2(u.y-.124-u.ty,max(1,r)):0;
+    const forward=1.07*cos(pitch)-kick;
+    p.rotation.set(pitch,yaw,0,'YXZ');
+    p.position.set(u.x-kick*nx,u.y-.14-lift,u.z-kick*nz);
+    p.scale.setScalar(1);p.updateMatrix();
+    paint(rail?lance:mortar,0xffffff,hot);
     if(rail){
-      put(sparks,c,u.x+nx*(1.11-kick),u.y-.12,u.z+nz*(1.11-kick),.12+.14*t,.12+.14*t,.085,yaw);
+      put(sparks,c,u.x+nx*forward,u.y-.12-1.07*sin(pitch),u.z+nz*forward,.076+.14*t,.076+.14*t,.085,yaw,0,pitch);
     }else for(const s of [-1,1]){
-      const x=u.x+s*.258*nz+.12*nx,z=u.z-s*.258*nx+.12*nz;
-      put(sparks,c,x,u.y+.704-lift,z,.135+.04*t,.023+.065*t,.135+.04*t,yaw);
+      const x=u.x+s*.127*nz-.13*nx,z=u.z-s*.127*nx-.13*nz;
+      put(sparks,c,x,u.y+.676-lift,z,.088+.04*t,.023+.065*t,.088+.04*t,yaw);
     }
     if(!u.stage)return;
-    const flash=active?max(0,1-u.time/.34):0;
+    const flash=active?max(0,1-u.time/u.activeTime):0;
     if(rail){
       // A cyan corridor plus two closing brackets and a centre beam.
       // Ground marks and damage use the same fixed horizontal endpoints.
@@ -13814,29 +14334,54 @@ function createSwarmView(scene,floor=()=>0){
       }
     }
   }
-  function update(units,dt=0){
+  function update(units,dt=0,camera){
+    const q=scene.userData.quality??2,eye=camera?.position;
+    const range=[0,7,14,25][q];
+    let detail=!eye&&q>0;
     clock+=min(.1,dt);
     for(const m of all)m.count=0;
     for(let i=0;i<SWARM_CAPACITY;i++){
       const u=units?.[i];
       const m=motion[i];
-      if(!u||!u.hp){m.id=-1;continue}
-      const k=+u.saw,hot=1+u.flash*4;
+      if(!u||!u.hp){
+        // No network fields needed for the shower of sparks at touchdown.
+        if(!u||!dt)m.burst=0;
+        else if(m.id>=0&&m.alt<.94)m.burst=.34;
+        if(m.burst>0){
+          m.burst=max(0,m.burst-dt);
+          const age=.34-m.burst;
+          for(let j=0;j<14;j++){
+            const a=j*2.39+i,r=age*(1.8+.58*(j%4));
+            const h=max(.04,.18+age*(1.19+.44*(j%6)-age*9.4));
+            put(sparks,j%3?orange:cream,m.x+r*sin(a),m.base+h,m.z+r*cos(a),.024,.027,m.burst*.73,a,j,.4+6*age);
+          }
+        }
+        m.id=-1;continue;
+      }
+      if(eye&&!detail&&q>0)detail=(eye.x-u.x)**2+(eye.y-u.y)**2+(eye.z-u.z)**2<range*range;
+      const hot=1+u.flash*4;
       if(u.generation!==m.id){
-        m.id=u.generation;m.yaw=u.yaw;m.bank=m.kick=m.flash=m.spin=0;
+        m.id=u.generation;m.yaw=u.yaw;m.burst=m.bank=m.kick=m.flash=m.spin=0;
       }
       const diff=u.yaw-m.yaw;
       m.bank+=(max(-.114,min(.114,atan2(sin(diff),cos(diff))*.036/max(.008,dt)))-m.bank)*(1-Math.exp(-11*dt));
       m.yaw=u.yaw;
       m.kick=u.flash>m.flash+.07?1:m.kick*Math.exp(-14*dt);m.flash=u.flash;
       const hit=m.kick*(i%2?.103:-.103);
-      p.position.set(u.x,u.y,u.z);p.rotation.set(u.pitch-.092*m.kick,u.yaw,u.roll-m.bank+hit,'YXZ');
+      p.position.set(u.x,u.y,u.z);p.rotation.set(u.pitch,u.yaw,u.roll,'YXZ');
       p.scale.setScalar(1);p.updateMatrix();hull.copy(p.matrix);
-      paint(decks[k],u.ranged?(u.kind==='rail'?0x57f7ff:0xffcf51):0xffffff,hot);
-      paint(lamps[k],0xffffff,hot*(u.stage?1.8:1));
+      // Rigid motor mounts match droneBounds exactly, even when hit.
+      const rail=u.kind==='rail',lamp=u.ranged?(rail?ice:brass):u.saw?raspberry:orange;
+      const charge=u.stage===2?1:u.stage===1?max(0,1+u.time/u.duration):0;
+      paint(deck,0xffffff,hot);
+      paint(trim,u.ranged?(rail?0x2ccad9:0xe6a423):u.saw?0x417cd5:0xee6426,hot);
+      paint(lens,lamp,hot*(1+charge*(1.85+1.23*sin(clock*32))));
       for(let j=0;j<4;j++){
-        const [x,z]=shoulders[j],n=i*4+j;
-        if(u.failed&(1<<j)){
+        const [x,z]=AIR_ARMS[j],n=i*4+j;
+        p.matrix.makeTranslation(x*.411,.211,z*.36).premultiply(hull);
+        const damaged=!!(u.failed&(1<<j));
+        paint(nacelle,damaged?0x663431:0xffffff,damaged?.72:hot);
+        if(damaged){
           p.matrix.makeScale(.145,.055,.145).setPosition(x*.411,.211,z*.36).premultiply(hull);
           paint(sparks,red,1.3+.36*sin(clock*19+n));
           continue;
@@ -13849,22 +14394,29 @@ function createSwarmView(scene,floor=()=>0){
         if(rpm>.08&&scene.userData.quality!==0){
           const h=.025+rpm*(.123+.019*sin(51*clock+n));
           p.matrix.makeScale(.074,h,.074).setPosition(x*.411,-h*.5,z*.36).premultiply(hull);
-          paint(sparks,k||u.kind==='rail'?ice:brass,.55+.55*rpm);
+          paint(sparks,u.saw||rail?ice:brass,.55+.55*rpm);
         }
       }
       const dx=u.tx-(u.stage?u.ox:u.x),dz=u.tz-(u.stage?u.oz:u.z);
       const yaw=atan2(dx,dz),nx=sin(yaw),nz=cos(yaw),r=hypot(dx,dz);
       const base=floor(u.x,u.z),w=max(.62,1.58-.18*(u.y-base));
       put(shade,0x14162e,u.x,base+.061,u.z,w,1,w);
-      if(u.ranged){specialist(u,yaw,nx,nz,r);continue}
+      m.x=u.x;m.z=u.z;m.base=base;m.alt=u.y-base;
+      if(m.alt<.44&&u.flash>0){
+        for(let j=0;j<6;j++){
+          const a=j*tau/6+i,s=.36+.14*sin(clock*55+j);
+          put(sparks,j%2?orange:brass,u.x+s*sin(a),base+.053+u.flash*.07,u.z+s*cos(a),.024,.021,.17,a,0,.4);
+        }
+      }
+      if(u.ranged){specialist(u,yaw,nx,nz,r,hot);continue}
       if(u.stage)signal(u,yaw,nx,nz,r);
       if(u.saw){
         const drive=u.stage===2?1:u.stage?max(0,1+u.time/u.duration):0;
         const slide=.118*drive-.043*m.kick;
         m.spin=(m.spin+dt*(6+drive*24))%(PI*2);
-        put(bar,0xffffff,u.x+nx*slide,u.y-.122,u.z+nz*slide,1,1,1,yaw);
+        put(bar,0xffffff,u.x+nx*slide,u.y-.122,u.z+nz*slide,1,1,1,yaw,hit);
         const x=u.x+nx*(.48+slide),y=u.y-.17,z=u.z+nz*(.48+slide);
-        put(blade,0xffffff,x,y,z,1,1,1,m.spin);
+        put(blade,0xffffff,x,y,z,1,1,1,m.spin,m.bank*.49+hit);
         if(u.stage){
           for(let j=0;j<12;j++){
             const a=j*.5236-clock*3;
@@ -13877,13 +14429,15 @@ function createSwarmView(scene,floor=()=>0){
         }
       }else{
         const pitch=atan2(u.y-.154-u.ty,max(.1,r))-.108*m.kick;
-        put(nozzle,0xffffff,u.x,u.y-.154,u.z,1,1,1,yaw,0,pitch);
+        put(nozzle,0xffffff,u.x,u.y-.154,u.z,1,1,1,yaw,m.bank+hit,pitch);
         const w=u.stage?.143:.071;
         put(sparks,orange,u.x+.55*nx*cos(pitch),u.y-.154-.55*sin(pitch),u.z+.55*nz*cos(pitch),w,w,w,yaw,PI/4,pitch);
         if(u.stage===2)burn(u,yaw,nx,nz);
       }
     }
     for(const m of all){
+      const g=m.geometry;
+      if(g.userData.profile)g.setDrawRange(0,detail?g.index.count:g.userData.profile);
       m.visible=!!m.count;
       if(m.visible&&m.frustumCulled)m.computeBoundingSphere();
       if(m.visible)for(const attr of [m.instanceMatrix,m.instanceColor]){
@@ -13916,8 +14470,9 @@ return {STAMP_BRAIN};
 // --- stamp.js ---
 const {createStamp,validStamp}=(()=>{
 
-// The warning fixes the only place where a hit is legal. The small policy
-// chooses a virtual pursuit point, never a velocity, root transform or hit.
+// The network targets the next stride. In Werk 09 this is an ordinary
+// pursuit, not a lane attack. Only the distinct jet leap keeps its warning.
+// Archived forge training still scores the original fixed-lane policy.
 const LEAD=1.6, RUN=2.65, HALF=3.35, REAR=1.75;
 const cap=(n,lo=-1,hi=1)=>Math.max(lo,Math.min(hi,n));
 const round=v=>Math.round(v*1000)/1000||0;
@@ -13963,11 +14518,59 @@ function contact(pose,p){
   }
   return false;
 }
+// A standing or crouching player occupies the same vertical interval as
+// the movement controller. Test the actual struts as swept pin segments.
+function touchesLink(p,top,a,b,r){
+  const u=b.x-a.x,v=b.z-a.z,w=b.y-a.y;
+  let lo=0,hi=1;
+  if(Math.abs(w)<1e-8){
+    if(a.y<p.y-r||a.y>top+r)return false;
+  }else{
+    const first=(p.y-r-a.y)/w,last=(top+r-a.y)/w;
+    lo=Math.max(0,Math.min(first,last));hi=Math.min(1,Math.max(first,last));
+    if(lo>hi)return false;
+  }
+  const along=cap(((p.x-a.x)*u+(p.z-a.z)*v)/Math.max(1e-10,u*u+v*v),lo,hi);
+  const x=a.x+along*u-p.x,z=a.z+along*v-p.z;
+  return x*x+z*z<=(r+.33)**2;
+}
+function touchPoint(pose,p){
+  const b=pose.body,top=p.y+((p.eye??1.62)<1.32?1.16:1.8);
+  const d2=(p.x-b.x)**2+(p.z-b.z)**2;
+  if(d2>7.1**2)return;
+  // Match the separation distance of raidview.collide, including its
+  // roundoff. Otherwise standing flush against the shell would never hit.
+  if(d2<2.195**2&&p.y<=b.y+1.6&&top>=b.y-1.6)return b;
+  for(const {base,knee,foot} of pose.legs){
+    if(touchesLink(p,top,base,base,.54))return base;
+    if(touchesLink(p,top,knee,knee,.48))return knee;
+    if(touchesLink(p,top,foot,foot,.39))return foot;
+    if(touchesLink(p,top,base,knee,.295)||touchesLink(p,top,knee,foot,.25))return knee;
+  }
+}
 function createStamp(arena,count=1,weights=STAMP_BRAIN){
   const warned=new Map(),hit=new Set(),floor=arena.floor||(()=>0);
+  const lastTouch=new Map();
   let cast,rest,serial;
+  // One independent cooldown per living player. Adjacent pins never stack.
+  function contacts(t,pose,players,hurt){
+    if(pose.dormant||pose.phase!==1||!pose.body.hp)return;
+    for(const p of players){
+      if(p.hp<=0||p.protected)continue;
+      if(cast?.jet&&hit.has(p.id)){
+        lastTouch.set(p.id,{life:p.life,t});continue;
+      }
+      const last=lastTouch.get(p.id);
+      if(last&&last.life===p.life&&t-last.t<.85-1e-7)continue;
+      const at=touchPoint(pose,p);
+      if(at){
+        lastTouch.set(p.id,{life:p.life,t});
+        hurt(p.id,8,'Trampeln',at);
+      }
+    }
+  }
   function reset(){
-    rest=4.65;serial=0;cast=null;warned.clear();hit.clear();
+    rest=4.65;serial=0;cast=null;warned.clear();hit.clear();lastTouch.clear();
   }
   function finish(){
     rest=10.4+(1-cast.pressure)*2.1;cast=null;
@@ -13992,6 +14595,9 @@ function createStamp(arena,count=1,weights=STAMP_BRAIN){
     const to=point(x,floor(x,z),z);
     cast={from,to,dx,dz,len,jet,duration,t:-duration,id:focus.id,lock:{x:focus.x,y:focus.y,z:focus.z},
       flank:cap(order?.flank??0),pressure:cap(order?.pressure??.5,0,1)};
+    if(arena.factory&&!jet){
+      cast.pursuit=true;cast.t=0;cast.duration=1.08;return;
+    }
     serial++;
     for(const p of players)warned.set(p.id,p.life);
   }
@@ -14018,7 +14624,11 @@ function createStamp(arena,count=1,weights=STAMP_BRAIN){
         const forward=.85*(jet.pressure*2-1),side=.49*jet.flank;
         ignite([dx*forward+dz*side,.635+.11*jet.height,dz*forward-dx*side]);
       }
-      if(cast.t>=RUN-1e-8)return finish();
+      if(cast.t>=(cast.pursuit?cast.duration:RUN)-1e-8)return finish();
+    }
+    if(cast.pursuit){
+      const target=players.find(p=>p.id===cast.id)||cast.lock;
+      return pursue(weights,cast,pose,target,n);
     }
     if(cast.jet&&cast.t>=.30&&pose.body.vy<0)cast.descending=true;
     if(cast.descending&&pose.body.contacts&&!cast.landed)cast.landed=cast.t;
@@ -14041,12 +14651,12 @@ function createStamp(arena,count=1,weights=STAMP_BRAIN){
     return pursue(weights,cast,pose,target,n);
   }
   function state(){
-    if(!cast)return idle(serial);
+    if(!cast||cast.pursuit)return idle(serial);
     const {from,to,t,duration,jet}=cast;
     return {active:true,serial,from,to,t:round(t),duration,jet,remaining:round(Math.max(0,-t)),
       end:RUN,half:HALF,rear:REAR,label:jet?jetLabel:label,hint:jet?jetHint:hint};
   }
-  reset();return {step,state,reset};
+  reset();return {step,state,reset,contacts};
 }
 function validStamp(s){
   if(typeof s?.active!=='boolean'||!Number.isSafeInteger(s.serial)||s.serial<0)return false;
@@ -14763,6 +15373,7 @@ function createRushers(arena,count=1,weights=RUSHER_BRAIN){
     for(let i=0;i<slots;i++){
       const u=units[i],c=pilots[i];
       u.blast=max(0,u.blast-dt);u.flash=max(0,u.flash-6*dt);
+      if(u.recoil>0)u.recoil-=dt;
       // A shot resolves before the fuse, even on its very last tick.
       if(!u.hp){
         if(c.live){c.live=false;c.wait=9;c.lives.clear();u.warn=0}
@@ -15794,7 +16405,8 @@ function createRaid(arena,count=1,policy,houndTiming){
   arena.setTerrain?.(0);
   const plant=arena.factory&&!arena.exhibit;
   const feedback=plant&&policy?.motion===undefined?MOTION_FEEDBACK:policy?.motion;
-  const rig=createArgosPhysics(scaleFor(count),RUNNER,arena.floor,17.4,feedback),pose=rig.pose,b=pose.body;
+  const reactorBoxes=arena.factory?arena.boxes.filter(box=>box.z0<22):[];
+  const rig=createArgosPhysics(scaleFor(count),RUNNER,arena.floor,17.4,feedback,reactorBoxes),pose=rig.pose,b=pose.body;
   const reactorWalls=arena.boxes.filter(box=>box.y1>=3.7&&box.z0<22);
   const swarm=createSwarm(arena,count),stamp=createStamp(arena,count,policy?.pursue??CHASE);
   const anticipation=plant&&arena.anticipation;
@@ -15813,8 +16425,9 @@ function createRaid(arena,count=1,policy,houndTiming){
   equip(pose,swarm.units,dogs?.units||createHoundUnits(),spheres.units);
   const deploy=plant&&createReinforcement(arena,pose,count);
   const parts=argosRegions(pose),tempest=createTempest(arena.boxes);
-  const hunt=createHunt(arena,rig,stamp,tempest,policy?.hunt??(plant?REACTOR_HUNT:undefined),policy?policy.calibration:CALIBRATION);
+  const hunt=createHunt(arena,rig,stamp,tempest,policy?.hunt??(plant?HUNTER_V32:undefined),policy?policy.calibration:CALIBRATION);
   const rotation=new T.Quaternion(),angles=new T.Euler(),dock=[];
+  const resolveFlight=reactorBoxes.length?createAirContact(pose,reactorBoxes):null;
   let ascent=null,powered=true;
   if(plant)flightParts(pose,parts);
   // Preview skips the first deployment delay only. Commands, motor and
@@ -15836,7 +16449,7 @@ function createRaid(arena,count=1,policy,houndTiming){
       dock.push(new V().copy(l.foot).sub(b).applyQuaternion(rotation));
     }
     rig.reconstruct();
-    ascent=createRotors(b,arena.floor);
+    ascent=createRotors(b,arena.floor,undefined,false,undefined,resolveFlight);
     pose.rpm=ascent.rpm;
     flightParts(pose,parts);
   }
@@ -15846,7 +16459,7 @@ function createRaid(arena,count=1,policy,houndTiming){
     const order=p&&readCommand('air',b,p,elapsed);
     const power=powered&&b.hp>0?Math.max(0,Math.min(1,(pose.fold-.35)*2)):0;
     ascent.step(dt,order?flyingGoal(b,order):null,power);
-    if(plant)separatePlant(b,reactorWalls,1.64);
+    if(resolveFlight)resolveFlight();
     // Release world anchors on take-off. Keep the six folded assemblies
     // in the chassis frame, even when a jet jump triggers the transition.
     rotation.setFromEuler(angles.set(b.pitch,b.yaw,b.roll,'YXZ'));
@@ -15939,6 +16552,7 @@ function createRaid(arena,count=1,policy,houndTiming){
     if(plant&&!ascent){
       separatePlant(b,reactorWalls,1.64);
       rig.reconstruct();
+      if(!preview)stamp.contacts(elapsed,pose,fighters,hurt);
     }
     attack=tempest.state();pose.charge=Math.max(attack.charge,core.charge);
   }
@@ -16114,11 +16728,13 @@ function validRaid(data){
   if(s.kind==='wind')return vec(s.dir,2)&&Array.isArray(s.lanes)&&s.lanes.length<=3&&s.lanes.every(v=>vec(v,3));
   return true;
 }
-function raidReplica(n,floor){
+function raidReplica(n,floor,boxes=[]){
   // Read-only reconstruction for guests. No neural or attack simulation.
-  const rig=createArgosPhysics(scaleFor(n),null,floor),pose=rig.pose,b=pose.body;
+  const reactorBoxes=floor?.factory?boxes.filter(b=>b.z0<22):[];
+  const rig=createArgosPhysics(scaleFor(n),null,floor,17.4,null,reactorBoxes),pose=rig.pose,b=pose.body;
   equip(pose,createSwarmUnits(),createHoundUnits(),createRusherUnits());
   const parts=argosRegions(pose);
+  const resolveFlight=reactorBoxes.length?createAirContact(pose,reactorBoxes):null;
   let first=true;
   function read({a,spell,air,drones,hounds,rushers,plant,pulse},dt){
     pose.dormant=plant===0;
@@ -16146,6 +16762,7 @@ function raidReplica(n,floor){
     readRushers(pose.rushers,rushers,f===1?0:dt);
     if(air){
       pose.fold=air[0];
+      if(resolveFlight)resolveFlight();
       b.failed=0;
       for(let i=0;i<4;i++){
         pose.rpm[i]=air[i+1];pose.hubs[i].hp=air[i+5];
@@ -16379,10 +16996,10 @@ const {createDamageMeter}=(()=>{
 // loss, a revive and weapon changes. Do not mix in the end-of-run bonus.
 function createDamageMeter(){
   const hist=new Map();
-  let next=-1,time=-1,rows=[];
-  function clear(){hist.clear();time=next=-1;rows=[]}
+  let next=-1,time=-1,rows=[],carry=false;
+  function clear(restored=false){hist.clear();time=next=-1;rows=[];carry=restored}
   function update(t,players,me,solo){
-    if(t<time)clear();
+    if(t<time)clear(true);
     if(t<next)return rows;
     time=t;next=t+.095;
     const present=new Set();
@@ -16393,7 +17010,7 @@ function createDamageMeter(){
       const n=p.k||0,own=!players||p.id===me;
       let s=hist.get(p.id);
       if(!s||s.name!==p.name||s.total>n){
-        s={name:p.name,events:[],sum:0,total:players&&t>1?n:0};
+        s={name:p.name,events:[],sum:0,total:carry||players&&t>1?n:0};
         hist.set(p.id,s);
       }
       if(n>s.total){
@@ -16403,6 +17020,7 @@ function createDamageMeter(){
       while(s.events.length&&s.events[0].t<=t-5)s.sum-=s.events.shift().delta;
       rows.push({id:p.id,name:own?'Du':p.name,own,total:n,dps:Math.round(s.sum/5)});
     }
+    carry=false;
     for(const id of hist.keys())if(!present.has(id))hist.delete(id);
     return rows.sort((a,b)=>b.total-a.total||a.id-b.id);
   }
@@ -16502,8 +17120,8 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     return fuse;
   }
   let encounter,replica,down=0,landed,mask=0,phase=0,footDelay=0;
-  function reset(coop,tour=false){
-    numbers.reset();sightings.clear();meter.clear();effects.clear?.();
+  function reset(coop,tour=false,restored=false){
+    numbers.reset();sightings.clear();meter.clear(restored);effects.clear?.();
     demo='';dummy.visible=false;coreFX.reset();balls.reset();airFire.reset();
     silkFX.reset();path.reset();flock.update([],0);previous.fill(0);airborne=false;bladeTick=0;
     model.reset();weather.reset();down=0;landed=undefined;mask=phase=footDelay=0;
@@ -16532,7 +17150,7 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     if(net){
       if(net.gates)arena.setGates(net.gates);
       arena.setTerrain?.(net.a[1],player);
-      replica??=raidReplica(net.a[0],arena.floor);
+      replica??=raidReplica(net.a[0],arena.floor,arena.boxes);
       replica.read(net,dt);ctrl=replica;spell=net.spell;elapsed=net.a[1];
     }
     if(!ctrl)return;
@@ -16561,7 +17179,7 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     const silk=net?net.silk:ctrl.silk;
     silkFX.update(silk,stamp,pose,dt);
     path.update(stamp?.active?stamp:{active:false},pose,dt);
-    flock.update(pose.units,dt);
+    flock.update(pose.units,dt,camera);
     camera.getWorldDirection(aim);
     let warning=null;
     for(const [i,u] of pose.units.entries()){
@@ -16693,8 +17311,7 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     return down>=1.55;
   }
   function collide(){
-    // Capsule against the solid reactor. Touch is harmless. Attacks are
-    // ALWAYS announced by the encounter before they can hurt anyone.
+    // The local capsule prevents clipping. The simulation owns contact damage.
     const b=stats.raid.pose?.body,p=player.position;
     if(!b||b.hp<=0||p.y>b.y+1.6||p.y+player.eyeHeight+.3<b.y-1.6)return;
     const dx=p.x-b.x,dz=p.z-b.z,len=Math.hypot(dx,dz);
@@ -16824,8 +17441,50 @@ function createRescue(seats,boxes,restore){
 return {RESCUE_MS,RETURN_MS,canHelp,nearestFallen,restOnFloor,createRescue};
 })();
 
+// --- checkpoint.js ---
+const {FIELD_HEAL,FIELD_HEAL_MS,REGROUP_MS,useMedkit,checkpointAt,checkpointOrigin,openPrevious,checkpointGear}=(()=>{
+
+
+// The simulation owns these clocks. A full-health key press never consumes
+// a charge. An interrupted or duplicated packet cannot spend a second one.
+const FIELD_HEAL=50;
+const FIELD_HEAL_MS=25000;
+const REGROUP_MS=3200;
+function useMedkit(p,ms){
+  if(!(p.hp>0&&p.hp<100)||p.healReady>ms)return 0;
+  const amount=Math.min(100-p.hp,FIELD_HEAL);
+  p.hp+=amount;p.healReady=ms+FIELD_HEAL_MS;
+  return amount;
+}
+
+// Capture the furthest reachable entrance, even if a player then retreats.
+// A partly raised shutter uses the same clearance as the host movement test.
+function checkpointAt(hall,z,gates){
+  if(!Number.isFinite(z))return hall;
+  const sector=factorySector(z);
+  while(hall<sector&&gates[hall]>=0&&gates[hall]<=.69)hall++;
+  return hall;
+}
+function checkpointOrigin(arena,sector,id=0,solo=false){
+  if(!sector)return solo?arena.soloStart:arena.spawns[id%arena.spawns.length];
+  const h=arena.halls[sector],offset=solo?0:(id%3-1)*1.48;
+  const z=(sector===5?19.9:h.z+29)-(solo?0:Math.floor(id/3)*1.22);
+  return [h.entry+offset,sector===5?arena.floor(h.entry+offset,z):0,z,0];
+}
+function openPrevious(arena,encounter,sector){
+  for(let i=0;i<sector;i++)encounter.gates[i]=0;
+  arena.setGates(encounter.gates);
+}
+function checkpointGear(id,rounds,score){
+  return {id,rounds:Math.max(WEAPONS[id].mag,rounds),score};
+}
+
+return {FIELD_HEAL,FIELD_HEAL_MS,REGROUP_MS,useMedkit,checkpointAt,checkpointOrigin,openPrevious,checkpointGear};
+})();
+
 // --- referee.js ---
 const {FRAGS,START_SECONDS,SEATS,callSign,createReferee}=(()=>{
+
 
 
 
@@ -16874,6 +17533,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
   let lastBotTick=0,nextBotTick=0;
   const bots=new Map();
   let raid=null,raidAt=0,endedAt=null,rescue=null;
+  let checkpoint=0,regroupAt=0;
   let arenaId='skyport',wingReady=0;
   const fields=new Map(),embers=createEmbers();
   const ordnance={
@@ -16949,7 +17609,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     rescue?.cancel(p.id);
     p.learnUntil=0;
     arena?.anticipation?.discard(p.id);
-    p.savedBy=null;
+    p.savedBy=null;p.returned=false;
     p.orbit=null;p.repairAt=0;
     p.guardUntil=0;p.tornado=null;p.cut=null;p.hasteUntil=0;p.thrustUntil=0;
     p.jet=null;
@@ -16961,19 +17621,18 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     raid=map.id==='forge'?createRaid(map,seats.size):null;
     rescue=map.factory?createRescue(seats,map.boxes,revive):null;
     if(raid)arenaId='forge';
-    raidAt=0;endedAt=null;
+    raidAt=0;endedAt=null;checkpoint=0;regroupAt=0;
     fields.clear();embers.clear();wingReady=0;
     arena=map;packs.reset(arena);gravity.reset(arena,now());round++;phase='countdown';startsAt=now()+START_SECONDS*1000;winner=-1;
     history.length=drops.length=0;missiles.clear();grenades.clear();
     for(const p of seats.values()){
       cancel(p);
-      Object.assign(p,{wingUntil:0,boostReady:0,k:0,d:0,life:0,storm:null,hole:null,pull:null,hp:100,armor:50,active:false,paused:false,respawn:0,shield:0,weapon:'pistol',ready:0});
+      Object.assign(p,{wingUntil:0,boostReady:0,k:0,d:0,life:0,healReady:0,entry:null,storm:null,hole:null,pull:null,hp:100,armor:50,active:false,paused:false,respawn:0,shield:0,weapon:'pistol',ready:0});
     }
     for(const id of bots.keys())bots.set(id,createBotPlayer(arena,random));
     lastBotTick=nextBotTick=0;
     if(arena.factory){
-      for(const item of FACTORY_GUNS)drops.push({weapon:item,next:0});
-      for(const _ of arena.ammoPads)drops.push({weapon:'ammo',next:0});
+      supplyFactory();
       return true;
     }
     let bag=[];
@@ -16983,23 +17642,43 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     }
     return true;
   }
+  function supplyFactory(){
+    drops.length=0;
+    for(const item of FACTORY_GUNS)drops.push({weapon:item,next:0});
+    for(const _ of arena.ammoPads)drops.push({weapon:'ammo',next:0});
+  }
+  function book(p){p.entry=checkpointGear(p.weapon,p.rounds,p.k)}
+  function restartRoom(t){
+    // Wipes restore the whole encounter from the same blueprint. No projectiles,
+    // target locks or lag-compensation frames cross into a new attempt.
+    regroupAt=0;history.length=0;missiles.clear();grenades.clear();
+    raid=createRaid(arena,seats.size);raidAt=t;
+    openPrevious(arena,raid,checkpoint);
+    packs.reset(arena);supplyFactory();
+    rescue=createRescue(seats,arena.boxes,revive);
+    for(const p of seats.values())if(p.active){
+      const paused=p.paused,gear=p.entry;
+      spawn(p,t);
+      Object.assign(p,{paused,healReady:0,shield:t+2250,returned:true});
+      if(gear)Object.assign(p,{weapon:gear.id,rounds:gear.rounds,k:gear.score});
+    }
+  }
   function spawn(p,t){
     cancel(p);p.belt.reset();
     const rivals=Array.from(seats.values()).filter(o=>o!==p&&o.active&&o.hp>0);
     const rank=([x,y,z])=>Math.min(36,...rivals.map(q=>Math.hypot(x-q.x,y-q.y,z-q.z)))+random()*5;
     const choices=arena.spawns.map(point=>({point,value:rank(point)})).sort((a,b)=>b.value-a.value);
     let origin=arena.spawns[p.id%arena.spawns.length];
-    if(arena.factory){
-      const front=Math.min(...rivals.map(q=>q.z));
-      const dz=(p.id%3-1)*1.48;
-      const sector=factorySector(front),hall=arena.halls[sector];
-      if(sector===5)origin=[dz,0,20,0];
-      else if(sector>0)origin=[hall.entry+dz,0,hall.z+29,0];
-    }
+    const returning=arena.factory&&p.life>0;
+    const gun=p.weapon,stock=p.rounds;
+    if(arena.factory)origin=checkpointOrigin(arena,checkpoint,p.id);
     const [x,y,z,facing]=arena.factory?origin:raid&&!p.life?arena.spawns[(2*p.id)%arena.spawns.length]:choices[0].point;
     const yaw=arena.factory?0:raid?Math.atan2(x-raid.pose.body.x,z-raid.pose.body.z):facing;
     Object.assign(p,{x,y,z,yaw,pitch:0,eye:1.62,life:++lifeCounter,wingUntil:0,pull:null,active:true,paused:false,
       hp:100,armor:50,respawn:0,shield:t+1800,weapon:'pistol',rounds:arena.factory?WEAPONS.pistol.mag+carryReserve(WEAPONS.pistol,true):0,canFire:t+130,lastMove:t});
+    if(returning){
+      p.weapon=gun;p.rounds=stock;p.returned=true;
+    }else if(arena.factory)book(p);
   }
   function revive(p,helper,t){
     // Keep gun, remaining rounds and belt. A new life invalidates attacks
@@ -17037,7 +17716,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     if(arena.factory&&(drops[i].weapon==='ammo'||drops[i].weapon===p.weapon)){
       const w=WEAPONS[p.weapon],item=drops[i].weapon;
       const gain=item==='ammo'?CRATE_ROUNDS[p.weapon]:w.mag+carryReserve(w,true);
-      const amount=Math.min(gain,w.mag+w.reserve-p.rounds);
+      const amount=Math.min(gain,factoryCapacity(w)-p.rounds);
       if(amount<=0)return !!opened;
       p.rounds+=amount;drops[i]={weapon:null,previous:item,next:t+(item==='ammo'?18000:16500)};
       emit({type:'ammo',id:p.id,weapon:p.weapon,amount,life:p.life,round});return true;
@@ -17143,6 +17822,14 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       return;
     }
     if(!squad.length)return;
+    if(arena.factory){
+      if(regroupAt){
+        if(t>=regroupAt)restartRoom(t);
+        return;
+      }
+      const next=checkpointAt(checkpoint,Math.min(...living.map(p=>p.z)),raid.gates);
+      if(next>checkpoint){checkpoint=next;for(const p of squad)book(p)}
+    }
     const participants=living.map(p=>({id:p.id,life:p.life,x:p.x,y:p.y,z:p.z,eye:p.eye,hp:p.hp,protected:p.shield>t,
       learn:!p.paused&&!p.bot&&p.learnUntil>t}));
     raid.step(dt,participants,(id,amount,attack,origin=raid.pose.body)=>{
@@ -17162,7 +17849,12 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       p.x+=dx;p.y+=dy;p.z+=dz;
       sum[0]+=dx;sum[1]+=dy;sum[2]+=dz;
     });
-    if(!squad.some(p=>p.hp)){phase='result';winner=-1}
+    if(!squad.some(p=>p.hp)){
+      if(!arena.factory){phase='result';winner=-1;return}
+      regroupAt=t+REGROUP_MS;
+      missiles.clear();grenades.clear();
+      for(const p of squad)p.respawn=regroupAt;
+    }
   }
   function resolve(p,hits,from,end,impact,t,skill,serial){
     const result=[];
@@ -17405,7 +18097,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     }
     if(msg.type!=='pose'&&msg.type!=='take'||p.castUntil&&t>=p.castUntil){gravity.advance(t);if(phase==='live')advanceFlights(t);if(phase==='live')powers(t)}
     if(p.castUntil&&msg.type!=='pose')return false;
-    if(phase!=='live'||p.flight||p.paused||!p.hp||!['pose','fire','take','ability','slash','cannon','boost','spikes','grenade'].includes(msg.type)||!move(p,msg.pose,t,msg.frame))return false;
+    if(phase!=='live'||p.flight||p.paused||!p.hp||!['pose','fire','take','ability','slash','cannon','boost','spikes','grenade','medkit'].includes(msg.type)||!move(p,msg.pose,t,msg.frame))return false;
     if(msg.type==='pose'){
       rescue?.hold(p,msg.aid,t);
       // Only a valid, recent pose for this life can opt its own sender in.
@@ -17419,7 +18111,13 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     return action(p,msg,t);
   }
   function action(p,msg,t){
-    if(raid&&(endedAt!==null||!['fire','take','grenade'].includes(msg.type)))return false;
+    if(raid&&(endedAt!==null||regroupAt||!['fire','take','grenade','medkit'].includes(msg.type)))return false;
+    if(msg.type==='medkit'){
+      if(!arena.factory)return false;
+      const amount=useMedkit(p,t);
+      if(!amount)return false;
+      emit({type:'heal',id:p.id,round,life:p.life,amount});return true;
+    }
     if(msg.type==='grenade')return lob(p,t);
     if(msg.type==='boost'){
       if(p.kit!=='flux'||p.boostReady>t)return false;
@@ -17481,7 +18179,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     if(phase==='live'){
       if(rescue&&endedAt===null)rescue.step(t);
       const hasAlly=!rescue||Array.from(seats.values()).some(p=>p.active&&p.hp>0);
-      for(const p of seats.values())if(hasAlly&&p.active&&!p.paused&&p.hp===0&&t>=p.respawn)spawn(p,t);
+      for(const p of seats.values())if(!regroupAt&&hasAlly&&p.active&&!p.paused&&p.hp===0&&t>=p.respawn)spawn(p,t);
       for(const d of drops)if(!d.weapon&&t>=d.next)d.weapon=arena.factory?d.previous:choose(ids.filter(i=>i!==d.previous));
       if(raid)advanceRaid(t);else runBots(t);
     }
@@ -17491,6 +18189,14 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     if(phase==='live'){
       const perks=extra.perks={ms:Math.floor(t-startsAt),slow:0};
       rescue?.pack(perks);
+      if(arena.factory){
+        perks.checkpoint=checkpoint;
+        if(regroupAt)perks.regroup=Math.max(1,Math.ceil(regroupAt-t));
+        for(const p of seats.values()){
+          if(p.healReady>t)(perks.medkits??=[]).push([p.id,Math.ceil(p.healReady-t)]);
+          if(p.returned&&p.hp)(perks.returned??=[]).push([p.id,p.rounds]);
+        }
+      }
       const bound=extra.raid?.silk;
       if(bound?.id!==undefined){
         const p=seats.get(bound.id);
@@ -17564,7 +18270,8 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-31-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const version='rf-arenas-32-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -17646,7 +18353,12 @@ function isExtras(s,bounds){
   return (w===undefined||Array.isArray(w)&&[1,3].includes(w.length)&&w.every(Number.isSafeInteger)&&w[0]>=0&&w[0]<=18000&&
     (w.length===1||isId(w[1])&&w[2]>=0&&w[2]<=4000))&&
     (d===undefined||d&&Number.isSafeInteger(d.ms)&&d.ms>=0&&Number.isInteger(d.slow)&&d.slow>=0&&d.slow<64&&
-      timers(d.boosts,5000)&&timers(d.haste,2000)&&aid(d.aid,RESCUE_MS)&&aid(d.saved,255)&&
+      timers(d.boosts,5000)&&timers(d.haste,2000)&&aid(d.aid,RESCUE_MS)&&aid(d.saved,1680)&&
+      (d.medkits===undefined||!!s.raid&&timers(d.medkits,FIELD_HEAL_MS))&&
+      (d.checkpoint===undefined||!!s.raid&&Number.isInteger(d.checkpoint)&&d.checkpoint>=0&&d.checkpoint<=5)&&
+      (d.regroup===undefined||!!s.raid&&Number.isInteger(d.regroup)&&d.regroup>0&&d.regroup<=REGROUP_MS)&&
+      (d.returned===undefined||!!s.raid&&Array.isArray(d.returned)&&d.returned.length<=SEATS.length&&d.returned.every(r=>
+        Array.isArray(r)&&r.length===2&&isId(r[0])&&Number.isInteger(r[1])&&r[1]>=0&&r[1]<=1680))&&
       (d.regen===undefined||Number.isInteger(d.regen)&&d.regen>=0&&d.regen<64)&&
       (d.orbits===undefined||Array.isArray(d.orbits)&&d.orbits.length<=SEATS.length&&d.orbits.every(r=>
         Array.isArray(r)&&r.length===5&&isId(r[0])&&Math.abs(r[1])<=6284&&
@@ -17683,7 +18395,7 @@ function isEvent(m,state){
       Array.isArray(a)&&a.length>=8&&a.length<=64&&a.length%4===0&&a[3]===0&&
       a.every((v,i)=>Number.isFinite(v)&&(i%4===3?Number.isInteger(v)&&v<=300&&(i===3||a[i-4]<v):Math.abs(v)<50));
   }
-  if(m.type==='ammo')return state.arena==='forge'&&isGun(m.weapon)&&Number.isSafeInteger(m.life)&&Number.isInteger(m.amount)&&m.amount>0&&m.amount<=100;
+  if(m.type==='ammo')return state.arena==='forge'&&isGun(m.weapon)&&Number.isSafeInteger(m.life)&&Number.isInteger(m.amount)&&m.amount>0&&m.amount<=factoryCapacity(WEAPONS[m.weapon]);
   if(m.type==='pick')return isGun(m.weapon);
   if(m.type==='void'||m.type==='flight'||m.type==='storm'||m.type==='cast')return Number.isSafeInteger(m.life)&&isPoint(m.from);
   if(m.type==='heal')return Number.isInteger(m.life)&&Number.isInteger(m.amount)&&m.amount>0&&m.amount<healthLimit(state.players.find(p=>p.id===m.id)||{});
@@ -19770,6 +20482,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:32,title:'Stahlflügel',label:'Werk 09 · Solo & Koop',color:'#87efd2',items:[
+    ['Heilung mit F','F gibt dir bis zu 50 LP zurück. Nach 25 Sekunden ist die Heilung wieder bereit. Feuere mit der Maus oder mit X. Deine Waffen haben achtmal so viel Munition und stoßen deutlich weniger zurück.'],
+    ['Kontrollpunkte','Starte nach dem Tod direkt am Eingang der erreichten Halle. Im Koop hilft E Gefallenen auf. Ist das ganze Team am Boden, beginnt ihr die Halle gemeinsam neu.'],
+    ['Drohnen','Achte auf die neuen Waffensysteme und kürzeren Angriffe. Beschädige die Rotoren, damit die Drohnen absacken und am Boden Schaden nehmen. Drohnen und Argos haben im simulierten Gefecht trainiert.'],
+    ['Argos','Die Beine und die Flugrotoren weichen Kisten aus. Halte Abstand zur laufenden Spinne. Körper und Beine verletzen dich bei Berührung ohne Vorwarnung. Der Jetsprung bleibt angekündigt.']
+  ]},
   {id:31,title:'Gegenfeuer',label:'Alle Arenen · Werk 09',color:'#88edd9',items:[
     ['Doppelte Ausdauer','Die bisherigen Patrouillen in den Hallen haben doppelt so viele LP. Ihr neues neuronales Netz reagiert auf Treffer und knappe Fehlschüsse.'],
     ['Drei neue Gegner','Weiche der Lichtlanze seitlich aus, verlasse den gelben Mörserkreis und springe über den violetten Bodenimpuls.'],
@@ -19908,7 +20626,7 @@ const lobbyHTML=`
     <div id="rf-raidBrief" hidden>
       <b>Argos &nbsp; / &nbsp; Werk 09</b>
       <p>Bis zu 34 Gegner in fünf Hallen. Nehmt mit E in Halle 1 eine Waffe und in Halle 2 Munition. Abschüsse öffnen die Tore in Halle 3 und 5 schneller.</p>
-      <p>Haltet neben Gefallenen 2,2 s lang E. Sie behalten ihre Waffen. Ohne Hilfe kehren sie nach 15 s mit einer Pistole zurück, solange jemand überlebt.</p>
+      <p>F heilt bis zu 50 LP alle 25 s. Haltet neben Gefallenen 2,2 s lang E. Ohne Hilfe kehren sie nach 15 s am Kontrollpunkt zurück. Fällt das ganze Team, startet dort die Gruppe neu.</p>
     </div>
     ${kitPanel('switch','Deine Klasse')}
     </div><div class="mp-players">
@@ -20149,6 +20867,7 @@ const {createMatch}=(()=>{
 
 
 
+
 const clamp=(x,l,h)=>Math.max(l,Math.min(x,h));
 const V=T.Vector3;
 function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticipation}){
@@ -20193,7 +20912,17 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   }
   const ray=new V(),offset=new V(),euler=new T.Euler(0,0,0,'YXZ');
   const MAX_PITCH=Math.PI/2-.022;
-  function reset(session=null,preview=false){
+  let checkpoint;
+  function retry(){
+    if(!finished||!raid||room||!checkpoint)return false;
+    reset(null,false,checkpoint);return true;
+  }
+  function saveEntry(index){
+    const w=stats.weapon;
+    checkpoint={index,...checkpointGear(w.id,w.ammo+w.reserve,stats.score)};
+    stats.checkpoint=index;stats.checkpointName=arena.halls[index].name;
+  }
+  function reset(session=null,preview=false,restore=null){
     if(room)room.onEvent=null;
     room=session;life=0;resumeDrake=false;nextPose=0;killName='';localFlight=null;
     patientId=null;stats.rescue=null;
@@ -20205,6 +20934,8 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     rangers.clear();voidView?.clear();fireView?.clear();fireTime=0;stats.gravity=stats.well=0;pullLeft.setScalar(0);pullDone.setScalar(0);twilight?.clear();pulse?.clear();stats.incoming=null;releaseCast=false;lastTick=0;
     Object.assign(stats,{multi:!!room,board:null,notice:'',goal:FRAGS,kit:'ace',flightAge:0,flightTime:0,startIn:0,go:0});
     finished=false;
+    checkpoint=null;
+    Object.assign(stats,{checkpoint:0,checkpointName:'',healReady:0,healWait:0});
     time=yaw=pitch=steps=padDelay=shake=lightShake=0;
     iframes=1.35;
     Object.assign(stats,{slow:false,wave:1,score:0,kills:0,hp:100,armor:50,countdown:0,speed:0,pickup:'',weapon:guns.reset()});
@@ -20215,7 +20946,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     grenades.clear();grenadeView?.clear();belt.reset();thrownAt=-1;
     Object.assign(stats,{grenades:GRENADE_LIMIT,grenadeWait:0,throwWait:0,guarding:false,throwLocked:false});
     if(raid){
-      previewAt=0;raid.reset(!!room,preview);stats.waves=1;
+      previewAt=0;raid.reset(!!room,preview,!!restore);stats.waves=1;
       pitch=preview?.061:-.046;camera.rotation.x=pitch;
     }
     if(room){
@@ -20223,6 +20954,18 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       loot.reset(i=>send('take',{i}));
       readWorld();
     }else{if(!preview&&!raid)bots.wave(1);loot.reset()}
+    if(raid&&!room&&!preview){
+      if(restore){
+        const {id,rounds,index,score}=restore;
+        openPrevious(arena,raid.encounter,index);
+        player.reset(...checkpointOrigin(arena,index,0,true));
+        player.liftTime=0;
+        camera.position.copy(player.position);camera.position.y+=player.eyeHeight;
+        guns.equip(id,rounds);stats.score=score;iframes=2.25;
+        raid.step(0);arena.update(0,camera.position);
+      }
+      saveEntry(restore?.index??0);
+    }
     if(!room)stats.enemies=raid?1:bots.bots.length;
     return stats;
   }
@@ -20406,6 +21149,12 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       stats.notice='Betrete Arena …';stats.hp=0;return false;
     }
     if(me.paused)return false;
+    if(raid){
+      const index=state.perks?.checkpoint??0;
+      if(index>stats.checkpoint)ui.toast('Kontrollpunkt  ·  '+arena.halls[index].name);
+      stats.checkpoint=index;stats.checkpointName=arena.halls[index].name;
+      stats.healWait=(state.perks?.medkits?.find(r=>r[0]===room.id)?.[1]||0)*.001;
+    }
     // A cast can take off and land entirely while the menu is open.
     // Resume at the host's safe landing even if we never saw the flight.
     if(resumeDrake&&me.hp&&me.life===life&&!me.flightTime&&!localFlight&&
@@ -20426,7 +21175,11 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       camera.fov=settings.fov;camera.updateProjectionMatrix();
       padDelay=nextPose=shake=lightShake=steps=0;killName='';
       const saved=raid&&state.perks?.saved?.find(row=>row[0]===room.id);
-      if(saved){
+      const returned=raid&&state.perks?.returned?.find(row=>row[0]===room.id);
+      if(returned){
+        guns.equip(me.weapon,returned[1]);player.liftTime=state.raid?.a[1]??0;
+        ui.toast('Zurück am Kontrollpunkt  ·  '+stats.checkpointName);sound('wave');
+      }else if(saved){
         guns.equip(me.weapon,saved[2]);
         const by=state.players.find(p=>p.id===saved[1]);
         ui.toast((by?.name||'Dein Team')+' hat dir aufgeholfen');sound('pick');
@@ -20682,6 +21435,11 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       }
       patientId=next;nextPose=0;
     }
+    if(perks?.regroup){
+      stats.rescue=null;
+      stats.notice='Kontrollpunkt  ·  '+stats.checkpointName+'  ·  '+Math.ceil(perks.regroup/1000)+' s';
+      patientId=null;return;
+    }
     stats.rescue=me.hp&&!other?null:{
       victim:!me.hp,active:!!(helper||active),fraction:(row?.[2]||0)/RESCUE_MS,
       seconds:Math.max(0,Math.ceil((other||me).respawn/1000)),
@@ -20738,6 +21496,11 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       marker(time,Math.max(0,wingReady-now));
     }
     if(room&&raid){
+      // A team wipe starts a fresh encounter without replacing the room.
+      // Reset interpolation and transient warnings on the first new frame.
+      if(room.state.raid?.a[1]<stats.raid.elapsed-.01){
+        raid.reset(true,false,true);missiles.clear();trails.clear();grenades.clear();grenadeView?.clear();
+      }
       raid.step(dt,room.state.raid);
       const me=room.state.players.find(p=>p.id===room.id);
       if(me?.active&&!me.paused){
@@ -20767,6 +21530,22 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       stats.weapon=guns.update(dt,{blocked:true,grounded:true});
       camera.rotation.set(pitch,yaw,0,'YXZ');
       updateRangers(dt);arena.update(time,camera.position);effects.step(dt);ui.update(stats);return;
+    }
+    if(raid){
+      if(!room)stats.healWait=Math.max(0,stats.healReady/1000-time);
+      if(input.healPressed&&stats.hp>0){
+        if(patientId!==null)ui.toast('Erst aufhelfen');
+        else if(stats.hp>=100)ui.toast('Leben voll');
+        else if(stats.healWait>0)ui.toast('Heilung in '+Math.ceil(stats.healWait)+' s');
+        else if(room){send('medkit');if(room.host)readWorld()}
+        else{
+          const n=useMedkit(stats,time*1000);
+          if(n){
+            stats.healWait=stats.healReady/1000-time;
+            ui.toast('+'+n+' Leben');sound('pick');
+          }
+        }
+      }
     }
     let heldAfterBlade=false;
     if(room&&!raid){
@@ -20858,6 +21637,12 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     }
     missiles.step(time*1000);grenades.step(time*1000);
     if(raid){
+      if(checkpoint&&stats.hp>0){
+        const index=checkpointAt(checkpoint.index,player.position.z,raid.encounter.gates);
+        if(index>checkpoint.index){
+          saveEntry(index);ui.toast('Kontrollpunkt  ·  '+stats.checkpointName);sound('pick',.6);
+        }
+      }
       const victory=raid.step(dt);
       effects.step(dt);arena.update(time,camera.position);updateSupplies(dt);
       stats.kills=stats.raid.destroyed;stats.speed=player.speed;
@@ -20947,7 +21732,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     for(const resource of resources)resource.dispose?.();
     if(room?.onEvent===event)room.onEvent=null;
   }
-  return {scene,arena,lighting,camera,bots,effects,guns,loot,stats,player,raid,reset,update,render,panorama,netPause,dispose,interact};
+  return {scene,arena,lighting,camera,bots,effects,guns,loot,stats,player,raid,reset,retry,update,render,panorama,netPause,dispose,interact};
 }
 
 return {createMatch};
@@ -20955,6 +21740,7 @@ return {createMatch};
 
 // --- ui.js ---
 const {DEFAULT_SETTINGS,createUI}=(()=>{
+
 
 
 
@@ -21026,6 +21812,7 @@ const helpActions = button('controls','keys','Steuerung') + button('options','ge
 const closeButton = `<button class="rf-square" type="button" data-action="close" aria-label="Schließen">${icon('close')}</button>`;
 const keys = [
  ['Bewegen', 'W', 'A', 'S', 'D'], ['Umsehen', 'Maus'], ['Feuern', 'Linksklick'],
+ ['Werk 09 · Heilen', 'F'], ['Werk 09 · Tastaturfeuer', 'X'],
  ['Granate werfen · Auto-Nachschub', 'G'], ['Anvisieren', 'Rechtsklick'], ['Nachladen', 'R'], ['Aufnehmen · Für Hilfe halten', 'E'],
  ['Springen · Nox hält für Schub', 'Leertaste'], ['Ducken', 'Shift'], ['Klassenfähigkeit', 'Q'],
  ['Flux · Dash nach vorn', 'W', 'W'], ['Ronin · Krähenfüße', 'Strg'], ['Rangliste', 'Tab'], ['Spielmenü · Klasse wechseln', 'Esc', 'P']
@@ -21072,6 +21859,7 @@ const template = `
      <svg id="rf-medArrow" viewBox="0 0 32 32" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16 1 29 28 16 22 3 28Z"/></svg>
    </div>
    ${vital('armor')}${vital('hp')}
+   <div id="rf-medkit" hidden><b>F</b><span>Heilung</span><strong id="rf-healLabel"></strong><i><em id="rf-healFill"></em></i></div>
   </div>
   <div id="rf-loadout">
    <div id="rf-grenade" aria-label="Granaten">
@@ -21128,7 +21916,7 @@ const template = `
    <section id="rf-end" hidden>
     <h1 id="rf-result"></h1>
     <div class="rf-report">${stat('score','Punkte')}${stat('wave','Welle')}${stat('kills','Abschüsse')}</div>
-    <div class="rf-actions">${button('start','restart','Neu spielen',true)}${button('menu','home','Hauptmenü')}</div>
+    <div class="rf-actions"><button class="rf-button rf-primary" type="button" id="rf-again" data-action="retry" hidden>${icon('restart')}<span id="rf-againName"></span></button><button type="button" class="rf-button rf-primary" id="rf-newRun" data-action="start">${icon('play')}<span id="rf-newRunText">Neu spielen</span></button>${button('menu','home','Hauptmenü')}</div>
    </section>
   </main>
   <button class="rf-square" type="button" data-action="volume" id="rf-sound"></button>
@@ -21186,7 +21974,7 @@ const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
 const pad = n => String(n).padStart(2,'0');
 
 const DEFAULT_SETTINGS=Object.freeze({volume:.65,sensitivity:.70,fov:78,quality:2,fps:false,shadows:true,damageMeter:true,pveLearning:false});
-function createUI({start,resume,menu,multi,settings,change,anticipation,guestRaid}) {
+function createUI({start,retry,resume,menu,multi,settings,change,anticipation,guestRaid}) {
  const root = document.createElement('div');
  root.id = 'rift-ui';
  root.innerHTML = template;
@@ -21294,7 +22082,7 @@ function createUI({start,resume,menu,multi,settings,change,anticipation,guestRai
   returnTo = null;
  }
  const actions = {
-  start, resume, menu, multi, controls:()=>open('controls'), options:()=>open('options'), close:()=>close(),
+  start, retry, resume, menu, multi, controls:()=>open('controls'), options:()=>open('options'), close:()=>close(),
   volume:()=>set({volume:opts.volume ? 0 : previousVolume})
  };
  root.addEventListener('click', event => {
@@ -21437,6 +22225,14 @@ function createUI({start,resume,menu,multi,settings,change,anticipation,guestRai
    if(key!==lastRank){lastRank=key;rankTable(el.table,s.board,s.localId,true)}
   }
   text('enemies',s.enemies||0);
+  hide('medkit',!s.raid||s.hp<=0);
+  if(s.raid&&s.hp>0){
+    const wait=s.healWait||0;
+    const state=wait>0?'cool':s.hp>=100?'full':'ready';
+    if(el.medkit.dataset.state!==state)el.medkit.dataset.state=state;
+    text('healLabel',wait>0?Math.ceil(wait)+' s':s.hp>=100?'Bereit':'+'+Math.min(FIELD_HEAL,100-s.hp)+' LP');
+    width('healFill',1-wait*1000/FIELD_HEAL_MS);
+  }
   const maxHP=healthLimit(s);
   const hp = clamp(Math.ceil(s.hp??maxHP),0,maxHP);
   const armor = clamp(Math.ceil(s.armor??0),0,100);
@@ -21538,6 +22334,11 @@ function createUI({start,resume,menu,multi,settings,change,anticipation,guestRai
   }
   text('pauseTitle',s?.multi?'Spielmenü':'Pause');
   text('leaveText',s?.multi?(s.localId===0?'Lobby schließen':'Lobby verlassen'):'Hauptmenü');
+  const again=next==='dead'&&!!s?.raid&&!s.multi&&!!s.checkpointName;
+  hide('again',!again);
+  if(again)text('againName','Ab '+s.checkpointName);
+  el.newRun.classList.toggle('rf-primary',!again);
+  text('newRunText',again?'Neuer Einsatz':'Neu spielen');
   hide('title',next !== 'menu'); hide('pause',next !== 'pause');
   hide('end',next !== 'won' && next !== 'dead');
   text('result',next==='won'?(s?.raid?'Argos besiegt':'Sieg'):'Ausgeschaltet');
@@ -26879,6 +27680,406 @@ function createBotPlayer(arena,random=Math.random,select=learnedAction){
 return {BOT_LEVELS,createBotPlayer};
 })();
 
+// --- argosphysics.js ---
+const {JOINT_ARMOR,predictMotion,createArgosPhysics}=(()=>{
+
+// Motor and jet commands come from the neural policies. Ground reactions
+// and the short burn are the only sources of propulsion. SI units.
+const H=1/120, R=4.23, LIMIT=12.35;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const unit=v=>clamp(v,-1,1);
+const xyz=()=>({x:0,y:0,z:0});
+function piece(metal,plate,hp,armor){
+  return {metal,plate,hp,maxHp:hp,armor,maxArmor:armor,flash:0};
+}
+const mass=p=>p.metal+(p.armor>0?p.plate:0);
+function controller(model){
+  const layers=model.sizes.slice(1).map((out,i)=>({
+    dims:model.sizes[i],out,w:Float32Array.from(model.tensors[i*2]),
+    bias:Float32Array.from(model.tensors[2*i+1]),buffer:new Float32Array(out)
+  }));
+  return input=>{
+    for(const l of layers){
+      const {buffer:b,out,w}=l;
+      b.set(l.bias);
+      for(let j=0,k=0;j<l.dims;j++){
+        const a=input[j];
+        for(let i=0;i<out;i++)b[i]+=w[k++]*a;
+      }
+      if(l!==layers[layers.length-1])for(let i=0;i<out;i++)b[i]=Math.tanh(b[i]);
+      input=b;
+    }
+    return input;
+  };
+}
+const flat=()=>0;
+const KEEL=1.46;
+// Rigid struts, measured between pin centres. Keep a little play at each
+// joint stop so the bend plane remains defined on take-off and landing.
+const THIGH=1.86, SHIN=2.45, FAR=THIGH+SHIN-.001, NEAR=SHIN-THIGH+.001;
+const JOINT_ARMOR={hip:145,hinge:105};
+// Predict horizontal displacement over the next 0.4 seconds in the frame
+// of the requested step. The first 11 channels are unchanged by mirroring.
+// The last six, including lateral drift, change sign.
+function predictMotion(weights,input,out){
+  let forward=0,side=0;
+  for(let i=0;i<weights.length;i+=19){
+    let axis=0,lateral=0;
+    for(let j=0;j<11;j++)axis+=weights[i+j]*input[j];
+    for(let j=11;j<17;j++)lateral+=weights[i+j]*input[j];
+    const l=Math.tanh(axis-lateral),r=Math.tanh(axis+lateral);
+    forward+=weights[i+17]*(r+l)*.5;side+=weights[i+18]*(r-l)*.5;
+  }
+  out[0]=forward;out[1]=side;
+  return out;
+}
+function createArgosPhysics(scale=1,model=ARGOS_BRAIN,floor=flat,limit=LIMIT,feedback=null){
+  const b={...piece(930,270,Math.round(3500*scale),Math.round(1380*scale)),x:0,y:2.86,z:-3,
+    yaw:0,pitch:0,roll:0,wp:0,wr:0,vx:0,vy:0,vz:0,omega:0,mass:0,contacts:0};
+  const jointScale=Math.sqrt(scale);
+  const legs=Array.from({length:6},(_,i)=>{
+    const a=Math.PI/6+i*Math.PI/3,sx=Math.sin(a),sz=Math.cos(a);
+    return {sx,sz,hip:piece(66,18,Math.round(115*jointScale),Math.round(JOINT_ARMOR.hip*jointScale)),
+      hinge:piece(36,12,Math.round(90*jointScale),Math.round(JOINT_ARMOR.hinge*jointScale)),
+      base:xyz(),knee:xyz(),foot:{x:R*sx,y:.065,z:R*sz-3},cycle:i%2?-1:1,contact:0,
+      dx:0,dz:0,reach:2.86,vx:0,vz:0,vl:0,motor:[0,0,0,0],power:0,sag:0,
+      ground:0,anchorX:0,anchorZ:0,level:0};
+  });
+  const pose={body:b,legs,flash:0,dead:false,charge:0,mode:0,landings:0,impact:0};
+  // Keep the unconstrained actuator positions separate. Projection of the
+  // visible feet between two 120 Hz ticks must never feed back into the gait.
+  const toes=legs.map(l=>({...l.foot}));
+  const live=l=>l.hip.hp>0&&l.hinge.hp>0;
+  let clockX=1,clockY=0,tick=0,debt=0,powered=true,age=0,rest=5,aloft=0,mode=0;
+  const predict=model&&controller(model),x=new Float32Array(27),choose=model&&controller(model.plan);
+  const obs=new Float32Array(16),read=model&&controller(model.tactics),features=new Float32Array(5);
+  const {min,max,sin,cos,hypot}=Math;
+  // Measure displacement between consecutive 40 Hz motor decisions, after
+  // collisions, not the commanded speed. Clear the trace across idle time.
+  let prevX,prevZ,travelX=0,travelZ=0;
+  const sense=new Float64Array(17),prediction=new Float64Array(2);
+  function correct(d,nx,nz,here,grip,n,cx,cz){
+    if(prevX!==undefined){
+      travelX+=.135*(clamp((b.x-prevX)*40,-14,14)-travelX);
+      travelZ+=.135*(clamp((b.z-prevZ)*40,-14,14)-travelZ);
+    }
+    prevX=b.x;prevZ=b.z;
+    const along=unit((travelX*nx+travelZ*nz)/6);
+    const drift=unit((travelX*nz-travelZ*nx)/6);
+    let left=0,right=0;
+    for(let i=1;i<=3;i++){
+      const px=b.x+1.6*i*nx,pz=b.z+1.6*i*nz;
+      left=max(left,floor(px-2.1*nz,pz+2.1*nx)-here);
+      right=max(right,floor(px+2.1*nz,pz-2.1*nx)-here);
+    }
+    sense[0]=1;sense[1]=x[2];sense[2]=along;sense[3]=x[1];
+    sense[4]=grip/6;sense[5]=(6-n)/4;sense[6]=obs[0];sense[7]=unit(left+right);
+    sense[8]=obs[6];sense[9]=obs[4];sense[10]=obs[5];
+    sense[11]=drift;sense[12]=x[0];sense[13]=x[7];sense[14]=unit(right-left);
+    sense[15]=unit((cx*x[1]-cz*x[0])/n);sense[16]=unit((b.vx*nz-b.vz*nx)/6);
+    if(typeof feedback==='function'){feedback(sense,b,nx,nz);return 1}
+    predictMotion(feedback.weights,sense,prediction);
+    const f=prediction[0],z=prediction[1],w=feedback.gains;
+    // The fitted readout offsets a predicted slip and varies step length
+    // and effort. It cannot change body position, speed, or contact forces.
+    const delta=clamp(w[0]*z+w[1]*x[0]+w[2]*sense[14],-.75,.75);
+    const c=cos(delta),s=sin(delta),side=x[0];
+    x[0]=side*c+x[1]*s;x[1]=x[1]*c-side*s;
+    x[2]=unit((d-8.3+clamp(w[3]+w[4]*f,-4,4))/6);
+    return 1+clamp(w[5]+w[6]*f+w[7]*obs[0],-.15,.15);
+  }
+  function weigh(){
+    let total=mass(b);
+    for(const leg of legs)total+=mass(leg.hip)+mass(leg.hinge);
+    b.mass=total;
+  }
+  // Score all live candidates and the three possible casts. The game rules
+  // still own cooldowns, area locks and the complete telegraph window.
+  function focus(players){
+    if(!read||!players.length)return null;
+    let high=-Infinity,best=null,logits;
+    for(const p of players){
+      const d=hypot(p.x-b.x,p.z-b.z);
+      let crowd=0;
+      for(const q of players)if(q!==p&&hypot(q.x-p.x,q.z-p.z)<7)crowd++;
+      features[0]=min(1,d/32);features[1]=min(1,p.y*.28);
+      features[2]=min(1,(p.speed||0)/9);features[3]=min(1,crowd*.5);features[4]=1-b.hp/b.maxHp;
+      const scores=read(features);
+      if(scores[0]>high){high=scores[0];best=p;logits=[scores[1],scores[2],scores[3]]}
+    }
+    return {target:best,logits};
+  }
+  function infer(target){
+    const c=cos(b.yaw),s=sin(b.yaw);
+    const tx=target.x-b.x,tz=target.z-b.z,d=max(.001,hypot(tx,tz)),nx=tx/d,nz=tz/d;
+    const here=floor(b.x,b.z);
+    let cx=0,cz=0,n=0,grip=0,support=0;
+    for(const l of legs){
+      if(!live(l))continue;
+      cx+=l.sx;cz+=l.sz;n++;if(l.contact>25)grip++;
+      const xx=l.sx*c+l.sz*s,zz=l.sz*c-l.sx*s;
+      const gx=b.x+R*xx,gz=b.z+R*zz;
+      l.ground=floor(gx,gz);support+=l.ground;
+      l.ahead=max(floor(gx+nx*1.35,gz+nz*1.35),floor(gx+nx*.65,gz+nz*.65));
+    }
+    if(!n||!predict)return;
+    const datum=(support+here*2)/(n+2);
+    // A fan of forward range measurements in target coordinates. No
+    // obstacle threshold or scripted jump decision is made here.
+    let top=here,dip=here;
+    for(let i=1;i<=9;i++)for(let j=-1;j<=1;j++){
+      const delta=floor(b.x+nx*i*.53-nz*j*.72,b.z+nz*i*.53+nx*j*.72);
+      top=max(top,delta);dip=min(dip,delta);
+    }
+    const r=model.recur;
+    const ax=clockX*r[0]+clockY*r[2],ay=clockX*r[1]+clockY*r[3],norm=hypot(ax,ay)||1;
+    clockX=ax/norm;clockY=ay/norm;
+    obs[0]=unit((top-here)/1.52);obs[1]=max(0,unit((floor(target.x,target.z)-here)/1.85));
+    obs[2]=unit((here-dip)/1.65);obs[3]=unit((d-7)/9);
+    obs[4]=unit((b.vx*nx+b.vz*nz)/6);obs[5]=unit(b.vy/7);
+    obs[6]=unit((b.y-datum-2.86)/1.45);obs[7]=grip/6;
+    obs[8]=(6-n)/5;obs[9]=min(1,rest/4.7);obs[10]=min(1,age);
+    for(let i=0;i<5;i++)obs[11+i]=+(mode===i);
+    const logits=choose(obs);
+    let next=0;
+    for(let i=1;i<5;i++)if(logits[i]>logits[next])next=i;
+    age=next===mode?age+.025:0;
+    pose.mode=mode=next;
+    rest=mode===2?0:rest+.025;
+    x[0]=nx*c-nz*s;x[1]=nz*c+nx*s;x[2]=unit((d-8.3)/6);
+    x[3]=(b.x*c-b.z*s)/LIMIT;x[4]=(b.z*c+b.x*s)/LIMIT;
+    x[5]=unit((b.vx*c-b.vz*s)/5);x[6]=unit((b.vz*c+b.vx*s)/5);x[7]=unit(b.omega);
+    x[8]=cx/n;x[9]=cz/n;x[10]=(6-n)/5;x[13]=unit((b.mass-1767)/225);
+    x[19]=obs[5];x[21]=obs[6];
+    for(let k=1;k<=4;k++)x[22+k]=+(mode===k);
+    const strideGain=feedback?correct(d,nx,nz,here,grip,n,cx,cz):1;
+    const w=model.adapt,g=model.balance;
+    const bearing=Math.atan2(x[0],x[1])/Math.PI;
+    for(const l of legs){
+      if(!live(l))continue;
+      x[11]=l.sx;x[12]=l.sz;x[14]=l.cycle*clockX;x[15]=l.cycle*clockY;
+      x[16]=unit((l.ground-datum)/1.45);x[17]=unit((l.ahead-l.ground)/1.5);
+      x[18]=unit((l.sx*b.roll-l.sz*b.pitch)*3);
+      x[20]=+(l.contact>25);x[22]=unit((l.sx*b.wr-l.sz*b.wp)*1.5);
+      const a=predict(x);
+      // Residual output layer calibrated by policy search on the actual rig.
+      const stride=w[0]*x[23]+w[1]*x[24]+w[2]*x[26];
+      // Phase-gated readout for asymmetric support. Fitted independently
+      // on broken limbs and off-axis goals, without changing intact gaits.
+      const loss=g&&mode===0?x[10]:0;
+      const turn=loss?loss*x[14]*(g[0]*bearing+g[1]*x[7]):0;
+      const widen=loss?g[2]*loss:0;
+      const trim=loss?loss*(g[3]+g[4]*x[18]+g[5]*x[15]+g[6]*(x[11]*x[8]+x[12]*x[9])):0;
+      l.motor[0]=clamp(a[0]*strideGain+stride*x[0]+turn*x[12]+widen*x[8],-2,2);
+      l.motor[1]=clamp(a[1]*strideGain+stride*x[1]-turn*x[11]+widen*x[9],-2,2);
+      l.motor[2]=clamp(a[2]+w[3]*x[23]+w[4]*x[24]+w[5]*x[26]+trim,0,4.35);
+      l.motor[3]=clamp(a[3],0,1);
+    }
+  }
+  // Solve a two-link chain for both the host and interpolated guests. A toe
+  // can lose its anchor to a jump, a moving deck or a wall correction. The
+  // old solver extended the shin to reach it, and moved just the knee up
+  // through a ledge. Project the toe first, then swing the knee on the
+  // circle formed by intersecting the two fixed-radius spheres.
+  function geometry(useMotors=false){
+    const c=cos(b.yaw),s=sin(b.yaw),cp=cos(b.pitch),sp=sin(b.pitch),cr=cos(b.roll),sr=sin(b.roll);
+    b.floor=floor(b.x,b.z);
+    for(let i=0;i<legs.length;i++){
+      const l=legs[i];
+      const a=l.base,k=l.knee,f=l.foot;
+      const xx=1.79*l.sx*cr+.17*sr,yy=1.79*l.sx*sr-.17*cr,zz=1.79*l.sz*cp+yy*sp;
+      a.x=b.x+xx*c+zz*s;a.z=b.z+zz*c-xx*s;a.y=b.y+yy*cp-1.79*l.sz*sp;
+      if(useMotors)Object.assign(f,toes[i]);
+      let base=floor(f.x,f.z);
+      f.y=max(f.y,base+.065);
+      let dx=f.x-a.x,dy=f.y-a.y,dz=f.z-a.z;
+      if(l.sag>0&&f.y<=base+.066){
+        // Valve stops keep enough slack to put an unpowered knee on the
+        // floor. Preserve contact while the chassis settles on its keel.
+        const rise=Math.abs(a.y-base-.49),span=hypot(dx,dz);
+        const limit=Math.sqrt(max(0,THIGH*THIGH-rise*rise))+Math.sqrt(SHIN*SHIN-.425**2);
+        const stop=FAR+(limit-FAR)*l.sag;
+        if(span>stop&&rise<THIGH){
+          dx*=stop/span;dz*=stop/span;f.x=a.x+dx;f.z=a.z+dz;
+          base=floor(f.x,f.z);f.y=max(f.y,base+.065);dy=f.y-a.y;
+        }
+      }
+      let d=hypot(dx,dy,dz);
+      if(d>FAR||d<NEAR){
+        if(d<1e-6){dx=l.sx*c+l.sz*s;dz=l.sz*c-l.sx*s;dy=0;d=1}
+        const ratio=clamp(d,NEAR,FAR)/d;
+        dx*=ratio;dy*=ratio;dz*=ratio;
+        // A tall press under a toe can be higher than the entire limb.
+        // Tuck the foot back to the last reachable ledge on the near side.
+        let t=1;
+        for(;;){
+          f.x=a.x+dx*t;f.z=a.z+dz*t;
+          base=floor(f.x,f.z);f.y=max(a.y+dy*t,base+.065);
+          d=hypot(f.x-a.x,f.y-a.y,f.z-a.z);
+          if(d<=FAR+1e-8&&d>=NEAR-1e-8)break;
+          if((t-=.0625)<=0){
+            f.x=b.x;f.z=b.z;base=b.floor;f.y=max(a.y-.8,base+.065);
+            d=hypot(f.x-a.x,f.y-a.y,f.z-a.z);break;
+          }
+        }
+        dx=f.x-a.x;dy=f.y-a.y;dz=f.z-a.z;
+      }
+      f.floor=base;
+      const hor=hypot(dx,dz);
+      const nx=hor>1e-8?dx/hor:l.sx*c+l.sz*s,nz=hor>1e-8?dz/hor:l.sz*c-l.sx*s;
+      const along=(d*d+THIGH*THIGH-SHIN*SHIN)/(2*d);
+      const radius=Math.sqrt(max(0,THIGH*THIGH-along*along));
+      const centreY=a.y+along*dy/d;
+      let bend=radius,side=0,out=(along*hor-bend*dy)/d;
+      if(l.sag>0){
+        const restHeight=floor(a.x+nx*out,a.z+nz*out)+.49;
+        const dropped=clamp((restHeight-centreY)*d/max(.0001,hor),-radius,radius);
+        bend+=(dropped-radius)*l.sag;
+        side=l.cycle*Math.sqrt(max(0,radius*radius-bend*bend));
+        out=(along*hor-bend*dy)/d;
+      }
+      k.x=a.x+nx*out+nz*side;k.z=a.z+nz*out-nx*side;
+      k.y=centreY+bend*hor/d;
+    }
+  }
+  // The gimballed booster passes through the centre of mass. Latch its
+  // vector for one fuel cell (36 fixed steps), independently of rendering.
+  let fuel=0,jet;
+  function ignite(vector){
+    if(fuel||!powered||!predict||!b.hp||!vector||!vector.every(Number.isFinite))return false;
+    const k=1/max(1,hypot(...vector));
+    jet=vector.map(v=>v*k*79100);fuel=36;
+    return true;
+  }
+  function substep(target){
+    weigh();
+    const enabled=powered&&predict&&b.hp>0&&target;
+    if(!enabled){prevX=prevZ=undefined;travelX=travelZ=0}
+    if(tick++%3===0&&enabled)infer(target);
+    const c=cos(b.yaw),s=sin(b.yaw);
+    let Fx=0,Fz=0,Fy=-9.81*b.mass,torque=0,inertia=mass(b)*1.5;
+    let pitchTorque=0,rollTorque=0,contacts=0;
+    const platform=floor(b.x,b.z);
+    for(let i=0;i<legs.length;i++){
+      const l=legs[i],hip=mass(l.hip),knee=mass(l.hinge),f=toes[i];
+      const ok=enabled&&live(l);
+      if(!ok)l.motor.fill(0);
+      // Zero activation means open hydraulic valves, including when the
+      // network is present but its outputs are zero. No passive load bearing.
+      const drive=l.motor[3];
+      l.power=drive>0?min(drive,l.power+H*(l.sag>.05?1.32:4)):0;
+      const power=l.power;
+      l.sag=clamp(l.sag+H*(drive>0?-4.5:2.55),0,1);
+      const mx=hip+knee*.52,my=knee+hip*.19;
+      const kx=power*50000,ky=power*36500;
+      const damp=1.86*Math.sqrt(kx*mx),vertical=1.85*Math.sqrt(ky*my);
+      if(power>0){
+        l.vx+=(kx*(l.motor[0]-l.dx)-l.vx*damp)*H/mx;
+        l.vz+=(kx*(l.motor[1]-l.dz)-l.vz*damp)*H/mx;
+        l.vl+=(ky*(l.motor[2]-l.reach)-l.vl*vertical)*H/my;
+      }else{
+        // Splay from an unpowered linkage under gravity, with joint stops.
+        const open=max(0,1.67-l.sx*l.dx-l.sz*l.dz);
+        l.vx+=H*(16*open*l.sx-5.3*l.vx);l.vz+=H*(16*open*l.sz-5.3*l.vz);
+        l.vl+=H*(9.81-2*l.vl);
+      }
+      l.vl=clamp(l.vl,-10,2+11*power**3);l.dx+=l.vx*H;l.dz+=l.vz*H;l.reach+=l.vl*H;
+      const lx=R*l.sx+l.dx,lz=R*l.sz+l.dz;
+      const rx=lx*c+lz*s,rz=lz*c-lx*s,wx=b.x+rx,wz=b.z+rz;
+      inertia+=hip*2.7**2+knee*(rx*rx+rz*rz);
+      const offset=lx*b.roll-lz*b.pitch;
+      const anchor=l.contact>0,ground=anchor?floor(l.anchorX,l.anchorZ):floor(wx,wz);
+      const depth=l.reach+ground-b.y-offset;
+      const gv=anchor?clamp((ground-l.level)/H,-2,2):0;
+      const speed=b.vy+lx*b.wr-lz*b.wp-gv;
+      l.level=ground;l.contact=0;
+      const load=power&&depth>=0?power*clamp(depth*49000-6800*speed+720*l.vl,0,18500*clamp((5.65-speed)*.29,0,1)):0;
+      if(load<=0){
+        // No thrust in free flight. The foot leaves its anchor continuously.
+        const rate=power?.28:.12;
+        f.x+=(wx-f.x)*rate;f.z+=(wz-f.z)*rate;
+        const contactY=floor(f.x,f.z);
+        if(!power&&l.reach>b.y+offset-contactY){
+          l.reach=b.y+offset-contactY;l.vl=0;
+        }
+        f.y=max(contactY,b.y+offset-l.reach)+.065;
+        continue;
+      }
+      if(!anchor){l.anchorX=wx;l.anchorZ=wz}
+      l.contact=load;contacts++;
+      Fy+=load;
+      // Static friction pins a toe until the shear limit is exceeded.
+      const vx=b.vx+c*l.vx+s*l.vz+rz*b.omega;
+      const vz=b.vz+c*l.vz-s*l.vx-rx*b.omega;
+      const spring=22500,ux=wx-l.anchorX,uz=wz-l.anchorZ;
+      let fx=-spring*ux-1650*vx,fz=-spring*uz-1650*vz;
+      const traction=min(1,1.18*load/max(1,hypot(fx,fz)));
+      fx*=traction;fz*=traction;
+      l.anchorX+=ux*(1-traction);l.anchorZ+=uz*(1-traction);
+      f.x=l.anchorX;f.z=l.anchorZ;f.y=floor(f.x,f.z)+.065;
+      Fx+=fx;Fz+=fz;torque+=rz*fx-rx*fz;
+      pitchTorque+=-lz*load-(c*fz+s*fx)*1.6;
+      rollTorque+=lx*load+(c*fx-s*fz)*1.6;
+    }
+    if(!enabled||!legs.some(l=>l.power>0))fuel=0;
+    if(fuel>0){
+      Fx+=jet[0];Fy+=jet[1];Fz+=jet[2];fuel--;
+    }
+    const angular=b.mass*6.45;
+    b.contacts=contacts;
+    if(!contacts)aloft+=H;
+    else{
+      if(aloft>.36&&b.vy< -2.35){pose.landings++;pose.impact=-b.vy}
+      aloft=0;
+    }
+    b.vy+=Fy*H/b.mass;b.y+=b.vy*H;
+    const bottom=b.y<platform+KEEL;
+    if(bottom){b.y=platform+KEEL;b.vy=max(0,b.vy);aloft=0}
+    const drag=bottom?9:contacts?.41:.035;
+    b.vx+=(Fx/b.mass-drag*b.vx)*H;b.vz+=(Fz/b.mass-drag*b.vz)*H;
+    b.omega+=(torque/inertia-(bottom?10:contacts?1.04:.08)*b.omega)*H;
+    const resist=bottom?18:contacts?6.2:1.55;
+    b.wp+=(pitchTorque/angular-resist*b.wp-(bottom?110*b.pitch:0))*H;
+    b.wr+=(rollTorque/angular-resist*b.wr-(bottom?110*b.roll:0))*H;
+    b.pitch=clamp(b.pitch+b.wp*H,-.33,.33);
+    b.roll=clamp(b.roll+b.wr*H,-.33,.33);
+    if(Math.abs(b.pitch)>=.33)b.wp=0;
+    if(Math.abs(b.roll)>=.33)b.wr=0;
+    b.yaw+=b.omega*H;
+    const xx=b.x+b.vx*H,zz=b.z+b.vz*H;
+    // The keel cannot teleport up an impassable riser.
+    if(floor(xx,b.z)>b.y-KEEL+.04)b.vx=0;else b.x=xx;
+    if(floor(b.x,zz)>b.y-KEEL+.04)b.vz=0;else b.z=zz;
+    const dist=hypot(b.x,b.z);
+    if(dist>limit){
+      const nx=b.x/dist,nz=b.z/dist,into=max(0,nx*b.vx+nz*b.vz);
+      b.x=nx*limit;b.z=nz*limit;b.vx-=into*nx;b.vz-=into*nz;
+    }
+  }
+  function step(dt,target){
+    debt+=dt;
+    while(debt+1e-10>=H){substep(target);debt-=H}
+    geometry(true);
+    b.flash=max(0,b.flash-dt*5);
+    for(const l of legs){
+      l.hip.flash=max(0,l.hip.flash-dt*5);
+      l.hinge.flash=max(0,l.hinge.flash-dt*5);
+    }
+    pose.dead=b.hp<=0;pose.flash=b.flash;
+    return pose;
+  }
+  function setPower(on){
+    powered=!!on;mode=pose.mode=age=tick=0;
+    if(!powered)fuel=0;
+    if(!powered)for(const l of legs)l.motor.fill(0);
+  }
+  weigh();geometry();
+  return {pose,step,focus,setPower,ignite,get fuel(){return fuel},reconstruct(){weigh();geometry()}};
+}
+
+return {JOINT_ARMOR,predictMotion,createArgosPhysics};
+})();
+
 // --- airframe.js ---
 const {AIR_ARMS,droneBounds,airBounds,attachAircraft}=(()=>{
 
@@ -27477,6 +28678,147 @@ function createArgos(scene,floor=()=>0){
 return {createArgos};
 })();
 
+// --- rotors.js ---
+const {createRotors}=(()=>{
+
+
+// Four rotors at (+x,+z), (-x,+z), (-x,-z), (+x,-z), in body space.
+// The body carries its actual mass, velocities and orientation across take-off.
+const RH=1/120;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const flat=()=>0;
+function createRotors(body,floor=flat,model=ROTOR_BRAIN,small=false,recovery=RECOVERY){
+  const feedback=recovery?.[small?'small':'large'];
+  const b=body,w=small?model?.small:model?.large;
+  // An absent or erased policy must not arm the ESCs. A midpoint in the
+  // signed neural throttle range is not an ESC disarm instruction.
+  const armed=w?.length===18&&w.every(Number.isFinite)&&w.some(v=>v!==0);
+  const {min,max,sqrt,cos,sin,tanh,atan2,abs}=Math;
+  const limit=small?(floor.factory?Infinity:21):17,keel=small?.35:1.46,cap=small?.97:.76;
+  const kg=small?8:1850,arm=small?.26:2.45,axis=small?.065:3.38,yawAxis=small?.115:5.8;
+  const maxN=kg*9.81*(small?3.2:2.85)/4,spin=small?.102:1.46;
+  const lag=1-Math.exp(-RH/(small?.033:.076));
+  const rpm=[0,0,0,0],command=[0,0,0,0],thrust=[0,0,0,0];
+  let debt=0,tick=0,tx,tz,ux=0,uz=0;
+  for(const key of ['vx','vy','vz','pitch','roll','yaw','wp','wr','omega'])b[key]??=0;
+  if(!(b.mass>0))b.mass=kg;
+  // Sparse MLP. Lateral and longitudinal branches share weights by symmetry.
+  // Signed ties on the four motor outputs encode the X frame. The evolvable
+  // weights include all gains, motor bias and the target velocity response.
+  function infer(g,c,s){
+    const dx=g.x-b.x,dz=g.z-b.z;
+    const ex=c*dx-s*dz,ez=s*dx+c*dz,vx=c*b.vx-s*b.vz,vz=s*b.vx+c*b.vz;
+    const heading=Number.isFinite(g.yaw)?g.yaw-b.yaw:dx*dx+dz*dz>.64?atan2(ex,ez):0;
+    const yaw=atan2(sin(heading),cos(heading));
+    const a=thrust[0],d=thrust[1],e=thrust[2],f=thrust[3];
+    const tilt=1-cos(b.pitch)*cos(b.roll);
+    // Short-range altimeter array on the interceptors. A ledge stays
+    // observable even after a collision has cancelled horizontal speed.
+    let proximity;
+    if(small){
+      let terrain=floor(b.x,b.z);
+      const n=1/max(.01,sqrt(dx*dx+dz*dz));
+      for(let j=1;j<=6;j++){
+        const d=min(1,j*.68*n);
+        terrain=max(terrain,floor(b.x+d*dx,b.z+d*dz));
+        if(d===1)break;
+      }
+      proximity=max(0,terrain+keel+.55-g.y);
+    }else proximity=max(0,floor(b.x+.26*b.vx,b.z+.26*b.vz)+keel-b.y+.25);
+    let lift=.5+.5*tanh(w[0]+w[1]*(g.y-b.y)+w[2]*b.vy+w[3]*tilt+
+      w[4]*(b.mass/kg-1)+w[5]*proximity+w[6]*(a+d+e+f)*.25);
+    let turn=.145*tanh(w[7]*yaw+w[8]*b.omega);
+    const hx=tanh(w[9]*ex+w[10]*vx+w[11]*(c*ux-s*uz));
+    const hz=tanh(w[9]*ez+w[10]*vz+w[11]*(s*ux+c*uz));
+    let x=.235*tanh(w[12]*hx-w[13]*b.roll-w[14]*b.wr+w[15]*(d+e-a-f)+w[16]*b.omega*b.pitch+w[17]*b.omega*vz);
+    let z=.235*tanh(w[12]*hz+w[13]*b.pitch+w[14]*b.wp+w[15]*(e+f-a-d)+w[16]*b.omega*b.roll-w[17]*b.omega*vx);
+    // The availability sensors are expressed in the same X-frame basis as
+    // the original four outputs. The learned residuals vanish on a healthy
+    // craft. No stabilizer, free yaw reset or extra thrust after a failure.
+    if(feedback&&b.failed){
+      const m=b.failed,i=m&1,j=m>>1&1,k=m>>2&1,l=m>>3&1;
+      const n=i+j+k+l,sign=i-j+k-l,mx=i-j-k+l,mz=i+j-k-l;
+      const r=feedback;
+      const sum=x*mx+z*mz,spin=sign*b.omega;
+      const corr=r[4]+r[5]*sum+r[6]*spin+r[7]*(lift-.35)+r[8]*(n-1);
+      const mix=r[9]+r[10]*(n-1);
+      x=mix*x+mx*corr+r[11]*b.omega*hz+r[12]*b.omega*b.pitch;
+      z=mix*z+mz*corr-r[11]*b.omega*hx+r[12]*b.omega*b.roll;
+      turn=r[13]*turn+sign*(r[14]+r[15]*(lift-.35)+r[16]*sum)+r[17]*b.omega;
+      lift=clamp(r[0]+r[1]*lift+r[2]*tilt+r[3]*(n-1),0,1.3);
+    }
+    command[0]=sqrt(clamp(lift-x-z+turn,0,1));
+    command[1]=sqrt(clamp(lift+x-z-turn,0,1));
+    command[2]=sqrt(clamp(lift+x+z+turn,0,1));
+    command[3]=sqrt(clamp(lift-x+z-turn,0,1));
+  }
+  function physics(g,power){
+    const c=cos(b.yaw),s=sin(b.yaw);
+    if(armed&&g&&power>0){if(tick++%3===0)infer(g,c,s)}
+    else {command.fill(0);tick=0}
+    for(let i=0;i<4;i++){
+      if(b.failed&(1<<i)){rpm[i]=thrust[i]=0;continue}
+      rpm[i]+=lag*(command[i]*power-rpm[i]);thrust[i]=rpm[i]*rpm[i];
+    }
+    const a=thrust[0],d=thrust[1],e=thrust[2],f=thrust[3],newton=maxN/b.mass;
+    const lift=newton*(a+d+e+f),lever=newton*arm/axis;
+    // Thrust acts along body +Y, never along a target or velocity vector.
+    // Pitch, roll and yaw use damped principal-axis torques. No autolevel.
+    const pitch=cos(b.pitch),roll=cos(b.roll),x=-sin(b.roll),z=sin(b.pitch)*roll;
+    const damping=small?1.95:1.3;
+    b.wp+=RH*(lever*(e+f-a-d)-damping*b.wp);
+    b.wr+=RH*(lever*(a+f-d-e)-damping*b.wr);
+    b.omega+=RH*(newton*spin/yawAxis*(a+e-d-f)-1.4*b.omega);
+    b.pitch=clamp(b.pitch+RH*b.wp,-cap,cap);
+    b.roll=clamp(b.roll+RH*b.wr,-cap,cap);
+    if(abs(b.pitch)>=cap)b.wp=0;
+    if(abs(b.roll)>=cap)b.wr=0;
+    b.yaw+=RH*b.omega;
+    const drag=(small?.19:.23)+.053*sqrt(b.vx*b.vx+b.vz*b.vz);
+    b.vx+=RH*(lift*(x*c+z*s)-drag*b.vx);
+    b.vz+=RH*(lift*(z*c-x*s)-drag*b.vz);
+    b.vy+=RH*(lift*roll*pitch-9.81-(.21+.047*abs(b.vy))*b.vy);
+    b.y+=RH*b.vy;
+    const px=b.x+RH*b.vx,pz=b.z+RH*b.vz;
+    if(floor(px,b.z)>b.y-keel+.06)b.vx=0;else b.x=px;
+    if(floor(b.x,pz)>b.y-keel+.06)b.vz=0;else b.z=pz;
+    const r2=b.x*b.x+b.z*b.z;
+    if(r2>limit*limit){
+      const r=sqrt(r2),nx=b.x/r,nz=b.z/r,v=max(0,b.vx*nx+b.vz*nz);
+      b.x=nx*limit;b.z=nz*limit;b.vx-=nx*v;b.vz-=nz*v;
+    }
+    b.floor=floor(b.x,b.z);
+    const ground=b.floor+keel;
+    b.contacts=+(b.y<=ground);
+    if(b.contacts){
+      b.y=ground;b.vy=max(0,b.vy);b.vx*=.93;b.vz*=.93;
+      b.wp-=RH*(12*b.wp+75*b.pitch);b.wr-=RH*(12*b.wr+75*b.roll);
+    }
+    if(b.y>14){b.y=14;b.vy=min(0,b.vy)}
+  }
+  function step(dt,target,power=1){
+    if(!(dt>0&&Number.isFinite(dt)))return b;
+    if(target&&!(Number.isFinite(target.x)&&Number.isFinite(target.y)&&Number.isFinite(target.z)))target=null;
+    if(target){
+      const k=1-Math.exp(-8*dt);
+      // Estimate target motion from observations. A new waypoint resets it.
+      const ax=target.x-tx,az=target.z-tz;
+      if(tx!==undefined&&ax*ax+az*az<400*dt*dt){
+        ux+=k*(ax/dt-ux);uz+=k*(az/dt-uz);
+      }else ux=uz=0;
+      tx=target.x;tz=target.z;
+    }else{tx=tz=undefined;ux=uz=0}
+    debt+=dt;
+    power=Number.isFinite(power)?clamp(power,0,1):0;
+    while(debt+1e-10>=RH){physics(target,power);debt-=RH}
+    return b;
+  }
+  return {step,rpm};
+}
+
+return {createRotors};
+})();
+
 // --- swarm.js ---
 const {SWARM_STRIDE,SWARM_CAPACITY,createSwarmUnits,createSwarm,validSwarm,readSwarm}=(()=>{
 
@@ -28031,6 +29373,155 @@ function createSwarmView(scene,floor=()=>0){
 }
 
 return {createSwarmView};
+})();
+
+// --- stamp.js ---
+const {createStamp,validStamp}=(()=>{
+
+// The warning fixes the only place where a hit is legal. The small policy
+// chooses a virtual pursuit point, never a velocity, root transform or hit.
+const LEAD=1.6, RUN=2.65, HALF=3.35, REAR=1.75;
+const cap=(n,lo=-1,hi=1)=>Math.max(lo,Math.min(hi,n));
+const round=v=>Math.round(v*1000)/1000||0;
+const point=(x,y,z)=>[round(x),round(y),round(z)];
+const label='Stahlstampede',hint='Seitlich aus der Spur';
+const jetLabel='Jetsprung',jetHint='Rote Landebahn verlassen';
+const idle=serial=>({active:false,serial,label:'',hint:'',remaining:0,duration:0,t:0,end:0});
+function stance(pose){
+  return pose.legs.reduce((n,l)=>n+(l.hip.hp>0&&l.hinge.hp>0),0);
+}
+// Both lateral orientations share the same 8 → 4 → 2 network weights.
+// Average forward intent and subtract sideways intent for mirror symmetry.
+function pursue(w,cast,pose,target,n){
+  const b=pose.body,{dx,dz,from,t,pressure,flank}=cast;
+  const rx=b.x-from[0],rz=b.z-from[2];
+  const ax=target.x-from[0],az=target.z-from[2];
+  const across=rx*dz-rz*dx;
+  const ahead=cap(((ax-rx)*dx+(az-rz)*dz)/10);
+  const side=cap((ax*dz-az*dx-across)/HALF);
+  const lead=cap((b.vx*dx+b.vz*dz)/5), drift=cap((b.vx*dz-b.vz*dx)/3);
+  const phase=cap(t/cast.duration), drive=cap(pressure*2-1),loss=(6-n)/4;
+  let forward=w[44],turn=0;
+  for(let k=0;k<4;k++){
+    const j=k*11;
+    const axis=w[j]+w[j+1]*ahead+w[j+2]*lead+w[j+3]*phase+w[j+4]*drive+w[j+5]*loss;
+    const lateral=w[j+6]*side+w[j+7]*drift+w[j+8]*flank;
+    const right=Math.tanh(axis+lateral),left=Math.tanh(axis-lateral);
+    forward+=w[j+9]*(right+left)*.5;
+    turn+=w[j+10]*(right-left)*.5;
+  }
+  const stride=8.25+9.25*Math.tanh(forward),shift=10*Math.tanh(turn);
+  return {x:b.x+dx*stride+dz*shift,y:target.y,z:b.z+dz*stride-dx*shift};
+}
+
+function contact(pose,p){
+  const b=pose.body;
+  if(Math.hypot(b.vx,b.vz)>.8 && b.y-1.6<=p.y+1.8 && b.y+1.6>=p.y &&
+     Math.hypot(p.x-b.x,p.z-b.z)<=2.31)return true;
+  for(const leg of pose.legs){
+    if(leg.contact<150||!leg.hip.hp||!leg.hinge.hp)continue;
+    const f=leg.foot;
+    if(p.y<=f.y+.66 && p.y+1.8>=f.y && Math.hypot(f.x-p.x,f.z-p.z)<1.17)return true;
+  }
+  return false;
+}
+function createStamp(arena,count=1,weights=STAMP_BRAIN){
+  const warned=new Map(),hit=new Set(),floor=arena.floor||(()=>0);
+  let cast,rest,serial;
+  function reset(){
+    rest=4.65;serial=0;cast=null;warned.clear();hit.clear();
+  }
+  function finish(){
+    rest=10.4+(1-cast.pressure)*2.1;cast=null;
+    warned.clear();hit.clear();return null;
+  }
+  function start(body,players,order){
+    const dist=p=>Math.hypot(p.x-body.x,p.z-body.z);
+    const liveOrder=order?.action;
+    const chosen=players.find(p=>p.id===order?.target?.id);
+    const focus=chosen&&(liveOrder||dist(chosen)<13.4)?chosen:players.reduce((a,p)=>dist(a)<dist(p)?a:p);
+    const jet=liveOrder==='jet',duration=liveOrder?(jet?1.05:.86):LEAD;
+    const delay=liveOrder?(jet?1.13+1.1*(order.boost??order).lead:.61+.62*order.lead):0;
+    const ax=focus.x+(focus.vx||0)*delay-body.x,az=focus.z+(focus.vz||0)*delay-body.z;
+    const distance=Math.hypot(ax,az);
+    // Do not trap the normal spell rotation in a pursuit across the map.
+    if(!liveOrder&&distance>15){rest=.4;return}
+    const dx=distance>.01?ax/distance:Math.sin(body.yaw);
+    const dz=distance>.01?az/distance:Math.cos(body.yaw);
+    const len=cap(distance+4.4,9,liveOrder?21:16);
+    const from=point(body.x,floor(body.x,body.z),body.z);
+    const x=from[0]+len*dx,z=from[2]+len*dz;
+    const to=point(x,floor(x,z),z);
+    cast={from,to,dx,dz,len,jet,duration,t:-duration,id:focus.id,lock:{x:focus.x,y:focus.y,z:focus.z},
+      flank:cap(order?.flank??0),pressure:cap(order?.pressure??.5,0,1)};
+    serial++;
+    for(const p of players)warned.set(p.id,p.life);
+  }
+  function step(dt,pose,players,hurt,order,ignite){
+    if(!pose.body.hp||!players.length){if(cast)finish();return null}
+    if(!(dt>0&&Number.isFinite(dt)))return null;
+    const n=stance(pose);
+    if(n<2){if(cast)finish();return null}
+    if(!cast){
+      if(!order?.action&&(rest-=dt)>1e-8)return null;
+      start(pose.body,players,order);
+      if(!cast)return null;
+    }else{
+      const before=cast.t;
+      cast.t+=dt;
+      if(Math.abs(cast.t)<1e-8)cast.t=0;
+      if(cast.jet&&before<0&&cast.t>=0&&ignite){
+        const b=pose.body,p=order.target,jet=order.boost??order;
+        const ahead=.51+.59*jet.lead;
+        const x=p.x+(p.vx||0)*ahead-b.x,z=p.z+(p.vz||0)*ahead-b.z;
+        const n=Math.max(.01,Math.hypot(x,z)),dx=x/n,dz=z/n;
+        // Signed longitudinal authority lets the network brake an
+        // approach that would carry the chassis past a close target.
+        const forward=.85*(jet.pressure*2-1),side=.49*jet.flank;
+        ignite([dx*forward+dz*side,.635+.11*jet.height,dz*forward-dx*side]);
+      }
+      if(cast.t>=RUN-1e-8)return finish();
+    }
+    if(cast.jet&&cast.t>=.30&&pose.body.vy<0)cast.descending=true;
+    if(cast.descending&&pose.body.contacts&&!cast.landed)cast.landed=cast.t;
+    const {dx,dz,len,from}=cast;
+    let target=cast.lock;
+    for(const p of players){
+      if(!warned.has(p.id)||warned.get(p.id)!==p.life)continue;
+      const x=p.x-from[0],z=p.z-from[2],d=x*dx+z*dz;
+      if(d< -REAR||d>len||Math.abs(x*dz-z*dx)>HALF)continue;
+      if(p.id===cast.id)target=p;
+      if(cast.t<0||cast.jet&&!cast.descending||hit.has(p.id))continue;
+      // The first loaded stride can also crush underneath the footprint.
+      // No damage beyond the lane or to a player jumping over that contact.
+      const impact=cast.landed&&cast.t-cast.landed<.14&&p.y<floor(p.x,p.z)+.68&&
+        Math.hypot(pose.body.x-p.x,pose.body.z-p.z)<=HALF;
+      if(!impact&&!contact(pose,p))continue;
+      hit.add(p.id);
+      hurt(p.id,38,cast.jet?jetLabel:label);
+    }
+    return pursue(weights,cast,pose,target,n);
+  }
+  function state(){
+    if(!cast)return idle(serial);
+    const {from,to,t,duration,jet}=cast;
+    return {active:true,serial,from,to,t:round(t),duration,jet,remaining:round(Math.max(0,-t)),
+      end:RUN,half:HALF,rear:REAR,label:jet?jetLabel:label,hint:jet?jetHint:hint};
+  }
+  reset();return {step,state,reset};
+}
+function validStamp(s){
+  if(typeof s?.active!=='boolean'||!Number.isSafeInteger(s.serial)||s.serial<0)return false;
+  if(!s.active)return s.label===''&&s.hint===''&&s.t===0&&s.duration===0&&s.remaining===0&&s.end===0;
+  const vec=a=>Array.isArray(a)&&a.length===3&&a.every(v=>Number.isFinite(v)&&Math.abs(v)<44);
+  if(!vec(s.from)||!vec(s.to))return false;
+  const len=Math.hypot(s.to[0]-s.from[0],s.to[2]-s.from[2]);
+  return len>=8.99&&len<=21.01&&typeof s.jet==='boolean'&&s.label===(s.jet?jetLabel:label)&&s.hint===(s.jet?jetHint:hint)&&s.half===HALF&&s.rear===REAR&&
+    (s.jet?s.duration===1.05:[LEAD,.86].includes(s.duration))&&s.end===RUN&&Number.isFinite(s.t)&&s.t>=-s.duration&&s.t<=RUN&&
+    s.remaining===Math.max(0,-s.t);
+}
+
+return {createStamp,validStamp};
 })();
 
 // --- reactor.js ---
@@ -31871,7 +33362,7 @@ const {runComparison}=(()=>{
 // The standalone build injects an isolated version of the original renderer.
 // Both versions get the same context, resolution, seed, fixed timestep, lens
 // and camera poses. Keep the renderer on-screen to avoid background throttling.
-async function runComparison(v30,v31,q){
+async function runComparison(v30,v32,q){
   const noop=()=>{},raf=()=>new Promise(r=>requestAnimationFrame(r));
   const size=[1280,720],aspect=size[0]/size[1],seed=17319;
   const jobs=[['canyon','Brücke',true],['canyon','Verladehof'],['forge','Reaktor'],['canyon','Einsatzteam',true,true],['forge','Patrouille',true,false,true],['market','Brunnen'],['skyport','Flugdeck']];
@@ -31892,7 +33383,7 @@ async function runComparison(v30,v31,q){
   @media(max-width:680px){#rf-lab section{grid-template-columns:1fr}}
   </style><div><header>RIFTFALL &nbsp; / &nbsp; WERKSTATT <a href="#">Zurück zum Spiel</a></header>
    <h1>Grafikvergleich</h1>
-   <p>Version 30 und 31 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
+   <p>Version 30 und 32 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
    <div role="status"></div><progress max="${jobs.length*2}" value="0"></progress><section></section>
    <p>Gemessen werden sichtbare Browserframes der Kamerafahrt, einschließlich Schatten und Waffe in der Egoansicht. Die Bildwiederholrate des Bildschirms kann den Wert begrenzen. Die Patrouille zeigt eine aktive PvE-Begegnung mit einem Simulationsschritt pro Bild. Argos bewegt sich in der Reaktorvorschau. In den übrigen Szenen bleibt die Gegner-KI aus.</p></div>`;
   document.body.appendChild(page);
@@ -31915,11 +33406,11 @@ async function runComparison(v30,v31,q){
     };
     for(const [arenaId,view,fp,squad,patrol] of jobs){
       put(gallery,'h2',MAPS[arenaId]+' · '+view);
-      const builds=[[30,v30],[31,v31]];
+      const builds=[[30,v30],[32,v32]];
       for(let k=0;k<builds.length;k++){
         const [ver,{build,rangers}]=builds[k];
         let squadView;
-        const label='Version '+ver+(ver===31?' · '+quality:'');
+        const label='Version '+ver+(ver===32?' · '+quality:'');
         status.textContent='Messung '+(progress.value+1)+' von '+progress.max+' · '+view+' · '+label+' · Tab im Vordergrund lassen';
         const tile=put(gallery,'figure','');tile.appendChild(canvas);
         const description=put(tile,'figcaption',label);
@@ -32063,9 +33554,9 @@ const lockDialog=byId('lock-dialog'),lockAgain=byId('lock-again'),lockCancel=byI
 const locked=()=>document.pointerLockElement===canvas;
 let pendingLock=null,lockTimer,lockFocus,keyboardOnly=false;
 const keyboardStart=byId('lock-keys');
-const keys=new Set(),input={fire:false,aim:false,lookX:0,lookY:0,abilityPressed:false,jumpPressed:false,forwardPressed:false,spikesPressed:false,grenadePressed:false};
+const keys=new Set(),input={fire:false,aim:false,lookX:0,lookY:0,abilityPressed:false,jumpPressed:false,forwardPressed:false,spikesPressed:false,grenadePressed:false,healPressed:false};
 let clicked=false;
-const ui=createUI({start,resume,menu,multi:()=>lobby.open(),settings,change,anticipation,
+const ui=createUI({start,retry,resume,menu,multi:()=>lobby.open(),settings,change,anticipation,
   guestRaid:()=>lobby.session?.host===false?lobby.session.state?.raid:null});
 function returnMenu(){
   if(pendingLock||!lockDialog.hidden)cancelLock();
@@ -32129,7 +33620,7 @@ function size(){
 function release(){
   keys.clear();clicked=false;
   input.fire=input.aim=false;input.lookX=input.lookY=0;
-  input.abilityPressed=input.jumpPressed=input.forwardPressed=input.spikesPressed=input.grenadePressed=false;
+  input.abilityPressed=input.jumpPressed=input.forwardPressed=input.spikesPressed=input.grenadePressed=input.healPressed=false;
 }
 function setMode(m){
   if(m!=='playing'){anticipation.cut();anticipation.flush()}
@@ -32164,7 +33655,7 @@ function lockFailed(ticket,unsupported=false){
     : 'Klicke auf „Maus aktivieren“ und erlaube die Maussteuerung, falls dein Browser fragt. In einer Vorschau kann die Sperre blockiert sein. Öffne dann die heruntergeladene Datei direkt in Chrome.';
   lockAgain.hidden=unsupported;
   keyboardStart.hidden=(lobby.session?.state?.arena||ui.el.soloMap.dataset.map)!=='forge';
-  if(!keyboardStart.hidden)byId('lock-detail').textContent='Öffne das Spiel für die Maus direkt in Chrome. Du kannst den Boss auch mit der Tastatur bekämpfen. Bewege dich mit WASD, ziele mit den Pfeiltasten und schieße mit F. E nimmt Waffen und Munition auf, G wirft Granaten.';
+  if(!keyboardStart.hidden)byId('lock-detail').textContent='Öffne das Spiel für die Maus direkt in Chrome. Du kannst den Boss auch mit der Tastatur bekämpfen. Bewege dich mit WASD, ziele mit den Pfeiltasten und schieße mit X. F heilt dich, E nimmt Waffen und Munition auf, G wirft Granaten.';
   (unsupported?lockCancel:lockAgain).focus({preventScroll:true});
 }
 function lockGranted(ticket){
@@ -32172,23 +33663,29 @@ function lockGranted(ticket){
   if(document.hidden){cancelLock();return}
   enterGame(false);
 }
+let useCheckpoint=false;
+function retry(){
+  if(mode==='dead'&&match?.raid&&!lobby.session){useCheckpoint=true;requestGame()}
+}
 function enterGame(keysOnly){
   const fresh=mode!=='pause';
   closeLockDialog();
   const session=lobby.session;
+  const again=useCheckpoint&&mode==='dead'&&!session&&match?.raid;
   // Solo tours already drew a fresh floor plan. On rematches roll again.
   // Co-op reuses the plan selected by the host at the countdown.
-  if(!init(!session&&fresh&&mode!=='tour')){if(locked())document.exitPointerLock();return}
+  if(!again&&!init(!session&&fresh&&mode!=='tour')){if(locked())document.exitPointerLock();return}
   if(session&&(session.state?.phase!=='live'||!session.play(match.arena,fresh||match.raid?null:ui.proposedKit()))){
     if(locked())document.exitPointerLock();return;
   }
   keyboardOnly=keysOnly;
   if(mode==='tour')cancelAnimationFrame(frameId);
-  if(fresh)match.reset(session);
+  if(again)match.retry();else if(fresh)match.reset(session);
+  useCheckpoint=false;
   lobby.hide();
   setMode('playing');canvas.focus({preventScroll:true});
   last=0;slow=fast=frames=elapsed=0;hint.style.opacity=0;
-  if(fresh&&session?.state?.phase!=='countdown'){sfx.sound('wave');ui.toast(match.raid?'Werk 09  ·  Folge den türkisen Pfeilen':session?'Deathmatch  ·  15 Abschüsse':'Welle 1 / 5')}
+  if(fresh&&session?.state?.phase!=='countdown'){sfx.sound('wave');ui.toast(again?'Kontrollpunkt  ·  '+match.stats.checkpointName:match.raid?'Werk 09  ·  F heilt dich':session?'Deathmatch  ·  15 Abschüsse':'Welle 1 / 5')}
   frameId=requestAnimationFrame(loop);
 }
 let driveOn=true,stillFrame=false;
@@ -32282,11 +33779,12 @@ function preview(){
           if(button.disabled!==(fold<1||off))button.disabled=fold<1||off;
           if(button.dataset.cut!==String(+off))button.dataset.cut=String(+off);
         }
-        const desc=stage===2&&b.failed===15?(b.y-b.floor<1.47?'Am Boden':'Absturz'):
-          driveOn&&stage===2?(fold<1?'Umbau':'Quadcopter'):driveOn&&b.y-b.floor<2.1?'Aufrichten':driveOn?['Laufen','Absenken','Abstoß','Flug','Landung'][phase]:b.y-b.floor<1.47?'Am Boden':'Ohne Antrieb';
+        const gap=stage===2&&Number.isFinite(b.clearance)?b.clearance:Math.max(0,b.y-b.floor-1.46);
+        const desc=stage===2&&b.failed===15?(gap<.01?'Am Boden':'Absturz'):
+          driveOn&&stage===2?(fold<1?'Umbau':'Quadcopter'):driveOn&&b.y-b.floor<2.1?'Aufrichten':driveOn?['Laufen','Absenken','Abstoß','Flug','Landung'][phase]:gap<.01?'Am Boden':'Ohne Antrieb';
         const exhibit=match.raid.demo;
         const value=exhibit==='core'?'Kernexplosion  ·  3,2 s':exhibit==='ball'?'Zündung  ·  0,84 s':
-          desc+'  ·  '+Math.max(0,b.y-b.floor-1.46).toFixed(2).replace('.',',')+' m';
+          desc+'  ·  '+gap.toFixed(2).replace('.',',')+' m';
         if(ui.el.driveStatus.textContent!==value)ui.el.driveStatus.textContent=value;
       }
     }
@@ -32332,7 +33830,7 @@ keyboardStart.addEventListener('click',()=>{
 });
 lockAgain.addEventListener('click',requestGame);
 lockCancel.addEventListener('click',cancelLock);
-function start(){if(mode!=='playing')requestGame()}
+function start(){useCheckpoint=false;if(mode!=='playing')requestGame()}
 function pause(){if(mode==='playing'){if(lobby.session)match.netPause();setMode('pause')}}
 function resume(){if(mode==='pause')requestGame()}
 function menu(){if(lobby.session)lobby.leave();else setMode('menu')}
@@ -32380,8 +33878,8 @@ function loop(now){
     if(slow>=2&&adaptive>.58){adaptive=Math.max(.58,adaptive-.14);slow=0;size()}
     if(fast>=8&&adaptive<.99){adaptive=Math.min(1,adaptive+.07);fast=0;size()}
   }
-  match.update(dt,keys,{...input,firePressed:clicked,fire:input.fire||clicked||keys.has('KeyF')});
-  clicked=false;input.lookX=input.lookY=0;input.abilityPressed=input.jumpPressed=input.forwardPressed=input.spikesPressed=input.grenadePressed=false;
+  match.update(dt,keys,{...input,firePressed:clicked,fire:input.fire||clicked||keys.has(match.raid?'KeyX':'KeyF')});
+  clicked=false;input.lookX=input.lookY=0;input.abilityPressed=input.jumpPressed=input.forwardPressed=input.spikesPressed=input.grenadePressed=input.healPressed=false;
   if(mode!=='playing')return;
   bearing();
   match.render(renderer,innerWidth/innerHeight);
@@ -32405,12 +33903,13 @@ window.addEventListener('keydown',e=>{
   }
   if(e.ctrlKey&&!(lobby.session&&match.stats.kit==='ronin'&&['KeyW','KeyS','KeyA','KeyD','Space'].includes(e.code)))return;
   if(e.code==='Tab'&&lobby.session){e.preventDefault();ui.rank(true);return}
-  if(['Space','KeyW','KeyS','KeyA','KeyD','KeyE','KeyR','KeyQ','KeyP','KeyF','KeyG','ShiftLeft','ShiftRight','Escape','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault();
+  if(['Space','KeyW','KeyS','KeyA','KeyD','KeyE','KeyR','KeyQ','KeyP','KeyF','KeyX','KeyG','ShiftLeft','ShiftRight','Escape','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault();
   keys.add(e.code);
   if(e.repeat)return;
   if(e.code==='Escape'||e.code==='KeyP')pause();
   else if(lobby.session?.state?.phase==='countdown')return;
-  else if(e.code==='KeyF')clicked=true;
+  else if(e.code==='KeyF'&&match.raid)input.healPressed=true;
+  else if(e.code===(match.raid?'KeyX':'KeyF'))clicked=true;
   else if(e.code==='KeyW')input.forwardPressed=true;
   else if(e.code==='KeyG')input.grenadePressed=true;
   else if(e.code==='KeyQ'&&lobby.session)input.abilityPressed=true;
