@@ -34312,13 +34312,14 @@ async function showModels(){
     // Only the empty left-hand canyon of the original title illustration
     // is used as a backdrop. The entire foreground is the live game rig.
     const landscape=document.createElement('canvas'),ctx=landscape.getContext('2d');
-    const bg=new T.CanvasTexture(landscape);bg.colorSpace=T.SRGBColorSpace;
-    bg.generateMipmaps=false;bg.minFilter=T.LinearFilter;scene.background=bg;
     let width=0,height=0,center=0,last=0;
-    function resize(w,h,shift){
+    function resize(w,h,shift,photo=false){
       if(width===w&&height===h&&center===shift)return;
       width=w;height=h;center=shift;
       renderer.setSize(w,h,false);
+      // WebGL texture storage is immutable once uploaded. Reusing the old
+      // allocation at another resolution leaves a strip of the old sky.
+      scene.background?.dispose();
       landscape.width=w;landscape.height=h;
       const fill=gradient=>{ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h)};
       fill('#6d615b');
@@ -34333,16 +34334,18 @@ async function showModels(){
       dusk.addColorStop(.69,'#db671440');dusk.addColorStop(1,'#0c101bef');fill(dusk);
       const sun=ctx.createRadialGradient(w*.62,h*.48,0,w*.62,h*.48,h*.7);
       sun.addColorStop(0,'#ffb9578c');sun.addColorStop(1,'#ffba3d00');fill(sun);
-      if(shift){
+      if(shift&&!photo){
         const shade=ctx.createLinearGradient(0,0,w*.55,0);
         shade.addColorStop(0,'#0c1523f9');shade.addColorStop(.33,'#0a1422d5');shade.addColorStop(1,'#0b182500');fill(shade);
       }
-      bg.needsUpdate=true;
+      const bg=new T.CanvasTexture(landscape);
+      bg.colorSpace=T.SRGBColorSpace;
+      bg.generateMipmaps=false;bg.minFilter=T.LinearFilter;scene.background=bg;
     }
     function draw(dt,save=false){
       const size=canvas.getBoundingClientRect(),q=Math.min(devicePixelRatio||1,2,2600/Math.max(1,size.width));
       const compact=matchMedia('(max-aspect-ratio: 11/10), (max-width: 720px)').matches;
-      if(save)resize(1920,1080,.111);
+      if(save)resize(1920,1080,.111,true);
       else resize(Math.max(1,Math.round(size.width*q)),Math.max(1,Math.round(size.height*q)),compact?0:.134);
       stage(dt,width/height,kit,gun.value,yaw,full,center,save);
       renderer.render(scene,camera);
