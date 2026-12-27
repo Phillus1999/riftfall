@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 33 · Canyon-Ranger</title>
+<title>RIFTFALL 34 · Einsatzteam</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -744,6 +744,7 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 
 /* Sternenschmiede: twin reactor gauges, limb readout and a separate cast bar. */
 #rift-ui #rf-duel{--fill:linear-gradient(107deg,#092433f5,#123547ec);--rim:linear-gradient(115deg,#55eee8,#75e2ff55);color:#affff6}
+#rf-soloKit{margin-left:auto;margin-right:1em;font-size:.57em;letter-spacing:.065em;font-style:normal;color:var(--gold);line-height:1}
 #rf-duel em{margin-left:auto;margin-right:1em;font-size:.64em;letter-spacing:.11em;font-style:normal;color:#82fff4;border-left:1px solid #62e5ff70;padding:.25em 0 .25em .88em}
 #rf-duel .rf-icon{color:#65fbea}
 #rf-title .rf-actions{margin-top:clamp(20px,4.7vh,65px)}
@@ -972,6 +973,76 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
  #rf-showroom :is(footer,header) :is(button,select,a){min-height:30px;font-size:11px}
  #rf-showroom h1{font-size:26px}
  #rf-showroom .drag{display:none}
+}
+
+/* V34 · PvE selection shares a single WebGL context across menus. */
+#rf-showroom[hidden],#rift-ui[hidden]{display:none!important}
+#rf-showroom{--col:clamp(274px,24.5vw,456px)}
+#rf-showroom nav,#rf-showroom .skill{width:var(--col)}
+#rf-showroom nav button[aria-pressed=true]{border-color:var(--tone);color:var(--tone);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 48%,transparent);background:linear-gradient(90deg,color-mix(in srgb,var(--tone) 22%,#142131),#152232)}
+#rf-showroom .identity small{color:var(--tone)}
+#rf-showroom .skill{margin-top:clamp(12px,2.7vh,28px);border-top:1px solid #e6effc43;padding-top:clamp(8px,1.3vh,16px)}
+#rf-showroom .skill .test{padding:0 6px 0 0;display:flex;align-items:center;font-size:clamp(13px,1.15vw,19px);font-weight:850;gap:.56em;color:var(--tone);background:none;width:100%;clip-path:none;min-height:32px;text-transform:none;text-align:left;letter-spacing:-.01em}
+#rf-showroom .test kbd{width:1.75em;height:1.75em;background:var(--tone);color:#152235;display:grid;place-items:center;clip-path:polygon(0 0,100% 0,100% 80%,80% 100%,0 100%);font:900 1em/1 Arial}
+#rf-showroom .test small{color:#ebf3ff;font-size:.81em;letter-spacing:0;text-transform:none;margin-left:auto}
+#rf-showroom .test i{font-style:normal;font-size:.72em}
+#rf-showroom .skill .test:hover{color:white;background:#758bac22}
+#rf-showroom .skill p{color:#d8e2eb;text-shadow:0 1px 5px #07111f;font:500 clamp(13px,1.02vw,17px)/1.4 system-ui,sans-serif;min-height:4.2em;margin:.48em 0 0;text-wrap:pretty}
+#rf-showroom footer .confirm{min-width:var(--col);font-size:clamp(14px,1.16vw,20px);background:#ffb52e;color:#101a28;min-height:clamp(46px,7vh,70px)}
+#rf-showroom footer .confirm:hover{background:#ffcf65}
+#rf-showroom footer .drag{margin:0 auto 0 1.4em;font-size:clamp(11px,1vw,15px)}
+#rf-showroom footer a.save{background:#142437e8;color:#ffe1a6}
+#rf-showroom footer a.save:hover{background:#2b4059}
+#rift-ui #rf-lobby .mp-class-pick{background:#182c40;color:var(--suit);border:none;border-left:3px solid var(--suit);font:800 14px/1.5 system-ui,sans-serif;cursor:pointer;width:100%;padding:12px;margin:6px 0 12px;clip-path:var(--cut);text-align:left}
+#rift-ui #rf-lobby .mp-class-pick:hover{background:#233e55;color:#fff}
+@media(min-aspect-ratio:11/10) and (min-width:721px){
+ #rf-showroom nav button{min-height:clamp(36px,6.65vh,72px)}
+ #rf-showroom header{top:3.3vh}
+ #rf-showroom footer{bottom:3.6vh}
+ #rf-showroom .identity h1{font-size:clamp(30px,min(5vw,7.55vh),90px)}
+}
+@media(max-width:1020px){#rf-showroom footer .drag{display:none}#rf-showroom footer .confirm{margin-right:auto}}
+@media(max-height:650px) and (min-width:721px) and (min-aspect-ratio:11/10){
+ #rf-showroom{--gap:3vw;--col:clamp(247px,27vw,350px)}
+ #rf-showroom section{max-height:73vh;overflow-y:auto}
+ #rf-showroom nav{gap:4px}
+ #rf-showroom nav button{min-height:6.4vh}
+ #rf-showroom .skill{margin-top:9px;padding-top:5px}
+ #rf-showroom .skill p{font-size:12px;min-height:0;margin-top:3px;line-height:1.3}
+ #rf-showroom .skill .test{min-height:24px}
+ #rf-showroom .identity h1{font-size:clamp(24px,6vh,36px);margin-bottom:.24em}
+ #rf-showroom :is(footer,header) :is(button,select,a){min-height:clamp(29px,7.4vh,42px)}
+}
+@media(max-aspect-ratio:11/10),(max-width:720px){
+ #rf-showroom{--head:clamp(96px,14vh,165px);--row:clamp(48px,6.7vh,82px);--foot:calc(var(--row) + clamp(161px,20vh,220px))}
+ #rf-showroom nav{width:auto}
+ #rf-showroom nav button{min-height:var(--row)}
+ #rf-showroom .skill{position:absolute;left:var(--gap);right:var(--gap);top:calc(100% - var(--foot) + var(--row) + 18px);width:auto;margin:0;padding:0;border:none}
+ #rf-showroom .skill .test{font-size:clamp(14px,2vw,19px);min-height:28px}
+ #rf-showroom .skill p{font-size:clamp(12px,1.74vw,17px);min-height:0;line-height:1.28;margin-top:5px}
+ #rf-showroom footer{gap:6px;bottom:clamp(8px,1.7vh,20px)}
+ #rf-showroom footer .confirm{min-width:0;font-size:clamp(11px,1.8vw,15px);min-height:clamp(36px,5vh,52px);padding:0 1em;margin-right:auto}
+ #rf-showroom footer :is(select,button,a){letter-spacing:0}
+}
+@media(max-width:565px){
+ #rf-showroom{--foot:calc(var(--row) + 190px)}
+ #rf-showroom footer{display:grid;grid-template-columns:repeat(3,1fr)}
+ #rf-showroom footer .confirm{grid-column:1/-1;width:100%;font-size:13px;grid-row:2}
+ #rf-showroom footer a.save{justify-content:center}
+ #rf-showroom .identity{gap:.65em}
+ #rf-showroom .identity small{letter-spacing:.03em}
+ #rf-showroom .skill p{font-size:11.5px}
+ #rf-showroom nav button{font-size:clamp(7px,1.8vw,10px)}
+}
+@media(max-height:510px) and (max-width:720px){
+ #rf-showroom{--head:69px;--foot:200px;--row:39px;--gap:8px;overflow:auto;min-height:0}
+ #rf-showroom .identity{top:43px}
+ #rf-showroom .identity h1{font-size:22px}
+ #rf-showroom nav svg{width:18px}
+ #rf-showroom .skill{top:calc(100% - 149px)}
+ #rf-showroom .skill p{margin-top:2px;font-size:11px}
+ #rf-showroom .skill .test{min-height:22px;font-size:12px}
+ #rf-showroom :is(footer,header) :is(button,select,a){min-height:28px}
 }
 
 </style>
@@ -1330,6 +1401,229 @@ function groundAt(boxes,x,z,height){
 }
 
 return {arenaBounds,blocks,grain,radialMap,rayBox,traceWorld,groundAt};
+})();
+
+// --- kitbrain.js ---
+const {KIT_BRAINS}=(()=>{
+// Simulated class duels in Werk 09. Reproduce in training/kits34.
+const KIT_BRAINS={"patrol":[0.6316808,0.5384885,-0.0498097,-0.9298164,0.2304946,-0.6312129,0.5021052,0.6493154,-0.3104097,-0.1100571,0.1618404,-0.4631567,-0.5661401,0.0296139,0.6191306,0.2623816,-0.1186727,0.5183418,-0.0222798,-0.1394912,0.6433444,0.4474622,0.7676834,0.2520377,-0.0037863,0.453594,-0.8022787,0.3183992,-0.9486655,0.8000439,0.1486521,-0.0829567,0.5909678,0.544133,-0.0239769,0.0918587,0.0958135,0.0350872,-0.3251193,0.272578,0.2500855,-0.0430858,-0.5821248,0.0509228,1.2828802,-0.210344,-0.0899699,0.6585946,0.2288668,0.0809339,0.1481504,0.355809,-0.8961232,-0.543789,-0.2586746,-0.1144583,0.3180503,-0.8543356,0.1014059,0.4810065,0.5612089,-0.0868918,-0.5501397,0.276785,-0.2513878,0.1293625,0.9730867,-0.1095208,0.2335553,-0.0726263,-0.6238566,-0.8813741,0.4114985,-0.5567073,-0.9482603,0.2113554,-0.4849247,0.3210534,-0.3393972,-0.0829462,-0.1122002,-0.1674278,-0.8264662,-0.505544,1.149407,-0.1036485,0.0205088,1.3294086,-0.4081609,-0.2700791,-0.0252162,0.1494019,0.1611426,0.4473776,0.2936242,0.2947373,0.0846358,-0.5662957,0.4400395,-0.1270896,0.6408135,-0.1264916,0.9879296,0.4916428,0.294127,-0.2106989,-0.1101919,0.0008262,-0.8623564,0.4259047,0.1756055,0.1552342,-0.0372112,-0.9053696,0.1975879,0.36518,0.2775931,0.232016,-0.0993907,-0.4191317,0.2736185,0.0844737,-0.3214464,-0.7902857,-0.3718081,0.2643241,0.0729225,0.2128037,0.1211872,-0.6744552,-0.3233003,0.4495967,0.4568578,-0.3579721,0.6068779,0.0003297,-0.3056645,-0.8554928,0.1248703,-0.2387218,0.0579422,0.6749436,1.3537916,-0.1610054,-0.0371301,-0.2771396,0.2455518,-0.0249634,-0.3888261,0.5754105,0.3711806,-0.4041648,0.4221705,0.1506051,0.285484,0.6868584,0.0829495,0.9549799,-0.2174703,0.3001901],"argos":[-0.3001059,-0.7582539,0.0804896,-0.3132767,-0.8576372,-1.341577,1.1591065,0.4067546,0.2951785,0.1819133,0.4082068,0.2445485,0.589962,0.1456345,-0.3441956,0.3431795,-0.0651449,0.1229534,0.4221663,0.5302925,0.2716756,0.2604338,0.4239678,0.1358077,-0.6626338,-0.4035893,0.1465645,0.984799,0.0347258,0.1090078,0.648358,0.2591357,-0.0746189,-0.1453758,-0.0092028,0.1272699,-0.4142118,-0.956686,-0.0506992,-0.0946219,-0.4752696,-0.4175765,-0.3865402,-0.0575802,-0.1088279,-0.5042504,1.3546341,0.6399759,-0.5839487,-0.3726945,-0.3067547,-0.1872597,-0.1156397,0.3673748,0.2449205,0.2623348,-0.5231079,-0.1961836,-0.3308655,0.0094214,-0.0253784,-0.1701144,1.1191719,0.068705,-0.3807949,-1.2029932,-0.7640913,0.6780457,-0.6612519,0.3209539,0.6554659,-0.2711434,-0.0656654,0.2530761,0.2564646,0.4415742,0.243257,0.5840102,-0.2017446,0.169198,-0.1362357,0.2704861,0.4191845,-0.8529153,-0.6190153,0.5918321,-0.3649554,-0.0251,-0.40187,0.5240742,-0.2626955,-0.6795324,-0.3367471,-0.4787689,0.3717794,0.1004885,0.6029007,-0.1494802,0.2694243,-0.4850378,0.3532511,0.144373,0.2085715,-0.8889093,-0.0604474,0.8834962,-0.5849307,1.351844,0.324557,0.1056199,0.2981993,0.3197066,0.1043653,-0.7177819,0.8116577,0.3699755,0.1784625,-0.0676428,0.2864737,-0.3555943,0.3373243,-0.1415842,-0.5713871,0.1203344,-0.6721839,0.8661845,-0.0341652,1.0529993,0.0543481,0.2623976,0.510232,0.3349703,0.1223729,0.283464,0.2356161,0.1457721,-0.112889,-0.6113819,-0.659555,0.7571924,0.2391164,-0.4470394,0.1867512,-0.5997635,-0.2397794,-0.9135947,1.2289738,0.9136205,-0.9625969,0.299325,-0.2171431,0.1051031,0.041279,-0.476309,0.139497,0.3788512,-0.2916154,-0.4908219,-0.0665557,-0.4451848]};
+
+return {KIT_BRAINS};
+})();
+
+// --- kitpolicy.js ---
+const {KIT_PARAMETERS,createKitPilot,kitPursuit}=(()=>{
+
+
+// Two residual controllers. They only see identifiable equipment, a visible
+// active effect and relative motion. No player inputs, cooldowns or HP values
+// are used as features. Missing classes preserve older recordings exactly.
+const names=['ranger','ace','flux','ronin','drake','shade','nox','aegis'];
+const H=8, D=15, O=5;
+const KIT_PARAMETERS=H*(D+O);
+const {abs,min,max,hypot,tanh}=Math;
+const clip=x=>min(1,max(-1,x));
+
+function createKitPilot(arena,boss=false,waves=false){
+  const pair=arena.kitPolicies===undefined?KIT_BRAINS:arena.kitPolicies;
+  const w=pair?.[boss?'argos':'patrol'];
+  if(!arena.factory&&!waves||arena.exhibit||w?.length!==KIT_PARAMETERS||!w.every(Number.isFinite))return ()=>null;
+  const output=new Float64Array(O),ray={};
+  let tag=-1,target,life,generation,delay=0,ready=false;
+  // Hall pilots are called only from the visible-target branch of patrolFocus.
+  // Argos has a separate perception path. Discard his correction behind cover.
+  return (dt,u,p,air=false)=>{
+    const kit=p?names.indexOf(p.pveKit):-1;
+    if(kit<0||p.protected||!(p.hp>0)||!(dt>0)||u.stage||u.warn||
+       boss&&p.z>22){tag=-1;return null}
+    const dx=p.x-u.x,dz=p.z-u.z,d=max(.001,hypot(dx,dz));
+    if(boss){
+      const dy=p.y+.94-u.y,len=hypot(d,dy);
+      ray.x=dx/len;ray.z=dz/len;ray.y=dy/len;
+      if(traceWorld(arena.boxes,u,ray,len)<len-.025){tag=-1;return null}
+    }
+    if(tag!==kit||target!==p.id||life!==p.life||generation!==u.generation){
+      target=p.id;life=p.life;generation=u.generation;tag=kit;
+      delay=.16;ready=false;
+    }
+    delay-=dt;
+    if(delay>1e-8)return ready?output:null;
+    ready=true;delay=.16;
+    const nx=dx/d,nz=dz/d,vx=p.vx||0,vz=p.vz||0;
+    const range=clip((d-8)/9),radial=clip((vx*nx+vz*nz)/8),lateral=clip(abs(vx*nz-vz*nx)/8);
+    const kind=boss?(air?1:-1):u.r?-1:u.ranged?1:0;
+    const elevation=clip((u.y-p.y-1.6)/4),active=+(p.pveTime>0);
+    output.fill(0);
+    // The first eight inputs are one-hot. Read just the selected column.
+    for(let i=0,k=0;i<H;i++,k+=D+O){
+      const h=tanh(w[k+kit]+w[k+8]*active+w[k+9]*range+w[k+10]*radial+
+        w[k+11]*lateral+w[k+12]*kind+w[k+13]*elevation+w[k+14]);
+      for(let j=0;j<O;j++)output[j]+=h*w[k+D+j];
+    }
+    for(let j=0;j<O;j++)output[j]=tanh(output[j]);
+    return output;
+  };
+}
+
+// A bounded change in steering, not a velocity override. The existing
+// locomotion networks and contacts remain in command of all actuators.
+function kitPursuit(cmd,out){
+  if(out){
+    cmd.flank=clip(cmd.flank+.39*out[0]);
+    cmd.pressure=max(0,min(1,cmd.pressure+.2*out[1]));
+    cmd.lead=clip(cmd.lead+.32*out[2]);
+  }
+  return cmd;
+}
+
+return {KIT_PARAMETERS,createKitPilot,kitPursuit};
+})();
+
+// --- pveskills.js ---
+const {PVE_KITS,pveKit,tickPve,pveHurt,castPve}=(()=>{
+
+
+// Q is a separate ruleset. A PvP transformation, instant kill, or movement
+// through a locked airlock must never enter a co-op run. Cooldowns start on
+// activation. Damage slots refer to distinct enemies, never to body parts.
+const PVE_KITS={
+  ranger:{name:'Ranger',role:'Schütze',ability:'Präzisionsschuss',color:'#ffba32',
+    detail:'Ein präziser Treffer auf bis zu 32 m. Ziele direkt auf einen Gegner.',
+    range:32,duration:.5,cooldown:18,damage:[116],arc:5},
+  ace:{name:'Ace',role:'Sturmrufer',ability:'Kettenblitz',color:'#ffbe39',
+    detail:'Ein Blitz springt von deinem Ziel auf bis zu zwei weitere Gegner. Pro Sprung sind 8 m möglich.',
+    range:24,duration:.7,cooldown:22,damage:[82,56,40],arc:14},
+  flux:{name:'Flux',role:'Panzerpilot',ability:'Panzerimpuls',color:'#53efea',
+    detail:'Trifft bis zu drei Gegner im Umkreis von 6 m. Für 5 s nimmst du 32 % weniger Schaden.',
+    range:6,duration:5,cooldown:24,damage:[46,40,34],arc:180,guard:.32},
+  ronin:{name:'Ronin',role:'Samurai',ability:'Doppelklinge',color:'#ff8d97',
+    detail:'Zwei kräftige Hiebe treffen bis zu zwei Gegner vor dir auf 7 m. Geh dafür nah heran.',
+    range:7,duration:.7,cooldown:20,damage:[144,84],arc:60},
+  drake:{name:'Drake',role:'Flieger',ability:'Feuerkegel',color:'#80ffa9',
+    detail:'Ein 15 m langer Feuerstoß trifft bis zu drei Gegner. Das Ziel im Visier nimmt den meisten Schaden.',
+    range:15,duration:.85,cooldown:22,damage:[94,60,44],arc:29},
+  shade:{name:'Shade',role:'Schatten',ability:'Nebelmantel',color:'#b8a2ff',
+    detail:'Trifft einen Gegner auf bis zu 18 m. Dein Nebelmantel mindert 3 s lang erlittenen Schaden um 48 %.',
+    range:18,duration:3,cooldown:19,damage:[60],arc:15,guard:.48},
+  nox:{name:'Nox',role:'Magier',ability:'Gravitationsstoß',color:'#d2a4ff',
+    detail:'Ein kurzer Kollaps trifft dein Ziel und bis zu zwei weitere Gegner in 5 m Umkreis.',
+    range:20,duration:1,cooldown:21,damage:[86,48,48],arc:17},
+  aegis:{name:'Aegis',role:'Wächter',ability:'Gruppenbarriere',color:'#76ffbc',
+    detail:'Für 5 s nimmst du 40 % weniger Schaden. Verbündete innerhalb von 6 m erhalten 18 % Schutz. Barrieren sind nicht stapelbar.',
+    range:6,duration:5,cooldown:17,damage:[],arc:0,guard:.40,shared:.18}
+};
+function pveKit(value){
+  return typeof value==='string'&&Object.hasOwn(PVE_KITS,value)?value:'ranger';
+}
+
+function tickPve(p,dt){
+  if(!(dt>0)||!Number.isFinite(dt))return;
+  p.pveTime=Math.max(0,(p.pveTime||0)-dt);
+  p.pveCd=Math.max(0,(p.pveCd||0)-dt);
+}
+
+// Apply this before the ordinary armour split. Only the strongest active
+// source counts, even if six Aegis players stand on exactly the same spot.
+function pveHurt(p,amount,allies=[]){
+  if(!(amount>0)||!Number.isFinite(amount))return 0;
+  let guard=p.pveTime>0?PVE_KITS[pveKit(p.pveKit)].guard||0:0;
+  const barrier=PVE_KITS.aegis;
+  if(guard<barrier.shared)for(const other of allies){
+    if(other===p||other.active===false||other.hp<=0||other.pveKit!=='aegis'||!(other.pveTime>0))continue;
+    if(Math.hypot(p.x-other.x,p.y-other.y,p.z-other.z)<=barrier.range){guard=barrier.shared;break}
+  }
+  return Math.max(1,Math.round(amount*(1-guard)));
+}
+
+const V=T.Vector3;
+function clear(boxes,from,to){
+  const dir=new V().subVectors(to,from),d=dir.length();
+  return d<.001||traceWorld(boxes,from,dir.normalize(),d)>=d-.001;
+}
+
+// Aim assist is bounded by an angular cone AND line of sight. A landed
+// hit on a giant multi-part enemy is always charged to its central hull.
+// A drone can never be hit again via its four propellers by the same Q.
+function acquire(kit,def,from,look,boxes,raid,bots){
+  const candidates=[],linked=kit==='ace'||kit==='nox';
+  function consider(index,target,pos,r){
+    if(!(target.hp>0))return;
+    const d=from.distanceTo(pos);
+    if(!Number.isFinite(d)||d>def.range+r)return;
+    const dir=new V().subVectors(pos,from).normalize();
+    const angle=Math.acos(Math.max(-1,Math.min(1,dir.dot(look))));
+    const error=Math.max(0,angle-Math.asin(Math.min(1,r/Math.max(.001,d))));
+    const aimed=error<=def.arc*Math.PI/180;
+    if(!aimed&&!linked)return;
+    if(!clear(boxes,from,pos))return;
+    const cost=kit==='flux'?d:error+d*.001;
+    candidates.push({index,target,pos,aimed,cost});
+  }
+  if(raid){
+    for(let i=0;i<raid.parts.length;i++){
+      const {part,center,r,disabled}=raid.parts[i];
+      if(disabled||!part.hp)continue;
+      if(i===0){
+        if(raid.pose.dormant||from.z>22||raid.pose.phase===2&&raid.pose.fold<1)continue;
+      }else if(!raid.pose.units.includes(part)&&!raid.pose.hounds.includes(part)&&!raid.pose.rushers.includes(part))continue;
+      consider(i,part,new V().copy(center),r);
+    }
+  }else{
+    for(const bot of bots){
+      const size=bot.k||1;
+      consider(-1,bot,new V(bot.x,bot.y+size*1.17+(bot.bob||0),bot.z),size*.46);
+    }
+  }
+  candidates.sort((a,b)=>a.cost-b.cost);
+  if(!linked)return candidates.slice(0,def.damage.length);
+  const primary=candidates.find(c=>c.aimed);
+  if(!primary)return [];
+  const selected=[primary];
+  while(selected.length<def.damage.length){
+    const from=kit==='ace'?selected[selected.length-1]:primary;
+    let next,limit=kit==='ace'?8:5;
+    for(const c of candidates){
+      if(selected.includes(c))continue;
+      const d=c.pos.distanceTo(from.pos);
+      if(d>limit||!clear(boxes,from.pos,c.pos))continue;
+      next=c;limit=d;
+    }
+    if(!next)break;
+    selected.push(next);
+  }
+  return selected;
+}
+
+// The same call resolves a local wave and a host-owned raid. Guests send
+// only their Q intent. Targets, timers and HP are determined here.
+function castPve(p,{boxes=[],raid=null,bots=[]}={}){
+  if(!p||!(p.hp>0)||p.active===false||p.pveCd>0||p.pveTime>0||raid?.pose.dead)return null;
+  const kit=pveKit(p.pveKit),def=PVE_KITS[kit];
+  const yaw=p.yaw??0,pitch=p.pitch??0,eye=p.eye??1.62;
+  if(![p.x,p.y,p.z,eye,yaw,pitch].every(Number.isFinite))return null;
+  const from=new V(p.x,p.y+eye,p.z),flat=Math.cos(pitch);
+  const look=new V(-Math.sin(yaw)*flat,Math.sin(pitch),-Math.cos(yaw)*flat);
+  const selected=def.damage.length?acquire(kit,def,from,look,boxes,raid,bots):[];
+  p.pveCd=def.cooldown;p.pveTime=def.duration;
+  const points=[],hits=[],robots=[];
+  for(const [j,{index,target,pos}] of selected.entries()){
+    if(raid){
+      const dir=kit==='nox'&&j?new V().subVectors(selected[0].pos,pos):new V().subVectors(pos,from);
+      const hit=raid.damage(index,def.damage[j],pos.toArray(),dir.normalize(),kit);
+      if(hit){hits.push(hit);points.push(hit.at)}
+    }else{
+      // The classic arena robots have about half the health of the new
+      // foundry enemies. A scout must survive a full-health group attack.
+      const amount=Math.min(62,Math.round(def.damage[j]*.5));
+      target.hp=Math.max(0,target.hp-amount);target.flash=.076;
+      robots.push(target);points.push(pos.toArray());
+    }
+  }
+  const end=points[0]??from.clone().addScaledVector(look,traceWorld(boxes,from,look,def.range)).toArray();
+  return {kit,from:from.toArray(),end,points,hits,robots};
+}
+
+return {PVE_KITS,pveKit,tickPve,pveHurt,castPve};
 })();
 
 // --- compression.js ---
@@ -8469,6 +8763,7 @@ return {createAudio};
 const {navigation,createBots}=(()=>{
 
 
+
 const clamp=(x,l,h)=>Math.max(l,Math.min(x,h)), r=()=>Math.random();
 // Solo waves use the same 25% faster attack clock for each robot type.
 const attackRate=1.25;
@@ -8682,6 +8977,10 @@ function createBots({scene,arena,fire,player}){
   // The host and guests never need the solo path graph. Build it on
   // demand once, after we know that a bot wave will actually spawn.
   const bots=[];
+  // Reuse the foundry patrol controller for short-range and ranged robots.
+  // Feed it the visible torso position and observed player movement. Only
+  // open-ground strafing changes, with smaller corrections than in Werk 09.
+  const sighting={id:0,life:1,hp:1},sensor={};
   let nav;
   function routes(){return nav??=navigation(arena.boxes,arena.id)}
   const aim=new T.Vector3(),from=new T.Vector3(),dir=new T.Vector3();
@@ -8707,7 +9006,7 @@ function createBots({scene,arena,fire,player}){
     scene.add(root,shadow);
     const node=nav.nearest(x,y,z);
     const maxHP=t.hp+(wave-1)*3;
-    const bot={kind,t,root,k,shadow,dot,hint,chest,skin:chest.children[0],leg1:root.getObjectByName('legL'),leg2:root.getObjectByName('legR'),
+    const bot={observe:createKitPilot(arena,false,true),kind,t,root,k,shadow,dot,hint,chest,skin:chest.children[0],leg1:root.getObjectByName('legL'),leg2:root.getObjectByName('legR'),
       hp:maxHP,maxHP,x,y,z,ground:y,angle:0,node,phase:r()*6,side:i%2?1:-1,flash:0,walk:r()*3,bob:0,gait:0,tilt:0,recoil:0,
       nextShot:(1.66+i*.28+r()*.54)/attackRate,burst:0,spawn:.38,stuck:0};
     bots.push(bot);return bot;
@@ -8730,6 +9029,9 @@ function createBots({scene,arena,fire,player}){
     const routing=navTime<=0;
     if(routing){nav.target(p);navTime=.16}
     aim.set(p.x,p.y+player.eyeHeight*.71,p.z);
+    sighting.x=p.x;sighting.y=p.y;sighting.z=p.z;
+    sighting.vx=player.velocity?.x||0;sighting.vz=player.velocity?.z||0;
+    sighting.pveKit=player.pveKit;sighting.pveTime=player.pveTime;
     for(const a of bots){
       const {x,y,z,t,k}=a;
       const dx=p.x-x,dz=p.z-z,dist=Math.max(.001,Math.hypot(dx,dz)),nx=dx/dist,nz=dz/dist;
@@ -8741,6 +9043,8 @@ function createBots({scene,arena,fire,player}){
       a.nextShot-=dt;
       if(!seen)a.nextShot=Math.max(a.nextShot,.4);
       const windup=seen&&a.nextShot<.4;
+      sensor.x=x;sensor.y=from.y;sensor.z=z;sensor.ranged=t.range>=9;
+      const response=a.observe(dt,sensor,seen&&!windup?sighting:null);
       if(seen&&a.nextShot<=0){
         a.recoil=1;
         const vel=13.8+waveNumber*1.48+(a.kind==='scout'?2:0);
@@ -8773,7 +9077,8 @@ function createBots({scene,arena,fire,player}){
         vx=(tgt.x-x)/len;vz=(tgt.z-z)/len;
         if(len<.38)a.node=tgt;
       } else {
-        const f=clamp((dist-t.range)*.37,-1,1),side=a.side*Math.sin(a.phase+time*1.44)*.81;
+        const f=clamp((dist-t.range+(response ? .72*response[1]:0))*.37,-1,1);
+        const side=a.side*Math.sin(a.phase+time*1.44)*(.81+(response ? .19*response[0]:0));
         vx=nx*f-nz*side;vz=nz*f+nx*side;
       }
       if(dist<1.6){vx=-nx;vz=-nz}
@@ -13542,6 +13847,7 @@ const {SWARM_STRIDE,SWARM_CAPACITY,createSwarmUnits,createSwarm,validSwarm,readS
 
 
 
+
 // Four payloads on a shared 8 kg interceptor chassis. The interlocks own
 // friendly fire and safety windows. Approach, lead, release decision and
 // spacing are learned. All motion goes through the four flight motors.
@@ -13610,7 +13916,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     u.yaw=atan2(path[1][0]-u.x,path[1][1]-u.z);
     for(const h of u.hubs)h.generation=u.generation;
     c.motors=createRotors(u,floor,undefined,true);u.speeds=c.motors.rpm;
-    c.ready=drop?1.5:1;c.lastId=null;c.lives.clear();
+    c.observe(0);c.ready=drop?1.5:1;c.lastId=null;c.lives.clear();
   }
   const gap=count>=4?4.8:count>=2?6:7.6;
   function deploy(i){
@@ -13618,7 +13924,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     const k=i-opening;
     return 5.35+.6*(opening-2)+gap*(k>>1)+.72*(k%2);
   }
-  const brain=policy(weights),pilots=units.map(()=>({goal:{},lives:new Map()}));
+  const brain=policy(weights),pilots=units.map(()=>({goal:{},lives:new Map(),observe:createKitPilot(arena)}));
   const armed=weights?.length===150&&weights.every(Number.isFinite)&&weights.some(x=>x!==0);
   const trace={x:0,y:0,z:0};
   let lock;
@@ -13660,14 +13966,15 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     f[10]=clip((hypot(p.x,p.z-(patrol?u.homeZ:0))-14)/7);
     const o=brain.infer();
     if(patrol)squadPolicy(arena,u,c,p,units,i,dt,f,o);
-    const lead=.58+.63*o[1],offset=1.28*o[0]+3.95-f[8]*.24+(u.ranged?4.5:0);
+    const delta=patrol&&c.observe(dt,u,p);
+    const lead=.58+.63*o[1]+(delta ? .19*delta[2]:0),offset=1.28*o[0]+3.95-f[8]*.24+(u.ranged?4.5:0)-(delta ? .89*delta[1]:0);
     const wing=(u.saw?-1:1)*(i&2?-1:1);
-    const side=2.35*o[2]+wing*(1.55+.9*f[9])*clip(d/8,0,1);
+    const side=2.35*o[2]+wing*(1.55+.9*f[9]+(delta?1.26*delta[0]:0))*clip(d/8,0,1);
     const g=c.goal;
     const correction=clip(lead*2,0,1);
     g.x=p.x+lead*c.vx-offset*nx+side*nz+(p.forecastX||0)*correction;
     g.z=p.z+lead*c.vz-offset*nz-side*nx+(p.forecastZ||0)*correction;
-    g.y=max(floor(g.x,g.z)+1,p.y+(u.ranged?3.05:u.saw?1.36:2.16)+.77*o[5]);
+    g.y=max(floor(g.x,g.z)+1,p.y+(u.ranged?3.05:u.saw?1.36:2.16)+.77*o[5]+(delta ? .37*delta[3]:0));
     g.yaw=atan2(dx,dz);
     u.tx=p.x;u.tz=p.z;u.ty=p.y+1;
     // The trigger can only be pulled within the physical weapon envelope.
@@ -13677,7 +13984,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
     if(lock>0||c.ready>0||d>(u.ranged?15.7:u.saw?6.75:6.25)||u.y-p.y>4.65||o[3]<=0)return;
     if(u.ranged&&(units.some(v=>v.hp&&v.stage===1)||
        balls?.some(v=>v.hp&&v.warn&&hypot(v.x-p.x,v.z-p.z)<8)))return;
-    const eta=(.54+.67*o[4])*(replay?1:u.duration/(u.ranged?1.28:u.saw?1.15:1.05)),k=clip(eta*2,0,1);
+    const eta=(.54+.67*o[4]+(delta ? .15*delta[4]:0))*(replay?1:u.duration/(u.ranged?1.28:u.saw?1.15:1.05)),k=clip(eta*2,0,1);
     const ax=dx+c.vx*eta+(p.forecastX||0)*k,az=dz+c.vz*eta+(p.forecastZ||0)*k;
     const norm=hypot(ax,az);
     const x=norm>.06?ax/norm:sin(u.yaw),z=norm>.06?az/norm:cos(u.yaw);
@@ -13702,7 +14009,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
       }
       u.tx=u.x+x*range;u.tz=u.z+z*range;
     }
-    u.stage=1;u.time=-u.duration;
+    c.observe(0);u.stage=1;u.time=-u.duration;
     c.height=u.y;c.lives.clear();c.tick=0;
     for(const other of players)if(!patrol||!other.protected&&!(other.hp<=0))c.lives.set(other.id,other.life);
     // A wingman can take the next opening. Special weapons still reserve
@@ -13846,6 +14153,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true){
         const target=patrolFocus(u,players,boxes,dt);
         if(target&&!u.stagger)seek(u,c,target,dt,order,players,i,balls);
         else{
+          c.observe(0);
           const [x,z]=patrolPoint(u,dt);
           const d=max(1,hypot(x-u.x,z-u.z)/(u.track?8.2:5.25));
           const g=c.goal;
@@ -15037,6 +15345,7 @@ const {pursuitGoal,createHunt}=(()=>{
 
 
 
+
 const {max,min,hypot}=Math;
 const actions=['stamp','jet','web','storm'];
 const cooldown=[4.5,6.45,6.65,8.25];
@@ -15054,23 +15363,30 @@ function pursuitGoal(b,p,intent){
 // encode the query and remaining silk tension in place of the periodic clock.
 function createHunt(arena,rig,stamp,storm,weights=HUNT,calibration){
   const web=createSnare(arena),pose=rig.pose,b=pose.body;
-  const ready=[0,0,0,0];
+  const ready=[0,0,0,0],observe=createKitPilot(arena,true);
   let rest=2.16,time=0,mode='',target;
   function reset(){
-    web.reset();stamp.reset();ready.fill(0);rest=2.16;time=0;mode='';
+    observe(0);web.reset();stamp.reset();ready.fill(0);rest=2.16;time=0;mode='';
   }
   function step(dt,players,selection,hurt,displace){
     time+=dt;
     const p=(mode&&players.find(v=>v.id===target))||selection.target;
     const tension=web.link?.id===p.id?web.link.left/SNARE_TIME*2-1:-1;
     const w=weights||LEAGUE.stamp;
-    const intent=readCommand('stamp',b,p,time,w,[-1,tension]);
+    const adjustment=observe(dt,b,mode?null:p);
+    const intent=kitPursuit(readCommand('stamp',b,p,time,w,[-1,tension]),adjustment);
     const dx=p.x-b.x,dz=p.z-b.z,d=max(.01,hypot(dx,dz));
     const damage=(id,n,label)=>hurt(id,Math.round(n*1.5),label);
     let begin=false;
     if(!mode&&(rest-=dt)<=1e-8){
       const live=pose.legs.reduce((n,l)=>n+(l.hip.hp>0&&l.hinge.hp>0),0);
       const scores=readCommand('stamp',b,p,time,w,[1,tension],calibration).scores;
+      // Freeze the selection before telegraphing. Cooldowns, valid ranges,
+      // interrupted legs and damage remain governed by the base encounter.
+      if(adjustment){
+        scores[0]+=.64*adjustment[3];scores[1]-=.64*adjustment[3];
+        scores[2]+=.64*adjustment[4];scores[3]-=.64*adjustment[4];
+      }
       let pick=-1;
       for(let j=0;j<4;j++){
         if(ready[j]>time||j<2&&(live<2||d>(j===0?15:21))||j===2&&web.link)continue;
@@ -15258,6 +15574,7 @@ const {RUSHER_FUSE,RUSHER_RADIUS,createRusherUnits,createRushers,validRushers,re
 
 
 
+
 const {max,min,sin,cos,hypot,tanh,abs}=Math;
 const clip=(x,l=-1,h=1)=>max(l,min(h,x)),zero=()=>0;
 const R=.51,HP=72,AFTER=.54,GRAVITY=24;
@@ -15308,14 +15625,14 @@ function createRushers(arena,count=1,weights=RUSHER_BRAIN){
   const patrol=arena.factory&&!arena.exhibit;
   const units=createRusherUnits(),slots=patrol||count>=5?4:count>=3?3:count>=2?2:1;
   const boxes=arena.boxes||[],floor=arena.floor||zero,drive=motor(weights);
-  const pilots=units.map(()=>({lives:new Map()}));
+  const pilots=units.map(()=>({lives:new Map(),observe:createKitPilot(arena)}));
   const axis=new T.Vector3(),delta=new T.Quaternion(),near=[],ray={};
   const patrols=patrol&&createPatrol(arena,units,count,'roll',assign);
   function assign(i,path,drop,variant){
     const u=units[i],c=pilots[i];
     station(u,ball(variant),path,drop,arena);
     u.y=drop?.y??(floor(u.x,u.z)+R);u.grounded=!drop;
-    c.live=true;c.side=i%2?-1:1;c.lives.clear();
+    c.observe(0);c.live=true;c.side=i%2?-1:1;c.lives.clear();
   }
   let lock;
   function reset(immediate=false){
@@ -15464,6 +15781,14 @@ function createRushers(arena,count=1,weights=RUSHER_BRAIN){
           const k=min(1,(u.track?5.8:3.55)/max(.01,hypot(cmd.x,cmd.z)));
           cmd.x*=k;cmd.z*=k;cmd.jump=0;
         }
+        const correction=c.observe(dt,u,u.stagger?null:p);
+        if(correction){
+          // Rotate the demanded velocity by at most nine degrees. Preserve
+          // speed, jumps, evasion priority and the committed fuse.
+          const a=c.side*.155*correction[0],x=cmd.x;
+          cmd.x=x*cos(a)+cmd.z*sin(a);
+          cmd.z=cmd.z*cos(a)-x*sin(a);
+        }
         if(u.stagger){cmd.x=u.vx;cmd.z=u.vz;cmd.jump=0}
         if(!u.reactor)applyEvasion(arena,u,cmd,dt);
         integrate(u,dt,cmd);containPatrol(u);
@@ -15475,7 +15800,7 @@ function createRushers(arena,count=1,weights=RUSHER_BRAIN){
       for(const v of players){
         if(v.hp<=0||v.protected||patrol&&u.reactor!==(v.z<=22)||hypot(u.x-v.x,u.z-v.z,u.y-v.y-.82)>(pulse?3.7:2.24)||!visible(u,v))continue;
         u.vx=u.vy=u.vz=u.wx=u.wz=0;
-        u.warn=u.duration;u.evasion=null;lock=u.duration+.16;
+        c.observe(0);u.warn=u.duration;u.evasion=null;lock=u.duration+.16;
         for(const target of players)if(!target.protected&&!(target.hp<=0))c.lives.set(target.id,target.life);
         break;
       }
@@ -16351,6 +16676,7 @@ const {RAID_PARTS,argosRegions,argosName,argosRay,createRaid,reinforcementCue,va
 
 
 
+
 // Single authoritative encounter for both local runs and co-op. The
 // visual model, hit spheres, motor failures and mass use the same parts.
 const V=T.Vector3;
@@ -16475,6 +16801,7 @@ function createRaid(arena,count=1,policy,houndTiming){
   equip(pose,swarm.units,dogs?.units||createHoundUnits(),spheres.units);
   const deploy=plant&&createReinforcement(arena,pose,count);
   const parts=argosRegions(pose),tempest=createTempest(arena.boxes);
+  const airTactics=createKitPilot(arena,true);
   const hunt=createHunt(arena,rig,stamp,tempest,policy?.hunt??(plant?HUNTER_V32:undefined),policy?policy.calibration:CALIBRATION);
   const rotation=new T.Quaternion(),angles=new T.Euler(),dock=[];
   const resolveFlight=reactorBoxes.length?createAirContact(pose,reactorBoxes):null;
@@ -16506,7 +16833,7 @@ function createRaid(arena,count=1,policy,houndTiming){
   function setPower(on){powered=!!on;rig.setPower(on)}
   function lift(dt,p){
     pose.fold=Math.min(1,pose.fold+dt/SHIFT);
-    const order=p&&readCommand('air',b,p,elapsed);
+    const order=p&&kitPursuit(readCommand('air',b,p,elapsed),airTactics(dt,b,p,true));
     const power=powered&&b.hp>0?Math.max(0,Math.min(1,(pose.fold-.35)*2)):0;
     ascent.step(dt,order?flyingGoal(b,order):null,power);
     if(resolveFlight)resolveFlight();
@@ -16535,6 +16862,7 @@ function createRaid(arena,count=1,policy,houndTiming){
         last['v'+axis]*(1-k)+k*Math.max(-19,Math.min(19,(p[axis]-last[axis])/dt)):0;
       const vx=estimate('x'),vz=estimate('z');
       const current={id:p.id,life:p.life??0,protected:p.protected,hp:p.hp,eye:p.eye,x:p.x,y:p.y,z:p.z,vx,vz,speed:Math.hypot(vx,vz)};
+      if(plant&&!preview&&p.pveKit){current.pveKit=p.pveKit;current.pveTime=p.pveTime}
       if(anticipation?.enabled&&!preview)anticipation.observe(current,dt,p.learn===true&&hunt.web.link?.id!==p.id);
       previous.set(p.id,current);return current;
     });
@@ -17349,7 +17677,7 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
   function step(dt,net){
     if(encounter){
       const p=player.position,b=encounter.pose.body;
-      encounter.step(dt,[{id:0,life:0,hp:stats.hp,eye:player.eyeHeight,x:p.x,y:p.y,z:p.z,learn:arena.anticipation?.enabled}],(_,amount,label,origin=b)=>{
+      encounter.step(dt,[{id:0,life:0,hp:stats.hp,pveKit:stats.pveKit,pveTime:stats.pveTime,eye:player.eyeHeight,x:p.x,y:p.y,z:p.z,learn:arena.anticipation?.enabled}],(_,amount,label,origin=b)=>{
         v.set(p.x-origin.x,0,p.z-origin.z);
         hurt(amount,v,label===CORE_HIT);
       },false,(_,delta)=>player.displace(...delta));
@@ -17559,6 +17887,7 @@ const {FRAGS,START_SECONDS,SEATS,callSign,createReferee}=(()=>{
 
 
 
+
 const FRAGS=15;
 const START_SECONDS=5;
 const SEATS=['#ffba30','#50dfff','#ff6761','#86ef91','#cd99ff','#ff8ac3'];
@@ -17616,11 +17945,12 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       candidate=name.slice(0,13)+' '+i;
     return candidate;
   }
-  function add(raw,kit='ace'){
+  function add(raw,kit='ace',pve='ranger'){
     const id=SEATS.findIndex((_,i)=>!seats.has(i));
     if(id===-1)return -1;
     const p={id,name:nameFor(raw,id),k:0,d:0,active:false,hp:100,armor:50,life:0,
       x:0,y:0,z:0,yaw:0,pitch:0,eye:1.62,weapon:'pistol',respawn:0,shield:0,paused:false,
+      pveKit:pveKit(pve),pveTime:0,pveCd:0,pveAt:0,
       belt:createBelt(),guardUntil:0,kit:kitID(kit),powerUntil:0,ready:0,slashes:0,nextSlash:0,nextCannon:0,
       boostReady:0,hasteUntil:0,rounds:0,flight:null,storm:null,castUntil:0};
     seats.set(id,p);return id;
@@ -17656,6 +17986,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     return phase==='countdown'?Math.max(0,Math.ceil((startsAt-t)/1000)):0;
   }
   function cancel(p){
+    p.pveTime=0;
     rescue?.cancel(p.id);
     p.learnUntil=0;
     arena?.anticipation?.discard(p.id);
@@ -17677,7 +18008,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     history.length=drops.length=0;missiles.clear();grenades.clear();
     for(const p of seats.values()){
       cancel(p);
-      Object.assign(p,{wingUntil:0,boostReady:0,k:0,d:0,life:0,healReady:0,entry:null,storm:null,hole:null,pull:null,hp:100,armor:50,active:false,paused:false,respawn:0,shield:0,weapon:'pistol',ready:0});
+      Object.assign(p,{pveCd:0,pveAt:startsAt,wingUntil:0,boostReady:0,k:0,d:0,life:0,healReady:0,entry:null,storm:null,hole:null,pull:null,hp:100,armor:50,active:false,paused:false,respawn:0,shield:0,weapon:'pistol',ready:0});
     }
     for(const id of bots.keys())bots.set(id,createBotPlayer(arena,random));
     lastBotTick=nextBotTick=0;
@@ -17709,7 +18040,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     for(const p of seats.values())if(p.active){
       const paused=p.paused,gear=p.entry;
       spawn(p,t);
-      Object.assign(p,{paused,healReady:0,shield:t+2250,returned:true});
+      Object.assign(p,{paused,pveCd:0,pveAt:t,healReady:0,shield:t+2250,returned:true});
       if(gear)Object.assign(p,{weapon:gear.id,rounds:gear.rounds,k:gear.score});
     }
   }
@@ -17861,10 +18192,29 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       ...(hit?{bossHit:hit}:{}),...(skill?{skill,serial}:{weapon:p.weapon})});
     return true;
   }
+  // Only the host chooses a target and spends the charge. Advancing each
+  // seat on this same clock prevents double casts between two snapshots.
+  function syncPve(p,t){
+    if(t>p.pveAt){tickPve(p,(t-p.pveAt)*.001);p.pveAt=t}
+  }
+  function raidSkill(p,t){
+    syncPve(p,t);
+    const result=castPve(p,{boxes:arena.boxes,raid,allies:[...seats.values()].filter(o=>o.active&&o.hp>0)});
+    if(!result)return false;
+    const {kit,from,end,points,hits}=result;
+    if(hits.length)p.shield=0;
+    for(const h of hits){
+      p.k+=h.amount;
+      if(h.kill)endedAt=t;
+    }
+    emit({type:'pve',round,id:p.id,life:p.life,kit,from,end,points,hits});
+    return true;
+  }
   function advanceRaid(t){
     const dt=raidAt?minmax((t-raidAt)*.001,0,.12):0;
     raidAt=t;
     const squad=Array.from(seats.values()).filter(p=>p.active);
+    for(const p of squad)syncPve(p,t);
     const living=squad.filter(p=>p.hp>0);
     if(endedAt!==null){
       raid.step(dt,[],()=>{});
@@ -17880,11 +18230,12 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       const next=checkpointAt(checkpoint,Math.min(...living.map(p=>p.z)),raid.gates);
       if(next>checkpoint){checkpoint=next;for(const p of squad)book(p)}
     }
-    const participants=living.map(p=>({id:p.id,life:p.life,x:p.x,y:p.y,z:p.z,eye:p.eye,hp:p.hp,protected:p.shield>t,
+    const participants=living.map(p=>({id:p.id,life:p.life,pveKit:p.pveKit,pveTime:p.pveTime,x:p.x,y:p.y,z:p.z,eye:p.eye,hp:p.hp,protected:p.shield>t,
       learn:!p.paused&&!p.bot&&p.learnUntil>t}));
     raid.step(dt,participants,(id,amount,attack,origin=raid.pose.body)=>{
       const p=seats.get(id);
       if(!p||p.shield>t||p.hp<=0)return;
+      if(attack!==CORE_HIT)amount=pveHurt(p,amount,living);
       const armor=attack===CORE_HIT?0:Math.min(p.armor,Math.ceil(amount*.65));
       p.armor-=armor;p.hp=Math.max(0,p.hp-amount+armor);
       if(!p.hp){
@@ -18110,7 +18461,11 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       if(msg.arena==='forge'&&bots.size)return false;
       arenaId=msg.arena;return true;
     }
-    if(p&&(phase==='waiting'||phase==='result'||phase==='countdown'&&now()<startsAt)&&msg?.type==='kit'&&typeof msg.kit==='string'&&Object.hasOwn(KITS,msg.kit)){
+    const selecting=p&&(phase==='waiting'||phase==='result'||phase==='countdown'&&now()<startsAt);
+    if(selecting&&arenaId==='forge'&&msg?.type==='pvePick'&&typeof msg.kit==='string'&&Object.hasOwn(PVE_KITS,msg.kit)){
+      p.pveKit=msg.kit;return true;
+    }
+    if(selecting&&msg?.type==='kit'&&typeof msg.kit==='string'&&Object.hasOwn(KITS,msg.kit)){
       p.kit=msg.kit;return true;
     }
     if(!p||(phase!=='live'&&phase!=='countdown')||msg?.round!==round)return false;
@@ -18147,7 +18502,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     }
     if(msg.type!=='pose'&&msg.type!=='take'||p.castUntil&&t>=p.castUntil){gravity.advance(t);if(phase==='live')advanceFlights(t);if(phase==='live')powers(t)}
     if(p.castUntil&&msg.type!=='pose')return false;
-    if(phase!=='live'||p.flight||p.paused||!p.hp||!['pose','fire','take','ability','slash','cannon','boost','spikes','grenade','medkit'].includes(msg.type)||!move(p,msg.pose,t,msg.frame))return false;
+    if(phase!=='live'||p.flight||p.paused||!p.hp||!['pose','fire','take','ability','slash','cannon','boost','spikes','grenade','medkit','pve'].includes(msg.type)||!move(p,msg.pose,t,msg.frame))return false;
     if(msg.type==='pose'){
       rescue?.hold(p,msg.aid,t);
       // Only a valid, recent pose for this life can opt its own sender in.
@@ -18161,7 +18516,8 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     return action(p,msg,t);
   }
   function action(p,msg,t){
-    if(raid&&(endedAt!==null||regroupAt||!['fire','take','grenade','medkit'].includes(msg.type)))return false;
+    if(raid&&(endedAt!==null||regroupAt||!['fire','take','grenade','medkit','pve'].includes(msg.type)))return false;
+    if(msg.type==='pve')return !!raid&&raidSkill(p,t);
     if(msg.type==='medkit'){
       if(!arena.factory)return false;
       const amount=useMedkit(p,t);
@@ -18288,6 +18644,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
       // positive cast remainder up so even the final sub-ms stays a cast.
       const power=p.castUntil?KITS[p.kit].duration+Math.ceil(p.castUntil-t)/1000:pack(Math.max(0,p.powerUntil-t)/1000);
       players.push({id,name,k,d,active,hp,armor,weapon,paused,...pose,...(p.bot?{bot:p.bot}:{}),
+        ...(arenaId==='forge'?{pveKit:p.pveKit,pveTime:phase==='live'?pack(p.pveTime):0,pveCd:phase==='live'?pack(p.pveCd):0}:{}),
         kit:p.kit,slashes:p.slashes,power:phase!=='live'?0:p.slashes||power,cooldown:pack(Math.max(0,p.ready-t)/1000),
         ...(p.guardUntil>t&&phase==='live'?{guarding:true}:{}),
         ...(p.kit==='nox'&&p.thrustUntil>t&&p.hp&&!p.paused&&!(p.wingUntil>t)?{jet:true}:{}),
@@ -18321,7 +18678,8 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-32-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const version='rf-arenas-34-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -18380,6 +18738,9 @@ const isGun=id=>typeof id==='string'&&Object.hasOwn(WEAPONS,id);
 const isHeals=n=>n===undefined||Number.isInteger(n)&&n>=0&&n<=127;
 const isPlayer=p=>p&&isId(p.id)&&isGun(p.weapon)&&
   (p.bot===undefined||p.id>0&&typeof p.bot==='string'&&Object.hasOwn(BOT_LEVELS,p.bot))&&Number.isInteger(p.slashes)&&p.slashes>=0&&p.slashes<=5
+  &&(p.pveKit===undefined||typeof p.pveKit==='string'&&Object.hasOwn(PVE_KITS,p.pveKit)&&
+      Number.isFinite(p.pveTime)&&p.pveTime>=0&&p.pveTime<=PVE_KITS[p.pveKit].duration+.001&&
+      Number.isFinite(p.pveCd)&&p.pveCd>=0&&p.pveCd<=PVE_KITS[p.pveKit].cooldown+.001)
   &&(p.guarding===undefined||p.kit==='ronin'&&p.guarding===true)
   &&(p.jet===undefined||p.kit==='nox'&&p.jet===true)
   &&(p.flightTime===undefined||(p.kit==='drake'&&Number.isFinite(p.flightTime)&&p.flightTime>0&&p.flightTime<=KITS.drake.duration))
@@ -18430,15 +18791,16 @@ function isState(s){
     &&Array.isArray(s.players)&&s.players.length<=SEATS.length&&isWorld(s,s.arena)
     &&s.players.every(p=>isPlayer(p)&&callSign(p.name)===p.name&&(!p.kit||p.kit===kitID(p.kit)));
 }
+const isPartHit=h=>h&&Number.isInteger(h.i)&&h.i>=0&&h.i<RAID_PARTS&&isPoint(h.at)&&
+  Number.isInteger(h.amount)&&h.amount>=1&&h.amount<=1500&&[h.plate,h.broken,h.kill].every(v=>typeof v==='boolean')&&
+  (h.absorbed===undefined||Number.isInteger(h.absorbed)&&h.absorbed>=0&&h.absorbed<=h.amount);
 function isEvent(m,state){
   if(!m||!isId(m.id))return false;
   if(m.type==='impact')return state.arena==='forge'&&Number.isSafeInteger(m.life)&&typeof m.kill==='boolean'&&typeof m.attack==='string'&&m.attack.length<40&&(m.from===undefined||isPoint(m.from));
-  if(m.bossHit){
-    const h=m.bossHit;
-    if(state.arena!=='forge'||!Number.isInteger(h.i)||h.i<0||h.i>=RAID_PARTS||!isPoint(h.at)||
-      !Number.isInteger(h.amount)||h.amount<1||h.amount>1500||![h.plate,h.broken,h.kill].every(v=>typeof v==='boolean')||
-      h.absorbed!==undefined&&(!Number.isInteger(h.absorbed)||h.absorbed<0||h.absorbed>h.amount))return false;
-  }
+  if(m.type==='pve')return state.arena==='forge'&&typeof m.kit==='string'&&Object.hasOwn(PVE_KITS,m.kit)&&
+    Number.isSafeInteger(m.life)&&isPoint(m.from)&&isPoint(m.end)&&Array.isArray(m.points)&&m.points.length<=4&&m.points.every(isPoint)&&
+    Array.isArray(m.hits)&&m.hits.length<=3&&m.hits.every(isPartHit);
+  if(m.bossHit&&(state.arena!=='forge'||!isPartHit(m.bossHit)))return false;
   if(m.type==='scorch'){
     const a=m.points;
     return Number.isSafeInteger(m.serial)&&m.serial>0&&Number.isSafeInteger(m.at)&&m.at>=0&&
@@ -18463,7 +18825,7 @@ function isEvent(m,state){
 function motionFrame(s,anchor){
   return {type:'frame',n:s.n,anchor,round:s.round,...(s.raid?{raid:s.raid}:{}),...(s.wing?{wing:s.wing}:{}),perks:s.perks,drops:s.drops,heals:s.heals,beams:s.beams,...(s.holes?{holes:s.holes}:{}),...(s.pulls?{pulls:s.pulls}:{}),
     players:s.players.map(p=>[p.id,p.x,p.y,p.z,p.yaw,p.pitch,p.eye,p.life,p.hp,p.armor,p.k,p.d,
-      p.weapon,p.respawn,(p.shield?1:0)|(p.active?2:0)|(p.paused?4:0)|(p.jet?8:0)|(p.guarding?16:0),p.power,p.cooldown,p.slashes,...(p.flightTime?[p.flightTime]:[])])};
+      p.weapon,p.respawn,(p.shield?1:0)|(p.active?2:0)|(p.paused?4:0)|(p.jet?8:0)|(p.guarding?16:0),p.power,p.cooldown,p.slashes,...(s.raid?[p.pveTime,p.pveCd]:p.flightTime?[p.flightTime]:[])])};
 }
 function unpackFrame(m,prev,anchor){
   if(!prev||prev.phase!=='live'||m.anchor!==anchor||m.round!==prev.round||!Number.isSafeInteger(m.n)||m.n<=prev.n
@@ -18471,11 +18833,12 @@ function unpackFrame(m,prev,anchor){
   const players=[];
   for(let i=0;i<m.players.length;i++){
     const row=m.players[i],old=prev.players[i];
-    if(!Array.isArray(row)||(row.length!==18&&row.length!==19)||row[0]!==old.id)return;
+    if(!Array.isArray(row)||(prev.arena==='forge'?row.length!==20:row.length!==18&&row.length!==19)||row[0]!==old.id)return;
     const [id,x,y,z,yaw,pitch,eye,life,hp,armor,k,d,weapon,respawn,flags,power,cooldown,slashes]=row;
     if(!Number.isInteger(flags)||flags<0||flags>31)return;
     const p={id,name:old.name,x,y,z,yaw,pitch,eye,life,hp,armor,k,d,weapon,respawn,
       shield:!!(flags&1),active:!!(flags&2),paused:!!(flags&4)};
+    if(prev.arena==='forge')Object.assign(p,{pveKit:old.pveKit,pveTime:row[18],pveCd:row[19]});
     if(old.kit)p.kit=old.kit;
     if(old.bot)p.bot=old.bot;
     if(flags&8)p.jet=true;
@@ -18506,7 +18869,7 @@ const lost='Verbindung zum Host verloren. Öffne den Einladungslink erneut.';
 const timedOut='Keine Verbindung zur Lobby. Prüfe den Code, dein Netzwerk und den Host.';
 // One reliable PeerJS connection per guest, always used for events and roster.
 // Only supersedable poses and motion frames may take the optional RTC lane.
-function createRoom({host,code,name,preferRaid=false,kit='ace',changed,notice=()=>{},failed,PeerClass=providePeer(),scheduler=globalThis,clock=()=>performance.now()}){
+function createRoom({host,code,name,preferRaid=false,kit='ace',pve='ranger',changed,notice=()=>{},failed,PeerClass=providePeer(),scheduler=globalThis,clock=()=>performance.now()}){
   let peer,upstream,done=false,opened=false,timeout,tick,reconnect,watch,lastPacket=Date.now();
   let anchor=0,seq=0;
   const links=new Map(),api={code,host,id:host?0:-1,state:null,send,begin,play,close,onEvent:null};
@@ -18595,7 +18958,7 @@ function createRoom({host,code,name,preferRaid=false,kit='ace',changed,notice=()
     const prev=api.state;
     api.state=s;
     if(!prev||prev.arena!==s.arena||prev.phase!==s.phase||prev.startIn!==s.startIn||prev.round!==s.round||prev.players.length!==s.players.length||
-      s.players.some((p,i)=>{const a=prev.players[i];return a.id!==p.id||a.name!==p.name||a.bot!==p.bot||a.kit!==p.kit||a.k!==p.k||a.d!==p.d||a.active!==p.active||a.paused!==p.paused}))
+      s.players.some((p,i)=>{const a=prev.players[i];return a.id!==p.id||a.name!==p.name||a.bot!==p.bot||a.kit!==p.kit||a.pveKit!==p.pveKit||a.k!==p.k||a.d!==p.d||a.active!==p.active||a.paused!==p.paused}))
       changed(s,prev);
   }
   function frame(m){
@@ -18652,7 +19015,7 @@ function createRoom({host,code,name,preferRaid=false,kit='ace',changed,notice=()
   function send(m){
     if(done||!api.state)return;
     const phase=api.state.phase;
-    if(phase==='countdown'?!['enter','pause','kit'].includes(m.type):phase!=='live'&&m.type!=='kit'&&m.type!=='arena')return;
+    if(phase==='countdown'?!['enter','pause','kit','pvePick'].includes(m.type):phase!=='live'&&!['kit','arena','pvePick'].includes(m.type))return;
     const data={...m,round:api.state.round,seq:++seq};
     if(host)handle(0,data);
     else if(m.type==='pose')motion(upstream,data);
@@ -18678,7 +19041,7 @@ function createRoom({host,code,name,preferRaid=false,kit='ace',changed,notice=()
     };
     dc.on('open',()=>{
       if(done)return dc.close();
-      const id=referee.add(dc.metadata?.name,kitID(dc.metadata?.kit));
+      const id=referee.add(dc.metadata?.name,kitID(dc.metadata?.kit),pveKit(dc.metadata?.pve));
       if(id<0){
         safe(dc,{type:'full'});scheduler.setTimeout(()=>dc.close(),500);return;
       }
@@ -18724,7 +19087,7 @@ function createRoom({host,code,name,preferRaid=false,kit='ace',changed,notice=()
     if(opened){notice('');return}
     opened=true;
     if(host){
-      scheduler.clearTimeout(timeout);referee.add(name,kitID(kit));
+      scheduler.clearTimeout(timeout);referee.add(name,kitID(kit),pveKit(pve));
       if(preferRaid)referee.input(0,{type:'arena',arena:'forge'});
       broadcast();
       tick=scheduler.setInterval(()=>{
@@ -18734,7 +19097,7 @@ function createRoom({host,code,name,preferRaid=false,kit='ace',changed,notice=()
         else if(api.state?.phase==='countdown'&&api.state.startIn!==referee.startIn)broadcast();
       },1000/25);
     }else{
-      guest(peer.connect(target,{metadata:{protocol:version,name:callSign(name),kit:kitID(kit)},serialization:'json',reliable:true}));
+      guest(peer.connect(target,{metadata:{protocol:version,name:callSign(name),kit:kitID(kit),pve:pveKit(pve)},serialization:'json',reliable:true}));
       watch=scheduler.setInterval(()=>{
         if(done||!api.state)return;
         if(Date.now()-lastPacket>26000)return stop(lost);
@@ -20269,13 +20632,14 @@ function ranger(index,scene,arenaId,signal){
   halo.rotation.x=-Math.PI*.5;halo.position.y=.028;root.add(halo);
   const models={};
   let current,casting,life=0,aimPitch=0,bloom=0,slash=0,tank,morph=0,recoil=0;
-  let dragon,flightPose,afterPose=0,pack,previousKit;
+  let dragon,flightPose,afterPose=0,pack,previousKit,previousSuit;
   function show(p,dt,boxes,distance=0){
     const jade=p.kit==='drake'&&p.power>KITS.drake.duration;
     const flying=p.kit==='drake'&&!jade&&!!(p.power||p.flightTime);
-    const snap=!root.visible||p.life!==life||!!flightPose!==flying||p.kit!==previousKit;
-    previousKit=p.kit;
-    if(snap){bloom=slash=0;dress(arenaId==='forge'?'':p.kit)}
+    const outfit=arenaId==='forge'&&!p.pveKit?'ranger':p.kit;
+    const snap=!root.visible||p.life!==life||!!flightPose!==flying||p.kit!==previousKit||outfit!==previousSuit;
+    previousKit=p.kit;previousSuit=outfit;
+    if(snap){bloom=slash=0;dress(outfit)}
     const mage=p.kit==='nox';
     if(mage)pack??=jetpack(chest,suit,lit,index);
     pack?.(mage,p.jet,dt);
@@ -20412,7 +20776,10 @@ function createRangers({scene,arena,camera,ui}){
     signal.visible=!scan; // The golden scan already reveals the whole tank.
     if(scan)sight.step(dt);else sight.reset();
     camera.updateMatrixWorld();
-    for(const p of players){
+    for(const peer of players){
+      // A co-op player may have a different Deathmatch loadout. Never
+      // run a transformation or stealth state from the other ruleset.
+      const p=arena.id==='forge'&&peer.pveKit?{...peer,kit:peer.pveKit,power:0,flightTime:0,jet:false}:peer;
       const down=arena.factory&&p.hp===0;
       if(p.id===local||!p.active||(!down&&p.hp<=0)||(p.kit==='shade'&&p.power>0))continue;
       visible|=1<<p.id;
@@ -20580,6 +20947,7 @@ return {createRangers,createLoadoutView};
 
 // --- kitui.js ---
 const {KIT_INFO,portrait,picker,kitPanel,displayKit,attachKits,abilityMarkup,abilityHUD}=(()=>{
+
 
 
 
@@ -20761,7 +21129,25 @@ function abilityHUD(el,text,hide){
     const orbit=on&&kit==='aegis';
     hide('shields',!orbit);
     if(!orbit&&lastHP[0]>=0)lastHP.fill(-1);
-    if(!active){hide('dashFx',true);return}
+    if(!active){
+      hide('dashFx',true);
+      const ability=PVE_KITS[s.pveKit];
+      if(ability&&s.hp>0&&!s.startIn&&(!s.multi||s.raid)){
+        const running=s.pveTime>0,cd=s.pveCd||0;
+        const phase=running?'on':cd>0?'wait':'ready';
+        hide('power',false);
+        if(previous!=='pve-'+s.pveKit+phase){
+          previous='pve-'+s.pveKit+phase;
+          text('ability',ability.ability);
+          el.power.style.setProperty('--suit',ability.color);
+          el.power.dataset.phase=phase;
+        }
+        text('powerTime',running?seconds(s.pveTime):cd?Math.ceil(cd)+' s':'Bereit');
+        const pct=Math.max(0,Math.min(100,Math.round(100*(running?s.pveTime/ability.duration:1-cd/ability.cooldown))));
+        if(progress!==pct){progress=pct;el.powerBar.style.transform='scaleX('+pct/100+')'}
+      }
+      return;
+    }
     const wait=Math.max(0,s.cooldown||0),state=on?'on':wait>0?'wait':'ready';
     if(previous!==kit+state){
       if(!previous.startsWith(kit)){
@@ -20830,6 +21216,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:34,title:'Einsatzteam',label:'Solo · Koop · Deathmatch',color:'#88efdd',items:[
+    ['Acht Charaktere','Wähle Ranger oder eine der sieben Klassen. Drehe die Figur, drücke Q für die Vorschau und bestätige deine Wahl. Die Waffe dient nur zur Ansicht.'],
+    ['Eigene PvE-Fähigkeiten','Q löst deine Fähigkeit aus. Die Anzeige zeigt dir, wann sie wieder bereit ist. In Werk 09 zählt der Schaden im Schadensmeter. Der Kernexplosion entkommst du weiterhin durch Deckung.'],
+    ['Gegnertraining','Argos und die Gegner in den Hallen haben gegen alle acht Figuren trainiert. Sie können ihren Anflug und ihre Position an sichtbare Fähigkeiten anpassen.'],
+    ['Im Team','Bis zum Spielstart kannst du in der Koop-Lobby wechseln. Auch im Deathmatch sind die neuen Effekte zu sehen. Für gemeinsame Runden brauchen alle Version 34.']
+  ]},
   {id:33,title:'Canyon-Ranger',label:'Spielermodelle · Solo-Vorschau & Multiplayer',color:'#ffb13c',items:[
     ['Rüstung vom Titelbild','Dein Team in Werk 09 trägt kantige Helme, leuchtende goldene Visiere, orange Schulterpanzer und rote Schals.'],
     ['Sieben Klassen','Im Deathmatch erkennst du die Klassen an ihren Helmen und ihrer Ausrüstung. Die Farben an Rucksack, Schultern und Gürtel zeigen den Spieler.'],
@@ -20863,7 +21255,12 @@ const releases=[
 ];
 const PATCH_VERSION=releases[0].id;
 function insignia(id){
-  const art=id===33?`
+  const art=id===34?`
+    <g fill="#18374a" stroke="currentColor" stroke-width="3">
+    <path d="M12 24h35l10 10v27L36 74 9 62V28zM143 24h35l4 4v34l-27 12-21-13V34z"/>
+    <path d="M66 20h8V10h42v10h8v45L95 85 66 65z"/></g>
+    <path fill="#ffb332" d="M75 30h40v17h-10v5H85v-5H75zM16 38h32v12H16zM142 38h32v12h-32z"/>
+    <path fill="#f45336" d="M59 60l36 12 35-12v10L95 83 59 70z"/>`:id===33?`
     <path d="M37 78V61L58 53l12 9 44-5 25-18 25 3 19-17-1 16-14 16-23-4-26 20-40 12z" fill="#c33d23"/>
     <path fill="#343938" stroke="#ad9e88" stroke-width="2" d="M64 28h7V15h13V9h31v7h9v12h7v24h-8v10h-13v7H79v-7H68V51h-4z"/>
     <path d="M72 30h49v16h-9v5H82v-5H72z" fill="currentColor"/><path d="M84 33h21v6H84z" fill="#fff2b0"/>
@@ -20946,6 +21343,7 @@ const {lobbyHTML,rankTable,createLobby}=(()=>{
 
 
 
+
 const webHome='';
 const lobbyHTML=`
  <div id="rf-lobby" hidden>
@@ -20955,7 +21353,8 @@ const lobbyHTML=`
    <p class="mp-rules" id="rf-rules">Jeder gegen jeden &nbsp; · &nbsp; 2–6 Spieler &nbsp; · &nbsp; ${FRAGS} Abschüsse zum Sieg</p>
    <div id="rf-connect">
     <label class="mp-field">Dein Spielername<input id="rf-name" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Ranger"></label>
-    <p id="rf-raidIntro" hidden>In Werk 09 kämpft ihr gemeinsam gegen Argos. Erstelle eine Lobby und teile den Einladungslink. Ihr spielt mit Waffen und Granaten, ohne Klassenfähigkeiten.</p>
+    <p id="rf-raidIntro" hidden>In Werk 09 kämpft ihr gemeinsam gegen Argos. Erstelle eine Lobby und teile den Einladungslink. Wähle deinen Charakter und aktiviere seine Fähigkeit mit Q.</p>
+    <button id="rf-pveEntry" class="mp-class-pick" type="button" hidden></button>
     ${picker('select')}
     <div id="rf-kitHint"><div><kbd>Q</kbd><b id="rf-kitSkill"></b><span id="rf-kitTime"></span></div><p id="rf-kitDesc"></p><p class="mp-passive" id="rf-kitPassive"></p><canvas id="rf-figurine" aria-hidden="true"></canvas></div>
     <div id="rf-newLobby">
@@ -20982,6 +21381,7 @@ const lobbyHTML=`
     <div id="rf-startLobby" class="mp-clock" role="status" aria-atomic="true" hidden>
       <b id="rf-lobbyDigit"></b><div><strong>Bis zum Start</strong><small id="rf-beforeStart">Du kannst deine Klasse noch wechseln.</small></div>
     </div>
+    <button id="rf-pveSwap" class="mp-class-pick" type="button" hidden></button>
     <div id="rf-raidBrief" hidden>
       <b>Argos &nbsp; / &nbsp; Werk 09</b>
       <p>Bis zu 34 Gegner in fünf Hallen. Nehmt mit E in Halle 1 eine Waffe und in Halle 2 Munition. Abschüsse öffnen die Tore in Halle 3 und 5 schneller.</p>
@@ -21008,7 +21408,7 @@ function rankTable(element,players,id,playing,removeBot){
     const row=document.createElement('div'),nick=document.createElement('b'),tag=document.createElement('small'),stat=document.createElement('span');
     row.className='mp-row';row.style.setProperty('--suit',SEATS[p.id]);
     nick.textContent=p.name;
-    tag.textContent=[KITS[kitID(p.kit)].name,p.id===0&&playing?'Host':'',p.id===id?'Du':'',p.bot?BOT_LEVELS[p.bot]:''].filter(Boolean).join(' · ');
+    tag.textContent=[p.pveKit?PVE_KITS[pveKit(p.pveKit)].name:KITS[kitID(p.kit)].name,p.id===0&&playing?'Host':'',p.id===id?'Du':'',p.bot?BOT_LEVELS[p.bot]:''].filter(Boolean).join(' · ');
     stat.textContent=playing?p.k+'  /  '+p.d:p.id===0?'Gastgeber':p.bot?'Bot':'Verbunden';
     if(p.bot&&removeBot){
       const kick=document.createElement('button');
@@ -21022,8 +21422,23 @@ function rankTable(element,players,id,playing,removeBot){
   }
   element.replaceChildren(fragment);
 }
-function createLobby({el,get,save,requestGame,requestCountdown,goMenu,ended}){
+function createLobby({el,get,save,choosePve,selection=()=>'ranger',requestGame,requestCountdown,goMenu,ended}){
   let preferRaid=false,session=null,invite='',link='',timer=null,byInvitation=false;
+  let dismiss=null;
+  function showChoice(button,id){
+    const def=PVE_KITS[pveKit(id)];
+    button.style.setProperty('--suit',def.color);
+    button.textContent=def.name+'   /   Q  '+def.ability+'   ·   Charakter wechseln  ›';
+  }
+  function choose(){
+    const who=session?.state?.players.find(p=>p.id===session.id);
+    if(session&&(session.state?.arena!=='forge'||session.state?.phase==='live'))return;
+    dismiss=choosePve?.('Koop · Werk 09','Übernehmen',id=>{
+      dismiss=null;showChoice(el.pveEntry,id);
+      if(session)session.send({type:'pvePick',kit:id});
+    },who?.pveKit??selection());
+  }
+  el.pveEntry.addEventListener('click',choose);el.pveSwap.addEventListener('click',choose);
   const closeNotes=attachNotes(el);
   const kits=attachKits(el,get,save,()=>session);
   const href=()=>window.location?.href||'';
@@ -21037,7 +21452,7 @@ function createLobby({el,get,save,requestGame,requestCountdown,goMenu,ended}){
     el.screen.hidden=true;el.lobby.hidden=false;
     el.lobby.dataset.view=view;el.openNotes.disabled=view==='wait';
     for(const key of ['connect','wait','room'])display(key,key===view);
-    kits.preview(view==='connect');
+    kits.preview(view==='connect'&&!preferRaid);
     display('manual',false);
     text('back',view==='wait'?'Abbrechen':view==='room'?(session?.host?'Lobby schließen':'Lobby verlassen'):'Hauptmenü');
     el.lobbyClose.setAttribute('aria-label',el.back.textContent);
@@ -21047,7 +21462,11 @@ function createLobby({el,get,save,requestGame,requestCountdown,goMenu,ended}){
     text('gameType',boss?'Koop':'Multiplayer');text('rules',boss?'2–6 Spieler  ·  Gemeinsam gegen Argos':'2–6 Spieler  ·  Deathmatch oder Koop gegen Argos');
     text('mapTitle',boss?'Werk 09':'Himmelswerft');show('connect');note();byInvitation=!!code;
     display('select',!boss);display('kitHint',!boss);display('raidIntro',boss);
-    if(boss)text('raidIntro',code?'Du bist zum gemeinsamen Bosskampf gegen Argos eingeladen. In Werk 09 kämpft ihr mit Waffen und Granaten, ohne Klassenfähigkeiten.':'In Werk 09 kämpft ihr gemeinsam gegen Argos. Erstelle eine Lobby und teile den Einladungslink. Ihr spielt mit Waffen und Granaten, ohne Klassenfähigkeiten.');
+    display('pveEntry',boss);
+    if(boss){
+      showChoice(el.pveEntry,selection());
+      text('raidIntro',code?'Du bist zum Bosskampf eingeladen. Wähle deinen Charakter für Werk 09.':'Erstelle eine Lobby und teile den Link. Jeder wählt seine eigene PvE-Fähigkeit für den Kampf gegen Argos.');
+    }
     text('host',boss?'Koop-Lobby erstellen':'Lobby erstellen');
     text('lobbyTitle',code?'Einladung':boss?'Argos':'Multiplayer');
     display('newLobby',!code);el.join.className=code?'mp-main':'mp-second';
@@ -21056,7 +21475,7 @@ function createLobby({el,get,save,requestGame,requestCountdown,goMenu,ended}){
     el.name.focus({preventScroll:true});el.name.select?.();
   }
   function reset(){
-    closeNotes();clearTimeout(timer);
+    dismiss?.();dismiss=null;closeNotes();clearTimeout(timer);
     if(session)session.close();
     session=null;link=invite='';note();
   }
@@ -21094,6 +21513,9 @@ function createLobby({el,get,save,requestGame,requestCountdown,goMenu,ended}){
     text('gameType',boss?'Koop':'Deathmatch');
     text('rules',boss?'2–6 Spieler  ·  Gemeinsamer Bosskampf':'Jeder gegen jeden  ·  2–6 Spieler  ·  '+FRAGS+' Abschüsse zum Sieg');
     text('beforeStart',boss?'Achtet auf die Warnflächen.':'Du kannst deine Klasse noch wechseln.');
+    if(!boss||inGame){dismiss?.();dismiss=null}
+    display('pveSwap',boss&&!inGame);
+    if(boss&&!inGame)showChoice(el.pveSwap,s.players.find(p=>p.id===session.id)?.pveKit);
     display('raidBrief',boss);
     const canPickMap=host&&!inGame&&!counting;
     display('maps',canPickMap);
@@ -21128,7 +21550,7 @@ function createLobby({el,get,save,requestGame,requestCountdown,goMenu,ended}){
       !host?'Der Host startet den Countdown. Bis zum Start kannst du deine Klasse wechseln.':
       !ready?(link?'Teile den Einladungslink oder füge einen Bot hinzu.':'Teile die HTML-Datei und den Code oder füge einen Bot hinzu.'):
       'Der Countdown gibt allen '+START_SECONDS+' Sekunden für die Klassenwahl.');
-    if(boss)text('info',inGame?'Betritt das Werk und hilf dem Team.':counting?'Gleich könnt ihr die Arena betreten.':!ready?'Lade einen Freund zum Bosskampf ein.':host?'Starte den Countdown für euer Team.':'Der Host startet den Countdown.');
+    if(boss)text('info',inGame?'Q aktiviert deine Fähigkeit. Halte E, um Gefallenen zu helfen.':counting?'Gleich könnt ihr die Arena betreten.':!ready?'Lade einen Freund zum Bosskampf ein.':host?'Starte den Countdown für euer Team.':'Der Host startet den Countdown.');
     if(counting&&prev?.phase!=='countdown')el.startLobby.scrollIntoView?.({block:'nearest'});
     if(inGame&&prev?.phase!=='live')el.enter.scrollIntoView?.({block:'nearest'});
   }
@@ -21140,7 +21562,7 @@ function createLobby({el,get,save,requestGame,requestCountdown,goMenu,ended}){
     if(!code){note('Gib einen achtstelligen Lobbycode oder einen Einladungslink ein.');el.code.focus();return}
     if(!window.RTCPeerConnection){note('WebRTC ist hier nicht verfügbar. Öffne das Spiel direkt in Chrome.');return}
     save('nick',name);note();show('wait');text('lobbyTitle',host?'Lobby erstellen':'Lobby beitreten');
-    try{session=createRoom({host,code,name,preferRaid,kit:kits.remember(),changed:refresh,notice:note,failed:fail})}
+    try{session=createRoom({host,code,name,preferRaid,pve:selection(),kit:kits.remember(),changed:refresh,notice:note,failed:fail})}
     catch(err){console.error(err);fail('Verbindung konnte nicht starten. Öffne das Spiel in Chrome und prüfe dein Netzwerk.')}
   }
   async function copy(pause=false){
@@ -21190,8 +21612,514 @@ function createLobby({el,get,save,requestGame,requestCountdown,goMenu,ended}){
 return {lobbyHTML,rankTable,createLobby};
 })();
 
+// --- kitfx.js ---
+const {createKitFx}=(()=>{
+
+
+// The referee picks every target. These ribbons only draw already resolved
+// contacts. They cannot acquire new targets, reveal cover or move a player.
+const V=T.Vector3,TAU=Math.PI*2;
+const X=new V(1,0,0),Y=new V(0,1,0),Z=new V(0,0,1);
+const white=new T.Color(0xfff9df),ember=new T.Color(0xff9634),ink=new T.Color(0x201e44);
+const tones={
+  ranger:[0xffaf20,0xffedb2],ace:[0xffc549,0xd18aff],flux:[0x21dceb,0xb7ffff],
+  ronin:[0xff3255,0xffd5a5],drake:[0x1af49e,0xffb647],shade:[0x9165ef,0xeedcff],
+  nox:[0xbc6aff,0xffaeeb],aegis:[0x40ffb4,0xffce6e]
+};
+// Emblems are drawn with the same geometry as the world effects. A short
+// peripheral mark distinguishes powers even in a monochrome display.
+const emblems={
+  ranger:[[-1,.35,-1,1,-.35,1],[.35,1,1,1,1,.35],[1,-.35,1,-1,.35,-1],[-.35,-1,-1,-1,-1,-.35],[0,.24,0,-.24]],
+  ace:[[.42,1,-.68,-.14,.23,-.14,-.34,-1,.77,.15,-.18,.15]],
+  flux:[[-1,.36,-.45,1,.45,1,1,.36,1,-.36,.45,-1,-.45,-1,-1,-.36,-1,.36],[-.52,-.26,.52,-.26],[-.3,.24,.3,.24]],
+  ronin:[[-.91,1,.91,-1],[.91,1,-.91,-1],[-.94,-.35,-.28,-.89],[.94,-.35,.28,-.89]],
+  drake:[[-1,.86,-.45,.5,0,-.34,.45,.5,1,.86],[1,.09,.43,-.27,0,-1,-.43,-.27,-1,.09]],
+  shade:[[-1,.22,-.48,.93,0,.68,.48,.93,1,.22],[-1,-.13,-.27,-.53,0,-1,.27,-.53,1,-.13]],
+  nox:[[-1,.18,-.71,-.64,.21,-1,.93,-.33,1,.43,.22,1,-.44,.65,-.48,.14,-.09,-.26,.4,.03]],
+  aegis:[[-.91,.54,0,1,.91,.54,.73,-.37,0,-1,-.73,-.37,-.91,.54],[0,.56,0,-.51]]
+};
+for(const pair of Object.values(tones))for(let i=0;i<2;i++)pair[i]=new T.Color(pair[i]);
+const clamp=v=>Math.min(1,Math.max(0,v));
+const xyz=a=>a&&Number.isFinite(a[0])&&Number.isFinite(a[1])&&Number.isFinite(a[2]);
+const point=a=>new V(a[0],a[1],a[2]);
+
+// Two triangles per facet. One depth-tested, double-sided draw covers the
+// whole party. Allocate only after the first cast, then upload the active
+// prefix of the same buffers even when several effects overlap.
+function batch(scene){
+  const limit=2048,vertices=limit*4,idx=new Uint16Array(limit*6),g=new T.BufferGeometry();
+  for(let i=0;i<limit;i++){
+    const a=4*i,j=i*6;
+    idx[j]=a;idx[j+1]=a+1;idx[j+2]=a+2;idx[j+3]=a;idx[j+4]=a+2;idx[j+5]=a+3;
+  }
+  g.setIndex(new T.BufferAttribute(idx,1));
+  const pos=new T.BufferAttribute(new Float32Array(vertices*3),3).setUsage(T.DynamicDrawUsage);
+  const rgba=new T.BufferAttribute(new Float32Array(vertices*4),4).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('position',pos);g.setAttribute('color',rgba);
+  const mat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,side:T.DoubleSide,
+    depthWrite:false,toneMapped:false,fog:false,forceSinglePass:true});
+  const mesh=new T.Mesh(g,mat);
+  mesh.name='Riftfall · Fähigkeiten';mesh.frustumCulled=false;mesh.visible=false;
+  scene.add(mesh);
+  let count=0;
+  function vertex(v,c,a){
+    pos.setXYZ(count,v.x,v.y,v.z);
+    rgba.setXYZW(count++,c.r,c.g,c.b,a);
+  }
+  function quad(a,b,c,d,tint,alpha,end=alpha){
+    if(count>=vertices||Math.max(alpha,end)<.008)return;
+    vertex(a,tint,alpha);vertex(b,tint,alpha);vertex(c,tint,end);vertex(d,tint,end);
+  }
+  function finish(){
+    mesh.visible=count>0;
+    g.setDrawRange(0,count*1.5);
+    if(count)for(const attr of [pos,rgba]){
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0,count*attr.itemSize);
+      attr.needsUpdate=true;
+    }
+    count=0;
+  }
+  return {quad,finish};
+}
+
+function createKitFx(scene,camera,player){
+  const queue=[],power=new Map();
+  let buffer,local=0,roster;
+  const eye=camera.position,right=new V(),up=new V(),forward=new V(),root=new V();
+  const axis=new V(),side=new V(),vertical=new V(),view=new V(),muzzle=new V();
+  const delta=new V(),width=new V(),a=new V(),b=new V(),c=new V(),d=new V();
+  const r0=new V(),r1=new V(),r2=new V(),r3=new V();
+  const u=new V(),v=new V(),o=new V(),tip=new V(),pivot=new V();
+  const far=75;
+  let tan=1;
+  // Keep the angular width of a beam bounded as it passes the lens. A
+  // teammate can fire from centimetres away, especially while reviving.
+  function halfScreen(p){
+    return Math.max(.001,tan*((p.x-eye.x)*forward.x+(p.y-eye.y)*forward.y+(p.z-eye.z)*forward.z));
+  }
+  function rail(start,end,w,color,alpha,taper=1,span=.083){
+    if(alpha<.008||w<=0)return;
+    delta.subVectors(end,start);
+    width.crossVectors(delta,view.subVectors(eye,start));
+    if(width.lengthSq()<1e-10)width.copy(right);
+    width.setLength(.5*Math.min(w,span*halfScreen(start)));
+    a.copy(start).sub(width);b.copy(start).add(width);
+    width.setLength(.5*Math.min(w*taper,span*halfScreen(end)));
+    c.copy(end).add(width);d.copy(end).sub(width);
+    buffer.quad(a,b,c,d,color,alpha);
+  }
+  function hot(start,end,w,color,alpha,taper=1){
+    rail(start,end,w*3.4,color,alpha*.2,taper);
+    rail(start,end,w,color,alpha*.93,taper,.031);
+    rail(start,end,w*.32,white,alpha*.88,taper,.011);
+  }
+  function radial(out,center,h,k,r,angle){
+    return out.copy(center).addScaledVector(h,r*Math.cos(angle)).addScaledVector(k,r*Math.sin(angle));
+  }
+  // Polygonal annuli and broken facets keep the same cut edges as the armour.
+  function rim(center,h,k,r,w,angle,sweep,n,color,alpha,gap=0){
+    if(alpha<.008||w<=0||r<=0)return;
+    const step=sweep/n;
+    for(let i=0;i<n;i++){
+      const s=angle+i*step,f=s+step*(1-gap);
+      radial(r0,center,h,k,r,s);radial(r1,center,h,k,r-w,s);
+      radial(r2,center,h,k,r-w,f);radial(r3,center,h,k,r,f);
+      buffer.quad(r0,r1,r2,r3,color,alpha);
+    }
+  }
+  function basis(start,end){
+    axis.subVectors(end,start);
+    if(axis.lengthSq()<1e-6)axis.copy(forward);
+    else axis.normalize();
+    side.crossVectors(axis,Y);
+    if(side.lengthSq()<1e-6)side.copy(right);else side.normalize();
+    vertical.crossVectors(side,axis).normalize();
+  }
+  function burst(center,t,r,col,accent,count=10){
+    if(t>=1)return;
+    const fade=1-t*t;
+    for(let i=0;i<count;i++){
+      const q=2.39996*i,rate=.49+.47*Math.sin(i*17.4)**2;
+      const place=(p,f)=>radial(p,center,right,up,r*rate*(.04+f),q)
+        .addScaledVector(forward,Math.cos(i*13.4)*r*f*.62).addScaledVector(Y,-r*.42*f*f);
+      place(u,t);place(v,Math.max(0,t-.27*fade));
+      rail(u,v,r*.068*fade,i%3?col:accent,fade,.08);
+    }
+  }
+  // Near-camera strips indicate personal activations without filling the
+  // crosshair, and without drawing enemy silhouettes through geometry.
+  function edge(kit,phase,alpha){
+    if(alpha<.01)return;
+    const [col,accent]=tones[kit];
+    const depth=.24,h=depth*tan,w=h*camera.aspect;
+    const anchor=(p,x,y)=>p.copy(eye).addScaledVector(forward,depth)
+      .addScaledVector(right,x*w).addScaledVector(up,y*h);
+    for(const s of [-1,1])for(let i=0;i<3;i++){
+      const x=.86+.04*i+.04*phase,y=.16+.073*i-.10*phase;
+      anchor(u,x*s,-y);anchor(v,(x+.035)*s,-y+.11);
+      rail(u,v,.013*h,i===0?accent:col,alpha*(1-i*.17),.47);
+      if(!i){anchor(v,(x+.034)*s,-y-.11);rail(u,v,.013*h,col,alpha,.28)}
+      if(kit==='shade'){
+        anchor(a,(.83+.05*i)*s,.42-i*.4);anchor(b,(.84+.05*i)*s,-.04-i*.4);
+        anchor(c,1.02*s,-.22-i*.4);anchor(d,1.02*s,.59-i*.4);
+        buffer.quad(a,b,c,d,ink,0,alpha*.31);
+      }
+    }
+    const size=.058*h;
+    anchor(o,-.765,-.16+.1*phase);
+    for(const line of emblems[kit]){
+      for(let j=0;j<line.length;j+=2){
+        v.copy(o).addScaledVector(right,size*line[j]).addScaledVector(up,size*line[j+1]);
+        if(j)rail(u,v,size*.199,j===2?accent:col,alpha*.95);
+        u.copy(v);
+      }
+    }
+  }
+  function pulse(f,t,col,accent,r){
+    if(t>=1)return;
+    const fade=1-t*t,reach=r*(1-(1-t)**3);
+    rim(f, X,Z,reach,r*.033*fade,t*.65,TAU,24,col,.70*fade,.06);
+    rim(f, X,Z,reach*.915,r*.012*fade,-t,TAU,12,accent,.91*fade,.31);
+  }
+  function source(f){
+    muzzle.copy(f.from);
+    if(f.own)muzzle.addScaledVector(right,.22).addScaledVector(up,-.15).addScaledVector(forward,.43);
+    else muzzle.addScaledVector(Y,-.16);
+  }
+  function marks(f,t,col,accent){
+    if(t>=1)return;
+    for(const p of f.targets){
+      if(f.kit==='nox'&&p===f.targets[0])continue;
+      const size=Math.min(.49+.16*t,.123*halfScreen(p));
+      rim(p,right,up,size,.084*size*(1-t),.78-t*.48,TAU,4,col,1-t*t,.27);
+      burst(p,t,1.19*size,col,accent,7);
+    }
+  }
+  function ranger(f,t,col,accent){
+    const l=1-t;
+    source(f);basis(muzzle,f.end);
+    u.lerpVectors(muzzle,f.end,t*.93);
+    rail(muzzle,u,.021,accent,l*l,.32,.017);
+    hot(u,f.end,.04*l,col,l,.62);
+    // Two counter-rotating bands run down the bolt.
+    for(let j=0;j<2;j++){
+      o.lerpVectors(muzzle,f.end,clamp(t*2+j*.068));
+      const r=Math.min(.085+.15*t,.112*halfScreen(o));
+      rim(o,side,vertical,r,r*.18*l,j*1.57+t*6,TAU,6,j?accent:col,l,.35);
+    }
+    marks(f,t,col,accent);
+  }
+  function lightning(f,t,col,accent){
+    source(f);
+    let start=muzzle;
+    const tick=Math.floor(f.age*24),fade=(1-t)*(.87+.13*Math.cos(t*38));
+    // Keep chain topology fixed while the kinks re-strike.
+    for(const end of f.path){
+      basis(start,end);
+      const n=Math.max(4,Math.min(22,Math.ceil(start.distanceTo(end)*1.45)));
+      u.copy(start);
+      for(let j=1;j<=n;j++){
+        const s=j/n,k=(j===n?0:.18)*Math.sin(s*Math.PI),a=j*11.01+tick*3.7;
+        v.lerpVectors(start,end,s).addScaledVector(side,k*Math.sin(a))
+          .addScaledVector(vertical,k*Math.cos(a*2.35));
+        hot(u,v,.047,j%3?col:accent,fade);
+        if(j%4===2){
+          o.copy(v).addScaledVector(vertical,.33*Math.sin(a)).addScaledVector(side,.29*Math.cos(a))
+            .addScaledVector(axis,.20);
+          rail(v,o,.036,accent,fade*.9,.02);
+        }
+        u.copy(v);
+      }
+      start=end;
+    }
+    marks(f,t*1.3,accent,col);
+  }
+  function slash(f,t,col,accent){
+    source(f);basis(muzzle,f.end);
+    const fade=(1-t)**.7,span=Math.min(1.28,.35*halfScreen(f.end));
+    // Two cuts cross in the same patch of space, offset in time. No
+    // extrapolation past the hit or the last collision of a PvP dash.
+    for(const s of [-1,1]){
+      const sweep=clamp(3.2*t-(s>0?.48:0));
+      if(!sweep)continue;
+      for(let j=0;j<=12;j++){
+        const z=j*sweep/12,k=z-.5;
+        v.lerpVectors(muzzle,f.end,f.kind==='cut'?.08+.87*z:.69+.3*z)
+          .addScaledVector(side,span*s*(.8-1.6*z))
+          .addScaledVector(vertical,span*(1.44*k-1.1*k*k+.18));
+        if(j)hot(u,v,(.024+.067*Math.sin(z*3.1416))*fade,s>0?col:accent,fade,.72);
+        u.copy(v);
+      }
+    }
+    marks(f,clamp(t*1.45),col,accent);
+  }
+  function wings(f,t,col,accent){
+    source(f);basis(muzzle,f.end);
+    const fade=1-t*t,travel=clamp(2*t-t*t);
+    pivot.lerpVectors(muzzle,f.end,travel);
+    const span=Math.min(1.42,.48*halfScreen(pivot),.15+muzzle.distanceTo(f.end)*.142)*(.44+.56*Math.sin(t*Math.PI));
+    for(const s of [-1,1]){
+      // Gilded edges of each jade flight feather curl backwards.
+      for(let i=0;i<5;i++){
+        const j=i*.2;
+        u.copy(pivot).addScaledVector(side,s*span*j)
+          .addScaledVector(vertical,span*(j*j*.63+.15*Math.sin(10*t)));
+        v.copy(u).addScaledVector(side,s*span*(.57-.17*j))
+          .addScaledVector(vertical,span*(.19+j*.35)).addScaledVector(axis,span*(-.61+.28*j));
+        hot(u,v,span*.104,i===4?accent:col,fade,.035);
+      }
+      for(let i=0;i<9;i++){
+        const j=i/9,k=clamp(travel-j*.51);
+        if(!k)continue;
+        o.lerpVectors(muzzle,f.end,k).addScaledVector(side,s*span*(.27+j*.51))
+          .addScaledVector(Y,j*j*.7+.09*Math.sin(j*39+t*8));
+        v.copy(o).addScaledVector(axis,-.26*(1-j)).addScaledVector(Y,.03);
+        rail(o,v,.06*(1-j),i%3?ember:accent,fade,.1);
+      }
+    }
+    if(t>.18)marks(f,(t-.18)*1.37,col,accent);
+  }
+  function well(f,t,col,accent){
+    source(f);
+    const fade=1-t**3,spin=8*t+5*t*t;
+    if(f.kind==='pve'&&t<.22)hot(muzzle,f.end,.057,col,1-t/.22,.18);
+    const radius=Math.min(.27+.54*Math.sin(Math.PI*t)**.54,.285*halfScreen(f.end))*fade;
+    if(f.kind==='pve'){
+      rim(f.end,right,up,radius*.46,radius*.46,spin,TAU,12,ink,fade*.9);
+      rim(f.end,right,up,radius*.49,radius*.054,-spin,TAU,12,accent,fade);
+    }
+    for(let i=0;i<3;i++){
+      const a=i*TAU/3+spin;
+      for(let j=0;j<=13;j++){
+        const s=j/13;
+        radial(v,f.end,right,up,radius*(.42+.85*s),a+s*2.48)
+          .addScaledVector(forward,.31*radius*Math.sin(a+s*4));
+        if(j)rail(u,v,radius*(.068-.052*s),j%4?col:accent,fade,.74);
+        u.copy(v);
+      }
+    }
+    for(let i=0;i<13;i++){
+      const a=i*2.39996+spin,r=radius*(.54+1.2*((3+i*.386-t*2)%1));
+      radial(u,f.end,right,up,r,a);radial(v,f.end,right,up,r*.94,a+.16);
+      rail(u,v,.092*radius,i%4?col:accent,fade*.84,.55);
+    }
+  }
+  function veil(f,t,col,accent){
+    const fade=1-t;
+    if(!f.own)for(let j=0;j<19;j++){
+      const angle=2.39996*j+t*1.46,reach=.25+.49*t;
+      radial(u,root,X,Z,reach,angle).y+=.19+(j%8)*.16+.88*t;
+      v.copy(u).addScaledVector(Y,.1+.17*Math.sin(angle)**2).addScaledVector(X,.05);
+      rail(u,v,.125*fade,ink,.68*fade,.37);
+      rail(u,v,.032*fade,j%3?col:accent,.91*fade,.15);
+    }
+    if(f.kind==='pve'&&t<.63){
+      source(f);
+      for(let s=-1;s<2;s+=2){
+        u.lerpVectors(muzzle,f.end,.52+t*.29).addScaledVector(right,s*.18);
+        hot(u,f.end,.046,col,(.62-t)*1.36,.1);
+      }
+      marks(f,t*1.5,col,accent);
+    }
+  }
+  function field(f,t,col,accent){
+    const barrier=f.kit==='aegis',r=f.range,fade=clamp((1-t)*7);
+    o.copy(root);o.y+=.078;
+    pulse(o,f.age/.52,col,accent,r);
+    if(!barrier)marks(f,f.age/.46,col,accent);
+    if(barrier){
+      // A low broken arc traces the actual radius of the moving ally aura.
+      rim(o,X,Z,r,.072,f.age*.45,TAU,48,col,.59*fade,.12);
+      rim(o,X,Z,r-.15,.035,-f.age*.25,TAU,24,accent,.59*fade,.63);
+    }
+    if(f.own)return;
+    const plates=barrier?3:6,spin=f.age*(barrier?2.16:-1.64);
+    for(let j=0;j<plates;j++){
+      const angle=spin+j*TAU/plates;
+      radial(o,root,X,Z,.78,angle).y+=.89+.084*Math.sin(f.age*5+j);
+      side.set(-Math.sin(angle),0,Math.cos(angle));
+      const size=barrier?.37:.25;
+      u.copy(o).addScaledVector(side,-size);v.copy(o).addScaledVector(side,size);
+      tip.copy(o).addScaledVector(Y,-size*(barrier?1.18:.64));pivot.copy(o).addScaledVector(Y,size*.72);
+      buffer.quad(u,pivot,v,tip,col,.13*fade,.025*fade);
+      rail(u,pivot,.028,col,fade);rail(v,pivot,.028,col,fade);
+      rail(u,tip,.031,accent,.8*fade,.14);rail(v,tip,.031,accent,.8*fade,.14);
+      if(barrier){
+        u.lerp(o,.63);v.lerp(o,.63);tip.lerp(o,.55);pivot.lerp(o,.58);
+        buffer.quad(u,pivot,v,tip,accent,.86*fade,.06*fade);
+        rail(o,tip,.034,col,fade,.5);
+      }else for(let k=-1;k<=1;k++){
+        u.copy(o).addScaledVector(side,k*.075-.016).addScaledVector(Y,-.045);
+        v.copy(u).addScaledVector(Y,.086).addScaledVector(side,.038);
+        rail(u,v,.023,accent,fade);
+      }
+    }
+  }
+  function flare(f,t,col,accent){
+    const fade=1-t*t;
+    if(f.kind==='impact'){
+      const end=f.end,r=(f.kit==='flux'?.94:.47)*(.7+.6*t);
+      rim(end,right,up,r,r*.084,t*1.35,TAU,f.kit==='flux'?6:4,col,fade,.18);
+      burst(end,t,r*1.36,col,accent,12);
+      return;
+    }
+    if(f.kind==='storm'){
+      pulse(root,t,col,accent,1.76);
+      for(let j=0;j<5;j++){
+        const a=TAU*j/5+.33*t;
+        radial(u,root,X,Z,.78+t*.57,a).y+=.27+2.18*t;
+        v.copy(u).addScaledVector(Y,.72*fade);
+        hot(u,v,.042,accent,fade,.06);
+      }
+      return;
+    }
+    if(f.kind==='flight'){
+      // Fold two rows of jade scales away from the launch point.
+      for(let s=-1;s<2;s+=2)for(let i=0;i<6;i++){
+        const k=i/6,r=(.36+1.23*k)*(.24+t);
+        u.copy(f.from).addScaledVector(f.wing,s*r).addScaledVector(Y,t*(k-.5));
+        v.copy(u).addScaledVector(f.wing,s*.58).addScaledVector(Y,.44+.33*k);
+        hot(u,v,.11*fade,i===5?accent:col,fade,.04);
+      }
+      return;
+    }
+    if(f.kit==='shade'){if(!f.own)veil(f,t,col,accent);return}
+    const guard=f.kit==='aegis'||f.kit==='flux';
+    pulse(root,t,col,accent,guard?1.39:1.04);
+    if(f.own)return;
+    const n=f.kit==='ronin'?5:guard?6:8;
+    for(let i=0;i<n;i++){
+      const angle=TAU*i/n+t*(guard?.34:1.45);
+      radial(u,root,X,Z,.82-.23*t,angle).y+=t*.84;
+      radial(v,root,X,Z,.71,angle+(guard?0:.32)).y+=t*1.52+.17;
+      rail(u,v,guard?.139:.058,i%2?col:accent,fade*.78,.15);
+    }
+  }
+
+  function add(kind,kit,id,self,from,end,duration,points=[]){
+    if(!Object.hasOwn(tones,kit)||!xyz(from)||!xyz(end))return;
+    if(queue.length>=20)queue.shift();
+    const targets=points.filter(xyz).slice(0,4).map(point);
+    const f={kind,kit,id,own:id===self,from:point(from),end:point(end),age:0,duration,targets};
+    f.path=targets.length?targets:[f.end];
+    queue.push(f);
+    return f;
+  }
+  function pve(m,self=0){
+    if(!m||!Object.hasOwn(PVE_KITS,m.kit))return;
+    const kit=m.kit,def=PVE_KITS[kit];
+    const f=add('pve',kit,m.id??self,self,m.from,m.end,def.duration,Array.isArray(m.points)?m.points:[]);
+    if(!f)return;
+    f.life=m.life;f.guard=!!def.guard;f.range=def.range;
+  }
+  function event(m,self){
+    // No effects originate at a hidden muzzle. The only trail here is
+    // Ronin's authoritative dash path. Impacts use their own hit point.
+    if(m.type==='scorch'){
+      const a=m.points;
+      if(!a||a.length<8)return;
+      const j=a.length-4;
+      add('cut','ronin',m.id,self,[a[0],a[1]+1.11,a[2]],[a[j],a[j+1]+1.11,a[j+2]],.43);
+    }else if(m.type==='flight'){
+      const f=add('flight','drake',m.id,self,m.from,m.from,.49);
+      const yaw=power.get(m.id)?.yaw||0;
+      if(f)f.wing=new V(Math.cos(yaw),0,-Math.sin(yaw));
+    }else if(m.type==='storm')add('storm','ace',m.id,self,m.from,m.from,.48);
+    else if(m.type==='void')add('void','nox',m.id,self,m.from,m.from,.72);
+    else if(m.type==='shot'){
+      const kit=m.skill==='cannon'?'flux':m.skill==='blade'?'ronin':m.skill;
+      if(kit==='flux'||kit==='ace'||kit==='drake'||kit==='ronin'&&m.hits?.length){
+        add('impact',kit,m.id,self,m.end,m.end,.29);
+      }
+      for(const h of m.hits||[])if(h.absorbed&&h.id!==self){
+        add('impact','aegis',h.id,self,h.at,h.at,h.broken?.36:.18);
+      }
+    }
+  }
+  function transitions(){
+    for(const p of roster){
+      const ended=p.active===false||p.hp<=0||p.paused;
+      if(ended){power.delete(p.id);continue}
+      const prev=power.get(p.id);
+      const lit=p.power>0;
+      const same=prev?.life===p.life&&prev?.kit===p.kit;
+      // Every cast has an observable rising edge in the world snapshots,
+      // including Aegis/Flux/Shade which don't send a launch message.
+      const cloak=p.kit==='shade';
+      const appear=cloak&&!lit&&same&&prev.lit;
+      if((lit&&(!same||!prev.lit)&&(!cloak||local===p.id))||appear){
+        const from=[p.x,p.y+1.12,p.z];
+        add('deploy',p.kit,p.id,local,from,from,cloak&&lit?Math.min(3,p.power):.55);
+      }
+      if(!prev)power.set(p.id,{kit:p.kit,life:p.life,lit,yaw:p.yaw});
+      else {prev.kit=p.kit;prev.life=p.life;prev.lit=lit;prev.yaw=p.yaw}
+    }
+    for(const id of power.keys())if(!roster.some(p=>p.id===id))power.delete(id);
+  }
+  function step(dt,players,self=0,raid=false){
+    roster=players;local=self;
+    if(roster&&!raid)transitions();else power.clear();
+    if(!queue.length)return;
+    buffer??=batch(scene);
+    right.copy(X).applyQuaternion(camera.quaternion);
+    up.copy(Y).applyQuaternion(camera.quaternion);
+    forward.copy(Z).applyQuaternion(camera.quaternion).negate();
+    tan=Math.tan(camera.fov*Math.PI/360)/(camera.zoom||1);
+    let allied=0;
+    for(let i=queue.length-1;i>=0;i--){
+      const f=queue[i],kit=f.kit,pve=f.kind==='pve',owner=players?.find(p=>p.id===f.id);
+      f.age+=Math.max(0,dt);
+      // The moving guard follows the authoritative lifecycle. Wait until
+      // its first positive snapshot before testing for the falling edge.
+      if(f.guard&&owner?.pveTime>0)f.observed=true;
+      if(f.age>=f.duration||f.guard&&roster&&(!owner||owner.hp<=0||owner.active===false||
+        f.life!==undefined&&f.life!==owner.life||f.observed&&owner.pveTime===0)){
+        queue.splice(i,1);continue;
+      }
+      if(f.guard&&f.own&&player)root.copy(player.position);
+      else if(f.guard&&owner)root.set(owner.x,owner.y,owner.z);
+      else {root.copy(f.from);root.y-=pve?1.57:1.07}
+      if(f.guard&&(owner||f.own&&player))root.y+=.018;
+      if(!f.own&&eye.distanceToSquared(root)>far*far&&eye.distanceToSquared(f.end)>far*far)continue;
+      const t=f.age/f.duration,[col,accent]=tones[kit];
+      if(f.own&&(pve||f.kind==='deploy')){
+        const fade=clamp(1-f.age/.56);
+        const guard=f.guard||kit==='shade';
+        const intensity=guard?Math.max(fade,.39+.115*Math.sin(f.age*6))*clamp((1-t)*6):fade;
+        edge(kit,1-fade,intensity);
+      }
+      if(f.kind==='cut')slash(f,t,col,accent);
+      else if(f.kind==='void')well(f,t,col,accent);
+      else if(!pve)flare(f,t,col,accent);
+      else if(kit==='ranger')ranger(f,t,col,accent);
+      else if(kit==='ace')lightning(f,t,col,accent);
+      else if(kit==='ronin')slash(f,t,col,accent);
+      else if(kit==='drake')wings(f,t,col,accent);
+      else if(kit==='nox'){well(f,t,col,accent);marks(f,t*1.64,col,accent)}
+      else if(kit==='shade'){if(f.age<.81)veil(f,f.age/.81,col,accent)}
+      else {
+        field(f,t,col,accent);
+        if(kit==='aegis'&&!f.own&&player&&root.distanceTo(player.position)<=f.range)
+          allied=Math.max(allied,.27+.16*Math.cos(f.age*3.25));
+      }
+    }
+    if(allied)edge('aegis',1,allied);
+    buffer.finish();
+  }
+  function clear(){
+    queue.length=0;power.clear();roster=null;buffer?.finish();
+  }
+  return {pve,event,step,clear};
+}
+
+return {createKitFx};
+})();
+
 // --- match.js ---
 const {createMatch}=(()=>{
+
+
 
 
 
@@ -21242,6 +22170,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   let yaw=0,pitch=0,time=0,steps=0,lightShake=0,shake=0,padDelay=0,iframes=0,finished=false;
   const stats={best,score:0,wave:1,waves:5,kills:0,enemies:0,hp:100,armor:50,weapon:null,speed:0,pickup:'',countdown:0};
   const player=createMovement({boxes:arena.boxes,factory:arena.factory,onJump:()=>sound('jump',.67),onLand:v=>{if(v>2.9)sound('land',Math.min(1,v/11))}});
+  const kitFx=createKitFx(scene,camera,player);
   const motion=createKitMotion(player,stats,sound);
   const listener=p=>{
     const d=p.clone().sub(camera.position),len=Math.max(1,d.length());
@@ -21278,13 +22207,16 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   }
   function saveEntry(index){
     const w=stats.weapon;
-    checkpoint={index,...checkpointGear(w.id,w.ammo+w.reserve,stats.score)};
+    checkpoint={index,pveKit:stats.pveKit,...checkpointGear(w.id,w.ammo+w.reserve,stats.score)};
     stats.checkpoint=index;stats.checkpointName=arena.halls[index].name;
   }
-  function reset(session=null,preview=false,restore=null){
+  function reset(session=null,preview=false,restore=null,choice='ranger'){
     if(room)room.onEvent=null;
     room=session;life=0;resumeDrake=false;nextPose=0;killName='';localFlight=null;
-    patientId=null;stats.rescue=null;
+    patientId=null;stats.rescue=null;kitFx.clear();
+    stats.pveKit=room&&!raid?null:pveKit(restore?.pveKit??choice);
+    stats.pveTime=stats.pveCd=0;
+    player.pveKit=stats.pveKit;player.pveTime=0;
     stats.shields=null;stats.armorRegen=false;
     lastWing=null;wingReady=wingEnd=0;lastPerks=null;perkAt=0;
     stats.wing=stats.spikeWait=stats.scanWait=0;stats.scan=false;spikes?.clear();vortex?.clear?.();marker?.(0,0);
@@ -21342,8 +22274,43 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       ...(type==='pose'&&raid&&anticipation?.enabled&&room.state.raid?.coach===true?{learn:true}:{}),
       pose:type==='slash'?pose:pose.map(n=>Math.round(n*10000)/10000),...extra});
   }
+  function skillFeedback(m){
+    const self=m.id===(room?.id??0);
+    kitFx.pve(m,room?.id??0);
+    const rel=self?{gain:.8,pan:0}:listener(new V().fromArray(m.from));
+    const cue={ranger:'strike',ace:'twilight',flux:'pulseFire',ronin:'deflect',drake:'flame',shade:'jet',nox:'void',aegis:'deploy'};
+    sound(cue[m.kit],rel.gain*.76,rel.pan,m.kit);
+    if(self){
+      const def=PVE_KITS[m.kit];
+      if(!m.points.length&&def.damage.length&&!def.guard)ui.toast(def.ability+'  ·  Kein Treffer');
+      else if(def.guard)ui.toast(def.ability+'  ·  '+def.duration+' s');
+      lightShake=.005;
+    }
+    for(const hit of m.hits)raid?.feedback(hit,self);
+  }
+  function abilityPve(){
+    if(stats.hp<=0||stats.countdown||stats.startIn||stats.raid?.pose?.dead)return;
+    if(stats.pveCd>0){ui.toast(PVE_KITS[stats.pveKit].ability+' in '+Math.ceil(stats.pveCd)+' s');return}
+    if(room){send('pve');if(room.host)readWorld();return}
+    const pos=player.position;
+    const caster={id:0,x:pos.x,y:pos.y,z:pos.z,yaw,pitch,eye:player.eyeHeight,hp:stats.hp,pveKit:stats.pveKit,pveTime:stats.pveTime,pveCd:stats.pveCd};
+    const m=castPve(caster,{boxes:arena.boxes,raid:raid?.encounter,bots:bots.bots});
+    if(!m)return;
+    stats.pveTime=player.pveTime=caster.pveTime;stats.pveCd=caster.pveCd;
+    m.id=0;skillFeedback(m);
+    let killed=false;
+    for(const bot of m.robots){
+      if(bot.hp<=0){killed=true;eliminate(bot,false)}
+    }
+    if(m.robots.length){ui.hit(killed,false);sound(killed?'kill':'hit',.83)}
+  }
   function event(m){
     if(!room||m.round!==room.state.round)return;
+    if(m.type==='pve'&&raid){
+      if(m.id!==room.id||m.life===life)skillFeedback(m);
+      return;
+    }
+    if(!raid)kitFx.event(m,room.id);
     if(m.type==='impact'&&raid){
       if(m.id===room.id&&m.life===life){
         lastHurt=time;shake=.021;lightShake=.021;ui.damage();
@@ -21509,6 +22476,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     }
     if(me.paused)return false;
     if(raid){
+      stats.pveKit=pveKit(me.pveKit);stats.pveTime=me.pveTime||0;stats.pveCd=me.pveCd||0;
       const index=state.perks?.checkpoint??0;
       if(index>stats.checkpoint)ui.toast('Kontrollpunkt  ·  '+arena.halls[index].name);
       stats.checkpoint=index;stats.checkpointName=arena.halls[index].name;
@@ -21626,6 +22594,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   }
   function hurt(amount,dir,direct=false){
     if(iframes>0&&!direct||finished||stats.hp<=0||stats.countdown>0)return;
+    if(!direct&&!room)amount=pveHurt(stats,amount);
     const absorbed=direct?0:Math.min(stats.armor,Math.ceil(amount*.65));
     stats.armor-=absorbed;stats.hp=Math.max(0,stats.hp-(amount-absorbed));
     iframes=.31;shake=.035;lightShake=.042;
@@ -21836,6 +22805,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     time+=dt;padDelay-=dt;iframes-=dt;
     vortex?.step(dt,camera);trails.step(dt);grenadeView?.step(dt);pulse?.step(dt);stats.go=Math.max(0,stats.go-dt);
     if(room)motion.fade(dt);
+    else{tickPve(stats,dt);player.pveTime=stats.pveTime}
     const alive=!room||readWorld();
     if(marker){
       const now=time*1000;
@@ -21858,7 +22828,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
       // A team wipe starts a fresh encounter without replacing the room.
       // Reset interpolation and transient warnings on the first new frame.
       if(room.state.raid?.a[1]<stats.raid.elapsed-.01){
-        raid.reset(true,false,true);missiles.clear();trails.clear();grenades.clear();grenadeView?.clear();
+        kitFx.clear();raid.reset(true,false,true);missiles.clear();trails.clear();grenades.clear();grenadeView?.clear();
       }
       raid.step(dt,room.state.raid);
       const me=room.state.players.find(p=>p.id===room.id);
@@ -21967,6 +22937,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
     }
     camera.position.set(p.x,p.y+player.eyeHeight,p.z);
     const helping=patientId!==null;
+    if(!helping&&(!room||raid)&&input.abilityPressed)abilityPve();
     handleGrenades(!helping&&input.grenadePressed);
     const channel=(stats.kit==='ace'||stats.kit==='nox'||stats.kit==='drake')&&stats.power>0;
     if(!input.fire)releaseCast=false;
@@ -22024,7 +22995,9 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',seed,anticip
   }
   function render(renderer,aspect,renderTime=time){
     if(camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix()}
-    fireView?.step(clamp(time-fireTime,0,.1),camera,guns,arena.boxes);fireTime=time;
+    const dt=clamp(time-fireTime,0,.1);
+    kitFx.step(dt,room?.state?.players,room?.id??0,!!raid);
+    fireView?.step(dt,camera,guns,arena.boxes);fireTime=time;
     const light=lighting.before(renderer,camera,renderTime);haze(renderTime,camera);
     loot.draw(camera);
     renderer.render(scene,camera);
@@ -22173,7 +23146,7 @@ const keys = [
  ['Bewegen', 'W', 'A', 'S', 'D'], ['Umsehen', 'Maus'], ['Feuern', 'Linksklick'],
  ['Werk 09 · Heilen', 'F'], ['Werk 09 · Tastaturfeuer', 'X'],
  ['Granate werfen · Auto-Nachschub', 'G'], ['Anvisieren', 'Rechtsklick'], ['Nachladen', 'R'], ['Aufnehmen · Für Hilfe halten', 'E'],
- ['Springen · Nox hält für Schub', 'Leertaste'], ['Ducken', 'Shift'], ['Klassenfähigkeit', 'Q'],
+ ['Springen · Schub als Nox im PvP', 'Leertaste'], ['Ducken', 'Shift'], ['Charakterfähigkeit', 'Q'],
  ['Flux · Dash nach vorn', 'W', 'W'], ['Ronin · Krähenfüße', 'Strg'], ['Rangliste', 'Tab'], ['Spielmenü · Klasse wechseln', 'Esc', 'P']
 ];
 const option = (key, label, min, max, step) => `<label class="rf-setting">${label}<output id="rf-${key}-value" for="rf-${key}"></output>
@@ -22262,7 +23235,7 @@ const template = `
    <section id="rf-title">
     ${mark}
     <div class="rf-tag"><i></i><span>Arena Shooter</span><i></i></div>
-    <div class="rf-actions">${button('multi','squad','Multiplayer',true)}${button('start','play','Solo spielen')}<button id="rf-duel" type="button" class="rf-button">${icon('titan')}<span>Bosskampf</span><em>Argos</em></button>${helpActions}</div>
+    <div class="rf-actions">${button('multi','squad','Multiplayer',true)}<button type="button" class="rf-button" data-action="start">${icon('play')}<span>Solo spielen</span><em id="rf-soloKit">Ranger</em></button><button id="rf-duel" type="button" class="rf-button">${icon('titan')}<span>Bosskampf</span><em>Argos</em></button>${helpActions}</div>
    </section>
    <section id="rf-pause" hidden>
     <h1 id="rf-pauseTitle">Pause</h1>
@@ -22306,6 +23279,7 @@ const template = `
   <section id="rf-controls" role="dialog" aria-modal="true" aria-labelledby="rf-key-title" hidden>
    <header><h2 id="rf-key-title">Steuerung</h2>${closeButton}</header>
    <div class="rf-bindings">${keys.map(([label, ...bindings]) => `<div><span>${label}</span>${bindings.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')}</div>
+   <p>Solo und im Koop wählst du vor dem Start einen Charakter. Q aktiviert seine PvE-Fähigkeit. Im Deathmatch gelten eigene Fähigkeiten und passive Boni.</p>
    <p>Du startest mit der PX-15 und zwei Granaten. Sie explodieren eine Sekunde nach dem Wurf. Alle 8 s kommt eine nach. Magenta markiert die Sniper mit 175 Grundschaden, Orange den Raketenwerfer. Grüne Pakete heilen dich vollständig, auch im Panzer. Im Deathmatch gewinnt, wer zuerst 15 Abschüsse hat. In der Himmelswerft gibt dir der Flugkern in der Mitte 4 s Flug mit 150 % Tempo. Steige mit Leertaste und sinke mit Shift.</p>
   </section>
   <section id="rf-options" role="dialog" aria-modal="true" aria-labelledby="rf-opt-title" hidden>
@@ -22314,7 +23288,7 @@ const template = `
    ${option('volume','Lautstärke',0,1,.01)}
    ${option('sensitivity','Mausempfindlichkeit',.2,3,.05)}
    ${option('fov','Vertikales Sichtfeld',60,100,1)}
-   <a id="rf-armour" href="#modelle" rel="noopener" target="_blank">Spielermodelle ansehen ↗</a>
+   <a id="rf-armour" href="#modelle" rel="noopener" target="_blank">Charakter für Solo und Koop wählen ↗</a>
    <a id="rf-compare" href="#vergleich" rel="noopener" target="_blank" hidden>Grafikvergleich mit Version 30 öffnen ↗</a>
    <label class="rf-toggle">FPS und Auflösung anzeigen <input type="checkbox" role="switch" id="rf-fps" data-option="fps"></label>
    <label class="rf-toggle">Schadensmeter in Werk 09 <input type="checkbox" role="switch" id="rf-damageMeter" data-option="damageMeter"></label>
@@ -22582,7 +23556,7 @@ function createUI({start,retry,resume,menu,multi,settings,change,anticipation,gu
   }
   hide('cross',s.hp===0||s.startIn>0||((s.kit==='ace'||s.kit==='nox'||s.kit==='drake')&&s.power>0));
   if(s.multi&&!el.board.hidden&&s.board){
-   const key=s.board.map(p=>[p.id,p.name,p.kit,p.k,p.d].join('/')).join('|');
+   const key=s.board.map(p=>[p.id,p.name,p.pveKit||p.kit,p.k,p.d].join('/')).join('|');
    if(key!==lastRank){lastRank=key;rankTable(el.table,s.board,s.localId,true)}
   }
   text('enemies',s.enemies||0);
@@ -30197,6 +31171,81 @@ function validStamp(s){
 return {createStamp,validStamp};
 })();
 
+// --- hunt.js ---
+const {pursuitGoal,createHunt}=(()=>{
+
+
+
+
+const {max,min,hypot}=Math;
+const actions=['stamp','jet','web','storm'];
+const cooldown=[4.5,6.45,6.65,8.25];
+// Shared by the game and the isolated reactor locomotion trials.
+function pursuitGoal(b,p,intent){
+  const dx=p.x-b.x,dz=p.z-b.z,d=max(.01,hypot(dx,dz));
+  const lead=.37+.51*intent.lead,angle=1.38*intent.flank;
+  const reach=2.2+6.6*intent.pressure;
+  const adjust=min(1,max(0,lead*2));
+  return {x:p.x+p.vx*lead+(reach*dx+angle*dz)/d+(p.forecastX||0)*adjust,
+    y:p.y,z:p.z+p.vz*lead+(reach*dz-angle*dx)/d+(p.forecastZ||0)*adjust};
+}
+// Queries of one 11 x 8 x 4 policy give action preferences, continuous
+// pursuit targets and the thrust vector. The last two variable observations
+// encode the query and remaining silk tension in place of the periodic clock.
+function createHunt(arena,rig,stamp,storm,weights=HUNT,calibration){
+  const web=createSnare(arena),pose=rig.pose,b=pose.body;
+  const ready=[0,0,0,0];
+  let rest=2.16,time=0,mode='',target;
+  function reset(){
+    web.reset();stamp.reset();ready.fill(0);rest=2.16;time=0;mode='';
+  }
+  function step(dt,players,selection,hurt,displace){
+    time+=dt;
+    const p=(mode&&players.find(v=>v.id===target))||selection.target;
+    const tension=web.link?.id===p.id?web.link.left/SNARE_TIME*2-1:-1;
+    const w=weights||LEAGUE.stamp;
+    const intent=readCommand('stamp',b,p,time,w,[-1,tension]);
+    const dx=p.x-b.x,dz=p.z-b.z,d=max(.01,hypot(dx,dz));
+    const damage=(id,n,label)=>hurt(id,Math.round(n*1.5),label);
+    let begin=false;
+    if(!mode&&(rest-=dt)<=1e-8){
+      const live=pose.legs.reduce((n,l)=>n+(l.hip.hp>0&&l.hinge.hp>0),0);
+      const scores=readCommand('stamp',b,p,time,w,[1,tension],calibration).scores;
+      let pick=-1;
+      for(let j=0;j<4;j++){
+        if(ready[j]>time||j<2&&(live<2||d>(j===0?15:21))||j===2&&web.link)continue;
+        if(pick<0||scores[j]>scores[pick])pick=j;
+      }
+      if(pick>=0){
+        mode=actions[pick];target=p.id;ready[pick]=time+cooldown[pick];begin=true;
+        if(mode==='web')web.launch(b,players,intent);
+      }
+    }
+    let goal=pursuitGoal(b,p,intent);
+    let busy=false;
+    if(mode==='stamp'||mode==='jet'){
+      intent.action=mode;
+      if(mode==='jet')intent.boost=readCommand('stamp',b,p,time,w,[0,1],calibration);
+      const charge=stamp.step(dt,pose,players,damage,intent,rig.ignite);
+      if(charge){goal=charge;busy=true}
+    }else if(mode==='storm'){
+      storm.step(dt,b,players,damage,selection,begin);
+      busy=!!storm.state().kind;
+    }
+    if(!begin||mode!=='web')web.step(dt,b,players,damage,intent,displace);
+    if(mode==='web')busy=web.active;
+    if(mode&&!busy){
+      rest=mode==='web'?.19:.54;
+      mode='';
+    }
+    rig.step(dt,goal);
+  }
+  return {step,reset,web,get action(){return mode}};
+}
+
+return {pursuitGoal,createHunt};
+})();
+
 // --- reactor.js ---
 const {CORE_TIME,CORE_HIT,exposedToCore,createOverload,validOverload,createCoreView}=(()=>{
 
@@ -34035,7 +35084,7 @@ const {runComparison}=(()=>{
 // The standalone build injects an isolated version of the original renderer.
 // Both versions get the same context, resolution, seed, fixed timestep, lens
 // and camera poses. Keep the renderer on-screen to avoid background throttling.
-async function runComparison(v30,v33,q){
+async function runComparison(v30,v34,q){
   const noop=()=>{},raf=()=>new Promise(r=>requestAnimationFrame(r));
   const size=[1280,720],aspect=size[0]/size[1],seed=17319;
   const jobs=[['canyon','Brücke',true],['canyon','Verladehof'],['forge','Reaktor'],['canyon','Einsatzteam',true,true],['forge','Patrouille',true,false,true],['market','Brunnen'],['skyport','Flugdeck']];
@@ -34056,7 +35105,7 @@ async function runComparison(v30,v33,q){
   @media(max-width:680px){#rf-lab section{grid-template-columns:1fr}}
   </style><div><header>RIFTFALL &nbsp; / &nbsp; WERKSTATT <a href="#">Zurück zum Spiel</a></header>
    <h1>Grafikvergleich</h1>
-   <p>Version 30 und 33 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
+   <p>Version 30 und 34 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
    <div role="status"></div><progress max="${jobs.length*2}" value="0"></progress><section></section>
    <p>Gemessen werden sichtbare Browserframes der Kamerafahrt, einschließlich Schatten und Waffe in der Egoansicht. Die Bildwiederholrate des Bildschirms kann den Wert begrenzen. Die Patrouille zeigt eine aktive PvE-Begegnung mit einem Simulationsschritt pro Bild. Argos bewegt sich in der Reaktorvorschau. In den übrigen Szenen bleibt die Gegner-KI aus.</p></div>`;
   document.body.appendChild(page);
@@ -34079,11 +35128,11 @@ async function runComparison(v30,v33,q){
     };
     for(const [arenaId,view,fp,squad,patrol] of jobs){
       put(gallery,'h2',MAPS[arenaId]+' · '+view);
-      const builds=[[30,v30],[33,v33]];
+      const builds=[[30,v30],[34,v34]];
       for(let k=0;k<builds.length;k++){
         const [ver,{build,rangers}]=builds[k];
         let squadView;
-        const label='Version '+ver+(ver===33?' · '+quality:'');
+        const label='Version '+ver+(ver===34?' · '+quality:'');
         status.textContent='Messung '+(progress.value+1)+' von '+progress.max+' · '+view+' · '+label+' · Tab im Vordergrund lassen';
         const tile=put(gallery,'figure','');tile.appendChild(canvas);
         const description=put(tile,'figcaption',label);
@@ -34200,6 +35249,7 @@ const {createShowroom,showModels}=(()=>{
 
 
 
+
 // The preview drives the same renderer, outfit selection, weapon sockets and
 // IK as a remote player. It has no connection to a lobby, score or training.
 function createShowroom(){
@@ -34240,52 +35290,96 @@ function createShowroom(){
     helmet.rotation.set(-.128,.158,-.036,'YXZ');
     scene.updateMatrixWorld(true);
   }
-  return {scene,camera,stage};
+  return {scene,camera,stage,player};
 }
 
 const rangerIcon='<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#41414b" d="M4 13h5V6h6V3h18v3h6v7h5v20h-6v8H10v-8H4z"/><path fill="#161c27" d="M7 17h34v13H31v8H17v-8H7z"/><path fill="#ffb823" d="M9 18h30v8h-7v3H16v-3H9z"/><path fill="#fff3b7" d="M16 19h12v4H16z"/><path fill="#f15425" d="M6 38l35 2v5H6z"/></svg>';
 
-async function showModels(){
-  const page=document.createElement('main');
-  page.id='rf-showroom';
-  const suits=['ranger',...Object.keys(KITS)],title=id=>KITS[id]?.name||'Ranger';
+let chooser;
+function showModels(options){
+  chooser??=buildPicker();
+  return chooser.open(options);
+}
+
+// A single, reusable preview context. The match, lobby and saved loadout
+// are untouched until the user accepts. No frame loop while hidden.
+function buildPicker(){
+  const page=document.createElement('main'),root=document.getElementById('rift-ui');
+  page.id='rf-showroom';page.hidden=true;
+  page.setAttribute('role','dialog');page.setAttribute('aria-modal','true');
+  page.setAttribute('aria-label','Charakter für PvE auswählen');
+  const suits=Object.keys(PVE_KITS),title=id=>PVE_KITS[id].name;
   page.innerHTML=`
     <canvas tabindex="0" aria-label="Figur mit Maus oder Pfeiltasten drehen"></canvas>
-    <header><span>RIFTFALL <i>/</i> SPIELERMODELLE</span><button type="button" class="exit">← &nbsp; Zum Spiel</button></header>
+    <header><span>RIFTFALL <i>/</i> CHARAKTERAUSWAHL</span><button type="button" class="exit">← &nbsp; Zurück</button></header>
     <section>
       <div class="identity" aria-live="polite"><small></small><h1></h1></div>
-      <nav aria-label="Modell auswählen">${suits.map((id,i)=>'<button type="button" data-kit="'+id+'" style="--suit:'+(KIT_INFO[id]?.color||'#ffba32')+'">'+
-        (i?portrait(id):rangerIcon)+'<span>'+title(id)+'</span></button>').join('')}</nav>
+      <nav aria-label="Charakter auswählen">${suits.map(id=>'<button type="button" data-kit="'+id+'" style="--suit:'+PVE_KITS[id].color+'">'+
+        (id==='ranger'?rangerIcon:portrait(id))+'<span>'+title(id)+'</span></button>').join('')}</nav>
+      <div class="skill">
+        <button type="button" class="test" title="Q drücken, um die Fähigkeit anzusehen" disabled><kbd>Q</kbd><b></b><small></small><i>▶</i></button>
+        <p></p>
+      </div>
     </section>
     <footer>
+      <button type="button" class="confirm"></button>
       <span class="drag">↔ &nbsp; Zum Drehen ziehen</span>
-      <select aria-label="Waffe">${Object.entries(WEAPONS).map(([id,w])=>'<option value="'+id+'">'+w.name+'</option>').join('')}</select>
+      <select aria-label="Vorschauwaffe" title="Die Waffe gilt nur für die Vorschau.">${Object.entries(WEAPONS).map(([id,w])=>'<option value="'+id+'">'+w.name+'</option>').join('')}</select>
       <button type="button" class="frame"></button>
       <a class="save" aria-disabled="true" download>Bild speichern &nbsp; ↓</a>
     </footer>
     <p role="status">Rüstung wird geladen …</p>`;
-  document.body.appendChild(page);document.getElementById('rift-ui').hidden=true;
+  document.body.appendChild(page);
   const $=q=>page.querySelector(q);
-  const canvas=$('canvas'),status=$('[role=status]'),gun=$('select'),frame=$('.frame');
-  const leave=()=>{const home=new URL(location.href);home.hash='';history.replaceState(null,'',home.href);location.reload()};
-  $('.exit').onclick=leave;
-  window.addEventListener('keydown',e=>{
-    if(e.key==='Escape')leave();
-  });
+  const canvas=$('canvas'),status=$('[role=status]'),gun=$('select'),frame=$('.frame'),test=$('.test');
   const start=Math.PI-.74;
-  let kit='ranger',yaw=start,full=false;
+  let kit='ranger',yaw=start,full=false,active=null,prior,job,play,fx,paint;
+  let pointer=null;
   gun.value='ar';
   const choose=id=>{
-    kit=id;
-    $('h1').textContent=title(id);
-    $('small').textContent=KIT_INFO[id]?'Deathmatch  /  '+KIT_INFO[id].role:'Werk 09  /  Koop';
+    kit=id;fx?.clear();
+    const def=PVE_KITS[id];
+    page.style.setProperty('--tone',def.color);
+    $('h1').textContent=def.name;
+    $('.identity small').textContent=active.context+'  /  '+def.role;
+    $('.test b').textContent=def.ability;
+    $('.test small').textContent=def.cooldown+' s';
+    test.setAttribute('aria-label',def.ability+' ansehen · Q · '+def.cooldown+' Sekunden Abklingzeit');
+    $('.skill p').textContent=def.detail;
     page.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kit===id)));
   };
+  function close(apply=false){
+    if(!active)return;
+    const options=active;active=null;
+    cancelAnimationFrame(job);fx?.clear();pointer=null;
+    page.hidden=true;root.inert=false;root.hidden=false;
+    prior?.focus?.({preventScroll:true});prior=null;
+    options.closed?.();
+    if(apply)options.confirm?.(kit);
+  }
+  function open(options){
+    if(active)close();
+    active=options;prior=document.activeElement;
+    root.inert=true;root.hidden=true;page.hidden=false;
+    $('.confirm').textContent=options.action+'   →';
+    $('.exit').textContent=options.back||'←  Zurück';
+    yaw=start;full=false;zoom();choose(pveKit(options.selected));
+    $('nav button[aria-pressed=true]').focus({preventScroll:true});
+    paint?.();
+    return ()=>{if(active===options)close()};
+  }
+  $('.exit').onclick=()=>close();
+  $('.confirm').onclick=()=>close(true);
+  window.addEventListener('keydown',e=>{
+    if(!active)return;
+    if(e.key==='Escape'||e.code==='KeyQ'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+      e.stopImmediatePropagation();e.preventDefault();
+      if(!e.repeat){if(e.key==='Escape')close();else play?.()}
+    }
+  },true);
   for(const b of page.querySelectorAll('nav button'))b.onclick=()=>choose(b.dataset.kit);
   const zoom=()=>{frame.textContent=full?'Porträt':'Ganzkörper'};
   frame.onclick=()=>{full=!full;zoom()};
-  choose(kit);zoom();
-  let pointer=null;
   canvas.onpointerdown=e=>{
     if(pointer!==null||e.button!==0)return;
     pointer={id:e.pointerId,x:e.clientX,angle:yaw};canvas.setPointerCapture(e.pointerId);
@@ -34297,91 +35391,112 @@ async function showModels(){
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();yaw+=e.key==='ArrowRight'?.2:-.2}
     if(e.key==='Home')yaw=start;
   };
-  try{
-    const art=document.getElementById('art');
-    if(!art.complete)await art.decode().catch(()=>{});
-    const {scene,camera,stage}=createShowroom();
-    const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
-    renderer.outputColorSpace=T.SRGBColorSpace;
-    renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
-    renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-    renderer.debug.onShaderError=(gl,program,vertex,fragment)=>{
-      status.hidden=false;status.textContent='Die Rüstung konnte nicht dargestellt werden.';
-      console.error(gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment));
-    };
-    // Only the empty left-hand canyon of the original title illustration
-    // is used as a backdrop. The entire foreground is the live game rig.
-    const landscape=document.createElement('canvas'),ctx=landscape.getContext('2d');
-    let width=0,height=0,center=0,last=0;
-    function resize(w,h,shift,photo=false){
-      if(width===w&&height===h&&center===shift)return;
-      width=w;height=h;center=shift;
-      renderer.setSize(w,h,false);
-      // WebGL texture storage is immutable once uploaded. Reusing the old
-      // allocation at another resolution leaves a strip of the old sky.
-      scene.background?.dispose();
-      landscape.width=w;landscape.height=h;
-      const fill=gradient=>{ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h)};
-      fill('#6d615b');
-      if(art.naturalWidth){
-        const sw=art.naturalWidth*.505,sh=Math.min(art.naturalHeight*.61,sw*h/w);
-        ctx.filter='blur('+Math.max(3,Math.round(h*.005))+'px)';
-        ctx.drawImage(art,Math.max(0,sw-sh*w/h),0,Math.min(sw,sh*w/h),sh,-24,-24,w+48,h+48);
-        ctx.filter='none';
+  async function boot(){
+    try{
+      const art=document.getElementById('art');
+      if(!art.complete)await art.decode().catch(()=>{});
+      const {scene,camera,stage,player}=createShowroom();
+      const roster=[player];
+      fx=createKitFx(scene,camera);
+      play=()=>{
+        if(!active)return;
+        // Use the real effect renderer, with demo targets safely isolated
+        // from the active run. Slow the short flashes for inspection.
+        const d=PVE_KITS[kit];
+        const x=-Math.sin(yaw),z=-Math.cos(yaw);
+        const scale=full?1:.73;
+        const from=[x*.28,1.42,z*.28],end=[x*1.14*scale,1.07,z*1.14*scale];
+        const points=[end,[x*1.28*scale,.82,z*1.28*scale],[x*1.22*scale,1.5,z*1.22*scale]].slice(0,d.damage.length);
+        fx.clear();fx.pve({id:0,kit,from,end,points},-1);
+      };
+      test.disabled=false;test.onclick=play;
+      const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
+      renderer.outputColorSpace=T.SRGBColorSpace;
+      renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
+      renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+      renderer.debug.onShaderError=(gl,program,vertex,fragment)=>{
+        status.hidden=false;status.textContent='Die Rüstung konnte nicht dargestellt werden.';
+        console.error(gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment));
+      };
+      // Only the empty left-hand canyon of the original title illustration
+      // is used as a backdrop. The entire foreground is the live game rig.
+      const landscape=document.createElement('canvas'),ctx=landscape.getContext('2d');
+      let width=0,height=0,center=0,last=0;
+      function resize(w,h,shift,photo=false){
+        if(width===w&&height===h&&center===shift)return;
+        width=w;height=h;center=shift;
+        renderer.setSize(w,h,false);
+        // WebGL texture storage is immutable once uploaded. Reusing the old
+        // allocation at another resolution leaves a strip of the old sky.
+        scene.background?.dispose();
+        landscape.width=w;landscape.height=h;
+        const fill=gradient=>{ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h)};
+        fill('#6d615b');
+        if(art.naturalWidth){
+          const sw=art.naturalWidth*.505,sh=Math.min(art.naturalHeight*.61,sw*h/w);
+          ctx.filter='blur('+Math.max(3,Math.round(h*.005))+'px)';
+          ctx.drawImage(art,Math.max(0,sw-sh*w/h),0,Math.min(sw,sh*w/h),sh,-24,-24,w+48,h+48);
+          ctx.filter='none';
+        }
+        const dusk=ctx.createLinearGradient(0,0,0,h);
+        dusk.addColorStop(0,'#1b243963');dusk.addColorStop(.35,'#38292330');
+        dusk.addColorStop(.69,'#db671440');dusk.addColorStop(1,'#0c101bef');fill(dusk);
+        const sun=ctx.createRadialGradient(w*.62,h*.48,0,w*.62,h*.48,h*.7);
+        sun.addColorStop(0,'#ffb9578c');sun.addColorStop(1,'#ffba3d00');fill(sun);
+        if(shift&&!photo){
+          const shade=ctx.createLinearGradient(0,0,w*.55,0);
+          shade.addColorStop(0,'#0c1523f9');shade.addColorStop(.33,'#0a1422d5');shade.addColorStop(1,'#0b182500');fill(shade);
+        }
+        const bg=new T.CanvasTexture(landscape);
+        bg.colorSpace=T.SRGBColorSpace;
+        bg.generateMipmaps=false;bg.minFilter=T.LinearFilter;scene.background=bg;
       }
-      const dusk=ctx.createLinearGradient(0,0,0,h);
-      dusk.addColorStop(0,'#1b243963');dusk.addColorStop(.35,'#38292330');
-      dusk.addColorStop(.69,'#db671440');dusk.addColorStop(1,'#0c101bef');fill(dusk);
-      const sun=ctx.createRadialGradient(w*.62,h*.48,0,w*.62,h*.48,h*.7);
-      sun.addColorStop(0,'#ffb9578c');sun.addColorStop(1,'#ffba3d00');fill(sun);
-      if(shift&&!photo){
-        const shade=ctx.createLinearGradient(0,0,w*.55,0);
-        shade.addColorStop(0,'#0c1523f9');shade.addColorStop(.33,'#0a1422d5');shade.addColorStop(1,'#0b182500');fill(shade);
+      function draw(dt,save=false){
+        const size=canvas.getBoundingClientRect(),q=Math.min(devicePixelRatio||1,2,2600/Math.max(1,size.width));
+        const compact=matchMedia('(max-aspect-ratio: 11/10), (max-width: 720px)').matches;
+        if(save)resize(1920,1080,.111,true);
+        else resize(Math.max(1,Math.round(size.width*q)),Math.max(1,Math.round(size.height*q)),compact?0:.134);
+        stage(dt,width/height,kit,gun.value,yaw,full,center,save);
+        fx.step(dt*(PVE_KITS[kit].duration<1.1?.45:1),roster,-1,true);
+        renderer.render(scene,camera);
       }
-      const bg=new T.CanvasTexture(landscape);
-      bg.colorSpace=T.SRGBColorSpace;
-      bg.generateMipmaps=false;bg.minFilter=T.LinearFilter;scene.background=bg;
-    }
-    function draw(dt,save=false){
-      const size=canvas.getBoundingClientRect(),q=Math.min(devicePixelRatio||1,2,2600/Math.max(1,size.width));
-      const compact=matchMedia('(max-aspect-ratio: 11/10), (max-width: 720px)').matches;
-      if(save)resize(1920,1080,.111,true);
-      else resize(Math.max(1,Math.round(size.width*q)),Math.max(1,Math.round(size.height*q)),compact?0:.134);
-      stage(dt,width/height,kit,gun.value,yaw,full,center,save);
-      renderer.render(scene,camera);
-    }
-    // Use the actual clicked link with a short blob URL. Some embedded
-    // browsers silently ignore a detached link with a multi-MB data URL.
-    const save=$('.save');
-    save.href='#modelle';save.removeAttribute('aria-disabled');
-    save.onclick=e=>{
-      try{
-        draw(.0001,true);
-        const base64=canvas.toDataURL('image/png').split(',')[1];
-        const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
-          Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
-        const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
-        save.download='Riftfall-'+title(kit)+'-33.png';save.href=url;
-        setTimeout(()=>{if(save.href===url)save.href='#modelle';URL.revokeObjectURL(url)},60000);
-        status.hidden=true;
-      }catch(err){
-        e.preventDefault();status.hidden=false;status.textContent='Bild konnte nicht gespeichert werden.';
-        console.error(err);
-      }finally{draw(.0001)}
-    };
-    status.hidden=true;
-    function tick(now){
-      if(!document.hidden&&now-last>=1000/60-.7){
-        draw(Math.min(.06,(now-last)/1000));
-        last=now;
+      // Use the actual clicked link with a short blob URL. Some embedded
+      // browsers silently ignore a detached link with a multi-MB data URL.
+      const save=$('.save');
+      save.href='#modelle';save.removeAttribute('aria-disabled');
+      save.onclick=e=>{
+        try{
+          draw(.0001,true);
+          const base64=canvas.toDataURL('image/png').split(',')[1];
+          const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
+            Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+          const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
+          save.download='Riftfall-'+title(kit)+'-34.png';save.href=url;
+          setTimeout(()=>{if(save.href===url)save.href='#modelle';URL.revokeObjectURL(url)},60000);
+          status.hidden=true;
+        }catch(err){
+          e.preventDefault();status.hidden=false;status.textContent='Bild konnte nicht gespeichert werden.';
+          console.error(err);
+        }finally{draw(.0001)}
+      };
+      status.hidden=true;
+      function tick(now){
+        if(!active)return;
+        if(!document.hidden&&now-last>=1000/60-.7){
+          draw(Math.min(.06,(now-last)/1000));
+          last=now;
+        }
+        job=requestAnimationFrame(tick);
       }
-      requestAnimationFrame(tick);
+      paint=()=>{last=0;job=requestAnimationFrame(tick)};
+      if(active)paint();
+    }catch(err){
+      status.hidden=false;status.textContent='Vorschau nicht verfügbar. Öffne das Spiel mit aktivem WebGL 2.';
+      console.error(err);
     }
-    requestAnimationFrame(tick);
-  }catch(err){
-    status.hidden=false;status.textContent='Vorschau nicht verfügbar. Öffne das Spiel mit aktivem WebGL 2.';
-    console.error(err);
   }
+  boot();
+  return {open};
 }
 
 return {createShowroom,showModels};
@@ -34389,6 +35504,7 @@ return {createShowroom,showModels};
 
 // --- main.js ---
 (()=>{
+
 
 
 
@@ -34431,7 +35547,35 @@ function returnMenu(){
   fault.hidden=true;
   setMode('menu');
 }
-const lobby=createLobby({el:ui.el,get,save,requestGame,requestCountdown,goMenu:returnMenu,
+let chosen=pveKit(get('pveKit','ranger')),picking=null;
+function showPveSelection(){
+  ui.el.soloKit.textContent=PVE_KITS[chosen].name;
+  ui.el.soloMap.title='PvE · '+PVE_KITS[chosen].name+' · Arena ansehen und wechseln';
+}
+showPveSelection();
+// The settings link opens the selection in another tab. Only update the
+// default for a future run. Active parties keep their confirmed loadout.
+window.addEventListener('storage',e=>{
+  if(e.key==='riftfall.v1.pveKit'){
+    chosen=pveKit(get('pveKit','ranger'));showPveSelection();
+  }
+});
+function choosePve(context,action,accept,initial=chosen,free=false){
+  if(picking||mode==='playing'||pendingLock)return;
+  picking=showModels({selected:initial,context,action,back:free?'←  Zum Spiel':'←  Zurück',
+    closed(){
+      picking=null;
+      if(free&&location.hash==='#modelle'){
+        const url=new URL(location.href);url.hash='';history.replaceState(null,'',url.href);
+      }
+    },
+    confirm(id){
+      chosen=pveKit(id);save('pveKit',chosen);showPveSelection();
+      accept(chosen);
+    }});
+  return picking;
+}
+const lobby=createLobby({el:ui.el,get,save,choosePve,selection:()=>chosen,requestGame,requestCountdown,goMenu:returnMenu,
   ended:won=>{sfx.sound(won?'win':'death');returnMenu()}});
 let indicator;
 ui.direction=angle=>{
@@ -34523,7 +35667,7 @@ function lockFailed(ticket,unsupported=false){
     : 'Klicke auf „Maus aktivieren“ und erlaube die Maussteuerung, falls dein Browser fragt. In einer Vorschau kann die Sperre blockiert sein. Öffne dann die heruntergeladene Datei direkt in Chrome.';
   lockAgain.hidden=unsupported;
   keyboardStart.hidden=(lobby.session?.state?.arena||ui.el.soloMap.dataset.map)!=='forge';
-  if(!keyboardStart.hidden)byId('lock-detail').textContent='Öffne das Spiel für die Maus direkt in Chrome. Du kannst den Boss auch mit der Tastatur bekämpfen. Bewege dich mit WASD, ziele mit den Pfeiltasten und schieße mit X. F heilt dich, E nimmt Waffen und Munition auf, G wirft Granaten.';
+  if(!keyboardStart.hidden)byId('lock-detail').textContent='Öffne das Spiel für die Maus direkt in Chrome. Du kannst den Boss auch mit der Tastatur bekämpfen. Bewege dich mit WASD, ziele mit den Pfeiltasten und schieße mit X. Q aktiviert deine Fähigkeit, F heilt dich, E nimmt Waffen und Munition auf, G wirft Granaten.';
   (unsupported?lockCancel:lockAgain).focus({preventScroll:true});
 }
 function lockGranted(ticket){
@@ -34548,12 +35692,12 @@ function enterGame(keysOnly){
   }
   keyboardOnly=keysOnly;
   if(mode==='tour')cancelAnimationFrame(frameId);
-  if(again)match.retry();else if(fresh)match.reset(session);
+  if(again)match.retry();else if(fresh)match.reset(session,false,null,chosen);
   useCheckpoint=false;
   lobby.hide();
   setMode('playing');canvas.focus({preventScroll:true});
   last=0;slow=fast=frames=elapsed=0;hint.style.opacity=0;
-  if(fresh&&session?.state?.phase!=='countdown'){sfx.sound('wave');ui.toast(again?'Kontrollpunkt  ·  '+match.stats.checkpointName:match.raid?'Werk 09  ·  F heilt dich':session?'Deathmatch  ·  15 Abschüsse':'Welle 1 / 5')}
+  if(fresh&&session?.state?.phase!=='countdown'){sfx.sound('wave');ui.toast(again?'Kontrollpunkt  ·  '+match.stats.checkpointName:match.raid?'Werk 09  ·  Q Fähigkeit  /  F heilen':session?'Deathmatch  ·  15 Abschüsse':'Welle 1 / 5')}
   frameId=requestAnimationFrame(loop);
 }
 let driveOn=true,stillFrame=false;
@@ -34576,7 +35720,7 @@ function showFlight(on){
   ui.el.flightToggle.setAttribute('aria-pressed',String(on));
   ui.el.flightToggle.textContent=on?'Spinne testen':'Flug testen';
 }
-const forgeGuide='Fünf Hallen, bis zu '+patrolCount().total+' Gegner solo oder '+patrolCount(2).total+' im Koop. Mit E holst du in Halle 1 eine Waffe und in Halle 2 Munition. Halte E, um Gefallenen aufzuhelfen.';
+const forgeGuide='Fünf Hallen, bis zu '+patrolCount().total+' Gegner solo oder '+patrolCount(2).total+' im Koop. Mit E holst du in Halle 1 eine Waffe und in Halle 2 Munition. Q aktiviert deine Fähigkeit. Halte E, um Gefallenen aufzuhelfen.';
 const experiments=[
   ['core','testCore','Kernexplosion · Du hast 3,2 Sekunden, um hinter einer Maschine in Deckung zu gehen. Wer den Kern bei der Explosion sehen kann, verliert 90 LP.'],
   ['ball','testBall','Rusher · 72 LP. Die Kugel wechselt die Richtung und springt. Du hast 0,84 Sekunden, um sie abzuschießen oder den Kreis zu verlassen.'],
@@ -34619,7 +35763,7 @@ ui.el.driveToggle.addEventListener('click',()=>{
 });
 ui.el.placeCoop.addEventListener('click',()=>{
   if(mode!=='tour'||!match.raid)return;
-  returnMenu();lobby.open('',true);
+  choosePve('Koop · Werk 09','Zur Koop-Lobby',()=>{returnMenu();lobby.open('',true)});
 });
 function preview(){
   if(!init(true))return;
@@ -34637,6 +35781,7 @@ function preview(){
   stillFrame=still;let prev=-Infinity,simTime=0;
   function paint(now){
     if(mode!=='tour')return;
+    if(picking){prev=now;frameId=requestAnimationFrame(paint);return}
     if(now-prev>=30){
       if(!stillFrame)simTime+=Math.min(.075,Math.max(0,(now-(Number.isFinite(prev)?prev:start))/1000));
       match.panorama(renderer,innerWidth/innerHeight,simTime);prev=now;
@@ -34698,7 +35843,12 @@ keyboardStart.addEventListener('click',()=>{
 });
 lockAgain.addEventListener('click',requestGame);
 lockCancel.addEventListener('click',cancelLock);
-function start(){useCheckpoint=false;if(mode!=='playing')requestGame()}
+function start(){
+  if(mode==='playing')return;
+  useCheckpoint=false;
+  const id=ui.el.soloMap.dataset.map;
+  choosePve('Solo · '+MAPS[id],id==='forge'?'Werk 09 starten':'Solo starten',requestGame);
+}
 function pause(){if(mode==='playing'){if(lobby.session)match.netPause();setMode('pause')}}
 function resume(){if(mode==='pause')requestGame()}
 function menu(){if(lobby.session)lobby.leave();else setMode('menu')}
@@ -34780,7 +35930,7 @@ window.addEventListener('keydown',e=>{
   else if(e.code===(match.raid?'KeyX':'KeyF'))clicked=true;
   else if(e.code==='KeyW')input.forwardPressed=true;
   else if(e.code==='KeyG')input.grenadePressed=true;
-  else if(e.code==='KeyQ'&&lobby.session)input.abilityPressed=true;
+  else if(e.code==='KeyQ')input.abilityPressed=true;
   else if(e.code==='Space')input.jumpPressed=true;
   else if(['ace','nox','drake'].includes(match.stats.kit)&&match.stats.power>0)return;
   else if(e.code==='KeyR')match.guns.reload();
@@ -34816,7 +35966,8 @@ document.addEventListener('visibilitychange',()=>{
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();fault.hidden=false;fault.textContent='Grafikverbindung unterbrochen. Bitte Seite neu laden.'});
 canvas.addEventListener('webglcontextrestored',()=>{fault.hidden=true;updateShadows();size()});
 
-if(typeof location!=='undefined'&&location.hash==='#modelle')showModels();
+if(typeof location!=='undefined'&&location.hash==='#modelle')
+  choosePve('PvE','Für PvE übernehmen',()=>{},chosen,true);
 else if(typeof location!=='undefined'&&location.hash==='#vergleich'&&typeof reference30==='function')
   runComparison(reference30(),{build:createMatch,rangers:createRangers},detailLevel(settings));
 
