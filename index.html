@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 44 · ATLAS im Anflug</title>
+<title>RIFTFALL 45 · ATLAS unter Last</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -1081,6 +1081,13 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 #rf-tour #rf-atlasPanel small{color:#8bf3fb;font-size:11px;letter-spacing:.18em;font-weight:850}
 #rf-atlasPanel div{display:flex;gap:6px;margin:7px 0}
 #rf-atlasPanel div button{flex:auto}
+#rf-tour:has(#rf-rigLab:not([hidden])){cursor:crosshair}
+#rf-rigLab{margin-top:12px;border-top:1px solid #78f3ff38;padding-top:10px}
+#rf-tour #rf-atlasPanel #rf-rigReadout{display:block;color:#ffca66;letter-spacing:.1em;line-height:1.55}
+#rf-atlasPanel #rf-rigLab div{margin-bottom:0}
+#rift-ui #rf-tour #rf-rigLab button{font-size:11px;padding:10px}
+#rift-ui #rf-tour #rf-rigLab #rf-pushHard{background:#ffbc43;color:#102033}
+@media(max-height:630px){#rf-atlasPanel{transform-origin:top left;transform:scale(.8);top:12px}}
 #rf-atlasPanel .rf-chassis{margin:11px 0 13px}
 #rf-atlasPanel .rf-chassis button{flex:1;letter-spacing:.11em}
 #rift-ui #rf-tour #rf-atlasPanel .rf-chassis button[aria-pressed=true]{color:#102033;background:#ffbc43}
@@ -18474,7 +18481,11 @@ function driveBiped(u,boss,dt,desiredX,desiredZ,airborne,brake){
     // Acceleration is capped by the available friction impulse N*mu/m.
     const gain=(a.drive*a.impulse+b.drive*b.impulse)/thrust;
     const dx=desiredX*gain-oldX,dz=desiredZ*gain-oldZ;
-    const grip=min(1-Math.exp(-thrust*(boss?10:15)),reaction*(boss?2.95:2.55)/max(.001,hypot(dx,dz)));
+    // The chassis already integrates the whole stance impulse. Feed back
+    // the realised traction from the last motor step, without counting one
+    // instantaneous loss of contact as a missed step at low frame rates.
+    const traction=boss&&u.actuators?u.actuators.traction:1;
+    const grip=traction*min(1-Math.exp(-thrust*(boss?10:15)),reaction*(boss?2.95:2.55)/max(.001,hypot(dx,dz)));
     u.vx+=dx*grip;u.vz+=dz*grip;
   }
   const accel=((u.vx-oldX)*sin(yaw)+(u.vz-oldZ)*cos(yaw))/dt;
@@ -18875,7 +18886,12 @@ function integrate(u,s,h,policy){
       return;
     }
   }
-  const support=rightingSupport(u.broken,u.tipX,u.tipZ);
+  // A pad can transfer force only while it can reach the ground.
+  // Foot support takes over as the torso returns above the knees.
+  const servo=u.actuators;
+  const onHands=clamp((u.tilt-.45)/.72);
+  const coupling=servo?1-onHands*(servo.pads?0:.46)-(1-onHands)*(servo.foothold?0:.28):1;
+  const support=rightingSupport(u.broken,u.tipX,u.tipZ)*coupling;
   if(u.topple===2&&(s.delay-=h)<=0)u.topple=3;
   if(u.topple===3)actuate(u,s,support,policy,h);
   const torque=5.1*sin(u.tilt)-support*u.brace-8.8*u.thrust;
@@ -18994,93 +19010,6 @@ function showPounce(u,t,dt,restart){
 }
 
 return {ATLAS_POUNCE,lockPounce,samplePounce,showPounce};
-})();
-
-// --- atlasimpact.js ---
-const {hitAtlas,resolveAtlasImpulse}=(()=>{
-
-const {sin,cos,hypot,min,max,exp,abs,atan2,PI}=Math;
-
-// Impulse is separate from HP. Armour still takes the full hit and area
-// spells with lots of ticks cannot topple the chassis once per tick.
-function hitAtlas(u,amount,at,dir,weapon,type,leg,broken){
-  if(!u.hp||!weapon&&!dir&&!broken)return;
-  const s=sin(u.yaw),c=cos(u.yaw);
-  let dx=dir?.x,dz=dir?.z,d=hypot(dx,dz);
-  if(!(d>.02)){
-    dx=u.x-at[0];dz=u.z-at[2];d=hypot(dx,dz);
-    if(!(d>.02)){dx=-s;dz=-c;d=1}
-  }
-  dx/=d;dz/=d;
-  let power=amount*(leg ? .0048 : .0029);
-  if(type==='dot'||weapon==='flame')power=min(.022,amount*.0005);
-  else if(weapon==='rocket'||weapon==='cannon')power=amount/248;
-  else if(weapon==='grenade')power=amount/146;
-  else if(weapon==='flux')power=1.18;
-  else if(type==='area')power=min(.79,amount*.0031);
-  else if(weapon==='smg')power*=.78;
-  if(broken)power=max(1.06,power);
-  const wasDown=u.topple;
-  const fell=strikeRighting(u,dx*c-dz*s,dx*s+dz*c,power);
-  if(wasDown||power<.12&&!fell)return;
-  const kick=min(5,max(fell?2.45:0,power*4.4));
-  const x=(u._kickX||0)+kick*dx,z=(u._kickZ||0)+kick*dz;
-  const scale=min(1,5.6/max(.001,hypot(x,z)));
-  u._kickX=x*scale;u._kickZ=z*scale;
-}
-
-// Signed clearance with the same arena limits and expanded obstacles
-// as navigation. The moving floor is a support, not a blocking wall.
-function clearance(boxes,x,z){
-  let gap=min(21.7-abs(x),19.85-abs(z));
-  for(const a of boxes){
-    if(a.forge||a.y1<.36||a.y0>5.8||a.z0>22||a.z1< -22)continue;
-    gap=min(gap,max(a.x0-x,x-a.x1,a.z0-z,z-a.z1)-1.64);
-  }
-  return gap;
-}
-
-// One search on the first frame of a fall. Prefer deflecting the axis
-// along a wall over moving the pivot, even in a tight corner.
-function chooseAxis(u,boxes){
-  const wanted=u.yaw+atan2(u.tipX,u.tipZ);
-  // Account for residual slide before choosing the side that takes the load.
-  const x=u.x+(u._kickX||0)/9,z=u.z+(u._kickZ||0)/9;
-  let best=-Infinity,angle=wanted;
-  for(let i=0;i<24;i++){
-    const a=wanted+(i%2?1:-1)*Math.ceil(i*.5)*PI/12;
-    const dx=sin(a),dz=cos(a);
-    const gap=min(.56,clearance(boxes,x+dx*2.15,z+dz*2.15),
-      clearance(boxes,x+dx*.94,z+dz*.94));
-    const score=gap-i*.014;
-    if(score>best){best=score;angle=a}
-    if(gap>=.56)break;
-  }
-  u.tipX=sin(angle-u.yaw);u.tipZ=cos(angle-u.yaw);
-}
-
-function resolveAtlasImpulse(u,arena,dt){
-  const boxes=arena.boxes||[];
-  if(!u.topple)u._settledAxis=false;
-  // Defer displacement during flight so the locked impact stays exact.
-  if(u.jumpStage)return;
-  if(u._kickX||u._kickZ){
-    const decay=exp(-9*dt),step=(1-decay)/9;
-    if(u.action!==16&&u.action!==18){
-      const x=u.x+u._kickX*step,z=u.z+u._kickZ*step;
-      if(clearance(boxes,x,u.z)>=-1e-6)u.x=x;
-      if(clearance(boxes,u.x,z)>=-1e-6)u.z=z;
-      u.y=3.65+(arena.floor?.(u.x,u.z)||0);
-    }
-    u._kickX*=decay;u._kickZ*=decay;
-    if(hypot(u._kickX,u._kickZ)<.008)u._kickX=u._kickZ=0;
-  }
-  if(u.topple&&!u._settledAxis){
-    chooseAxis(u,boxes);u._settledAxis=true;
-  }
-}
-
-return {hitAtlas,resolveAtlasImpulse};
 })();
 
 // --- mech.js ---
@@ -19519,7 +19448,7 @@ return {ATLAS_TIME,ATLAS_FIELD,atlasReach,inPounce,CYCLONE_WEIGHTS,createMechPil
 })();
 
 // --- mechpose.js ---
-const {mechFrame,mechLeg,mechRig}=(()=>{
+const {mechFrame,mechLeg,motorTorso,mechRig}=(()=>{
 
 // Both host hit zones and instanced geometry use these joint angles.
 const {PI,sin,cos,min,max,hypot,atan2}=Math,turn=2*PI;
@@ -19546,7 +19475,8 @@ function mechFrame(out,u,boss,time,dead=false,deadTime=0){
     const twist=spinYaw-.112*speed*sin(gait)*(1-rotor);
     const sidle=walk?.shift||0;
     out.legs=walk?.legs;out.spill=0;
-    out.hipY=2.39+lift;
+    out.motor=boss&&!dead?u.bones:null;
+    out.hipY=out.motor?out.motor[0]:2.39+lift;
     out.brace=brace;out.stall=stall;
     out.roll=((walk?.roll||0)+stall*((u.broken&1)?.124:-.124))*(1-fall);
     out.pitch=((walk?.pitch||0)+.197*stall+.095*brace+.11*land+.08*(u.crouch||0)-.063*(u.boost||0))*(1-fall);
@@ -19571,6 +19501,20 @@ function mechFrame(out,u,boss,time,dead=false,deadTime=0){
     return out;
 }
 function mechLeg(out,frame,i){
+  if(frame.motor){
+    // Forward kinematics. Only solved motor angles go into the rig.
+    const a=frame.motor,j=i<0?6:9,q=a[j],k=a[j+1],roll=a[j+2];
+    const hipX=.759*i+frame.sidle,down=2.3*cos(.5*k)*cos(q),dz=2.3*cos(.5*k)*sin(q);
+    const bend=q+.5*k;
+    out.hipX=hipX;out.hipRoll=roll;out.hipAngle=-bend;out.hinge=.5*k;
+    out.kneeX=hipX+1.15*cos(bend)*sin(roll);
+    out.kneeY=frame.hipY-1.15*cos(bend)*cos(roll);
+    out.kneeZ=-.061+1.15*sin(bend);
+    out.ankleX=hipX+down*sin(roll);out.ankleY=frame.hipY-down*cos(roll);
+    out.ankleZ=-.061+dz;out.stride=max(-1,min(1,dz/.71));
+    out.liftFoot=out.ankleY-.356;out.load=frame.legs?.[i>0?1:0]?.load??0;
+    return out;
+  }
   // Two rigid links, projected first into their swing plane, then
   // rotated about the forward axis. Clamp unreachable goals, never bones.
   const goal=frame.legs?.[i>0?1:0],hipX=i*.759+frame.sidle,hipY=frame.hipY;
@@ -19634,6 +19578,17 @@ function post(arm,i,fold,push,tipX,tipZ){
   p.set(0,0,1.05).applyMatrix4(upper);
   turnLink(fore,p,wrist,fold);
 }
+// The root has a telescopic mast. The tilt integrator supplies the attitude
+// of the bearing housing, the spine motors move relative to it.
+function motorTorso(chest,u,a,angle,fold){
+  const tx=u.tipX||0,tz=u.tipZ??-1,offset=1.26*sin(angle*.74);
+  bone(chest,null,0,0,0,a[3],a[1],a[2]);
+  if(angle)chest.premultiply(rot.makeRotationAxis(axis.set(tz,0,-tx).normalize(),angle));
+  const m=chest.elements,h=Math.abs(m[1]),v=Math.abs(m[9]);
+  const stop=max(1.48,2.1*h+.72*v+.095,1.3*h+(tz<0?1.76:1.18)*v+.08);
+  const y=max(stop,a[0]+1.26*cos(angle*.74))+.105*(u.brace||0)*fold;
+  return chest.setPosition((u.walk?.shift||0)+tx*offset,y,tz*offset);
+}
 function mechRig(f,u,boss,dead=false){
   const {gait,speed,hit,melee,rotor,swing,cannon,fury,focus,kick,fall,lift,twist,sidle,brace:charge,stall}=f;
   const a=dead?0:u.action,t=u.progress||0,shock=u.landing||0,boost=dead?0:u.boost||0;
@@ -19651,6 +19606,12 @@ function mechRig(f,u,boss,dead=false){
   const pitch=f.pitch+.068*speed*(1-rotor)+.172*melee+.63*fall-.045*kick+.37*accel;
   const roll=f.roll+.053*speed*sin(gait)*(1-rotor);
   const chest=f.chest??=new M(),head=f.head??=new M(),arms=f.arms??=[armRig(),armRig()];
+  if(f.motor){
+    const a=f.motor;
+    motorTorso(chest,u,a,angle,fold);
+    bone(head,chest,0,1.175,.345,a[5],a[4],-.34*a[2]+.16*tipX*fold);
+    f.spinYaw=a[3];
+  }else{
   bone(chest,null,0,0,0,twist*(1-fold),(pitch+.16*spring+.235*dive-.045*flinch)*(1-fold),roll*(1-fold));
   if(angle)chest.premultiply(rot.makeRotationAxis(axis.set(tipZ,0,-tipX).normalize(),angle));
   const offset=1.26*sin(angle*.74),x=sidle+tipX*offset,z=tipZ*offset;
@@ -19667,6 +19628,7 @@ function mechRig(f,u,boss,dead=false){
   bone(head,chest,0,1.175,.345,-.53*twist*(1-rotor)*(1-fold),
     .098+.372*fall+.1*focus-.136*flinch-.12*boost+.12*shock-.17*dive-.19*tipZ*fold-.97*accel,
     .095*flinch-.26*fall+.23*tipX*fold-.73*bank);
+  }
   for(let i=-1;i<=1;i+=2){
     const arm=arms[i<0?0:1],shoulder=i*(1.681-.54*fold);
     const vane=.33*charge-.16*stall+(boss?.179+.412*fury:.542)+.218*wind+.342*shift+.265*fall;
@@ -19676,6 +19638,15 @@ function mechRig(f,u,boss,dead=false){
       i*(jet*(.391+vane)-vane)*(1-fold)+tipX*angle*.65*fold-.84*bank);
     bone(arm.shoulder,chest,shoulder,.327+.129*wind-.111*fall+.18*spring+.1*dive,0,0,
       -.117*cannon-.151*flinch+.13*boost,-i*(.148+.21*rotor+.255*shift+.148*flight-.21*fall)*(1-fold));
+    if(f.motor){
+      // A three-axis shoulder gimbal keeps a world-down reference when
+      // the chassis tips. The socket still moves rigidly with the torso.
+      const m=f.motor,j=i<0?12:15;
+      p.set(shoulder,.212,0).applyMatrix4(chest);
+      bone(arm.upper,null,p.x,p.y,p.z,m[3]+m[j+2],PI*.5+m[j]+.5*m[j+1]);
+      bone(arm.fore,arm.upper,0,0,1.05,0,-m[j+1],i*(.18*carry+.12*flight));
+      continue;
+    }
     const brace=.241*i*speed*sin(gait)*(1-flight)+.91*accel+i*.56*bank;
     const spread=i*((.193+.418*flight+.354*shift+.453*fall)*(1-loaded)+(1.09-1.771*swing)*melee+PI*.5*rotor+.23*spring-.29*dive);
     const down=(1.788+brace+.21*stall-.49*charge-.303*cannon-.24*flight-.183*flinch-.428*fall+.137*shock)*(1-loaded)
@@ -19688,11 +19659,492 @@ function mechRig(f,u,boss,dead=false){
   return f;
 }
 
-return {mechFrame,mechLeg,mechRig};
+return {mechFrame,mechLeg,motorTorso,mechRig};
+})();
+
+// --- motorbrain.js ---
+const {LINK_TORQUE,AXIS_TORQUE}=(()=>{
+// Generated by training/motors45/train.mjs. Shared motor policies.
+const LINK_TORQUE=new Float64Array([
+  0.67131767,-0.19734906,-0.43028828,0.25710108,0.55260217,0.20936798,-0.00313537,-0.1667787,0.0797126,-0.0585564,0.02968311,0.5805466,-0.54343468,
+  0.06302384,-0.52456315,-0.32707931,0.60339462,-0.01613125,0.54130755,0.02792707,-0.06290611,-0.11183611,0.00470282,0.00546335,-0.23510816,-0.64537996,
+  -0.66870598,-0.29400973,0.29060313,0.011957,-0.57418186,-0.04982914,-0.01728824,0.22871223,-0.17146056,0.136429,-0.18606339,-0.69456433,0.35676929,
+  -0.41348934,1.2683112,0.21179359,0.21819085,-0.50810356,-0.08626142,0.44995217,-0.46980263,-0.24679597,-0.48997343,0.12954755,-0.22566449,0.82455541,
+  -0.47262118,-1.25492304,0.4366677,0.2392619,-0.49501791,0.54975731,0.12179059,-0.43799237,-0.11979266,0.02862076,0.13164495,-0.77739832,-0.56679689,
+  -0.71216509,0.29110736,0.61034412,-0.30555053,-0.42629178,-0.30272541,-0.05962555,-0.15913558,0.12556388,-0.07240292,-0.11354747,-0.4173346,0.4716899,
+  -0.38511849,-0.51254274,0.4145119,0.56514396,-0.30524746,0.38125846,0.00990696,0.02820647,0.01576886,-0.09008949,0.06063103,-0.77574292,-0.58032459,
+  -0.43826267,0.02347492,0.6024622,-0.16162693,-0.70299353,-0.15396397,0.05703214,0.07257814,0.1258319,-0.10301028,-0.1167262,-0.5472596,0.37646789,
+  0.37906813,0.41828393,-0.47157498,-0.60804854,0.36140331,-0.63947807,0.03928832,0.06926543,-0.08414909,0.0397423,0.09825071,0.7406316,0.44758738,
+  -0.47676345,-0.08840027,0.56023466,0.03089121,-0.48633661,-0.27810387,-0.02026967,-0.03182113,0.15741388,0.01580432,-0.13568742,-0.64568628,0.34765841,
+  -0.69966101,0.11641078,0.34691259,-0.03768145,-0.64881374,-0.05542894,-0.11772243,0.06712535,-0.04448475,0.01847427,0.00629829,-0.61900092,0.4328627,
+  0.42472502,0.54338642,-0.47690994,-0.65369011,0.43143913,-0.46867617,-0.04001908,-0.14842479,-0.02897967,0.02627857,-0.13948996,0.81848381,0.39882083,
+  0.19107631,-0.58453966,-0.4004767,0.67054924,0.17599938,0.34219317,0.16098713,-0.00245009,-0.18447599,-0.02952576,-0.16932194,0.07169555,-0.57011185,
+  0.43655053,-0.58078377,-0.56567214,0.56637967,0.39014348,0.19654994,0.18992557,-0.03922337,-0.10177957,-0.03265664,-0.16933395,0.43901612,-0.5692009,
+  0.36543761,-0.69699092,-0.44611232,0.77483166,0.27971447,0.56606943,0.11997048,0.03260453,-0.14460674,0.02318486,-0.14217293,0.20431556,-0.54658727,
+  0.48009656,0.38716643,-0.46576658,-0.55151132,0.37032029,-0.24656745,-0.0617784,-0.10959094,-0.17853524,-0.07602241,0.00984733,0.77695617,0.11872644
+]);
+const AXIS_TORQUE=new Float64Array([
+  0.98905764,-0.71560712,0.69265715,-0.00804187,-0.02236868,0.82583391,
+  0.21759026,-0.27055,0.3858201,-0.00224028,0.13236464,0.27834758,
+  -0.73882439,0.6881043,-0.63408254,-0.02968824,-0.05388497,-1.03114511,
+  0.90805409,-0.77500339,0.76758589,-0.18028186,0.03598461,0.78776053,
+  0.6415244,-0.61903802,0.62230295,-0.16846519,-0.00912419,0.94281813,
+  0.60091788,-0.65319725,0.75612962,-0.10250826,-0.05916303,0.8801895,
+  -1.10416053,0.7663876,-0.77107657,-0.1166433,0.04075599,-1.08776136
+]);
+
+return {LINK_TORQUE,AXIS_TORQUE};
+})();
+
+// --- motorphysics.js ---
+const {motorChain,motorAxis,stepChain,stepAxis}=(()=>{
+// Relative coordinates of two rigid links. A positive knee/elbow angle folds
+// the chain. For equal lengths the bearing of its tip is q and reach in
+// link lengths is 2 cos(k/2). The proximal joint angle is q + k/2.
+// Time in seconds, angles in radians. Mass and length are normalised by
+// the link assembly. The trainer calls exactly these integration functions.
+const {sin,cos,min,max,tanh}=Math;
+const clip=(x,r)=>min(r,max(-r,x));
+function motorChain(q=0,k=1){
+  return {q,k,v:0,w:0,x:new Float64Array(11),hidden:new Float64Array(16),
+    a:0,b:0,h:0,t:0,loss:0};
+}
+function motorAxis(q=0){
+  return {q,v:0,x:new Float64Array(5),hidden:new Float64Array(7),h:0};
+}
+
+// Policy output is dimensionless signed motor effort. There is deliberately
+// no direct target -> angle path. Disabling a drive leaves inertia, external
+// torques and passive damping active.
+function stepChain(s,g,r,dg,dr,strength,gravity,inertia,load,h,weights){
+  const x=s.x,y=s.hidden,k=s.k,q=s.q,v=s.v,w=s.w;
+  const c=cos(k),l=sin(k),sk=sin(.5*k),ck=cos(.5*k);
+  // M(q) from the kinetic energy of two links and two reduction gears.
+  const A=2.81+.96*c,B=1.0225-.24*c,C=.545,inv=1/(A*B-C*C);
+  const a=gravity*sin(q+.5*k)+inertia*cos(q+.5*k);
+  const b=gravity*sin(q-.5*k)+inertia*cos(q-.5*k);
+  const fq=.96*l*v*w-4.1*v-1.55*a-.55*b+load*2*ck*sin(q);
+  const fk=-.48*l*(v*v+.25*w*w)-1.9*w-.775*a+.275*b+load*sk*cos(q);
+  x[0]=clip(3*(g-q),2);x[1]=clip(4*(2*ck-r),2);
+  x[2]=v*.095;x[3]=w*.074;
+  x[4]=clip(dg,13)*.092;x[5]=clip(dr,10)*.123;
+  x[6]=sk-.5;x[7]=strength-1;x[8]=fq*.007;x[9]=fk*.011;x[10]=1;
+  let p=0,j=0;
+  if(weights)for(let i=0,o=0;i<16;i++,o+=13){
+    let u=0;
+    for(let n=0;n<11;n++)u+=weights[o+n]*x[n];
+    const z=y[i]=tanh(u);
+    p+=z*weights[o+11];j+=z*weights[o+12];
+  }
+  s.h=tanh(p);s.t=tanh(j);
+  const hip=1120*strength*s.h,knee=635*strength*s.t;
+  // Virtual work H*d(q+k/2) + K*dk couples the two motors.
+  const X=fq+hip,Y=fk+.5*hip+knee;
+  const aq=s.a=(B*X-C*Y)*inv,ak=s.b=(A*Y-C*X)*inv;
+  s.v=clip(v+h*aq,19);s.w=clip(w+h*ak,22);
+  s.q=q+h*s.v;s.k=k+h*s.w;
+  if(s.k<.095){s.k=.095;s.w=max(0,s.w)}
+  if(s.k>2.65){s.k=2.65;s.w=min(0,s.w)}
+}
+
+function stepAxis(s,goal,dg,strength,load,h,weights){
+  const x=s.x,y=s.hidden;
+  x[0]=clip((goal-s.q)*3,2);x[1]=s.v*.088;x[2]=clip(dg,17)*.09;
+  x[3]=load*.014;x[4]=strength-1;
+  let p=0;
+  if(weights)for(let i=0,o=0;i<7;i++,o+=6){
+    let z=0;
+    for(let j=0;j<5;j++)z+=weights[o+j]*x[j];
+    y[i]=tanh(z);p+=y[i]*weights[o+5];
+  }
+  s.h=tanh(p);
+  s.v=clip(s.v+h*(432*strength*s.h+load-3.1*s.v),22);
+  s.q+=h*s.v;
+}
+
+return {motorChain,motorAxis,stepChain,stepAxis};
+})();
+
+// --- actuators.js ---
+const {resetActuators,torqueHit,stepActuators}=(()=>{
+
+
+
+
+// Only the host and the showcase run the dynamics. The renderer and rewind
+// hit zones read the same compact array, never the controller's intent.
+const {min,max,sin,cos,hypot,atan2,abs,PI}=Math;
+const bound=(v,l,r)=>min(r,max(l,v)),sat=v=>bound(v,0,1);
+function smooth(x,l,r){const v=sat((x-l)/(r-l));return v*v*(3-2*v)}
+const blend=(a,b,t)=>a+(b-a)*t;
+const wrap=x=>atan2(sin(x),cos(x));
+function link(arm,i){
+  const chain=motorChain(arm?-.44:0,arm?1.26:1.02),side=motorAxis(arm?i*.25:0);
+  return {chain,side,toe:motorAxis(),q:chain.q,r:2*cos(.5*chain.k),y:side.q,
+    goal:0,length:0,yaw:0,load:0,contact:false,slip:0,overload:0};
+}
+function resetActuators(u){
+  const m=u.actuators={legs:[link(false,-1),link(false,1)],arms:[link(true,-1),link(true,1)],
+    axes:[motorAxis(),motorAxis(),motorAxis(),motorAxis(.08),motorAxis()],
+    chest:new T.Matrix4(),plan:{},height:2.365,lift:0,air:0,prevX:u.vx||0,prevZ:u.vz||0,
+    turn:0,ax:0,az:0,foothold:1,traction:1,pads:0,started:false,stance:0};
+  const a=u.bones=new Float64Array(20);
+  a[0]=m.height;a[4]=.08;
+  for(let n=0;n<2;n++){store(a,6+n*3,m.legs[n]);store(a,12+n*3,m.arms[n])}
+  return m;
+}
+function store(a,j,l){
+  a[j]=l.chain.q;a[j+1]=l.chain.k;a[j+2]=l.side.q;
+}
+function stop(s,l,h){
+  if(s.q<l){s.q=l;s.v=max(0,s.v)}
+  if(s.q>h){s.q=h;s.v=min(0,s.v)}
+}
+
+// Feed a local impact into the actual angular momenta. Index 0 is the
+// breastplate, 1 the visor, 2..6 and 7..11 the left and right limbs.
+function torqueHit(u,index,x,z,power){
+  const m=u.actuators;
+  if(!m||!Number.isFinite(power+x+z))return;
+  const f=min(1.45,power),side=index>=7?1:0,i=side*2-1;
+  const part=index>=2&&index<12?(index-2)%5:-1;
+  const off=part<0?0:i;
+  m.axes[0].v+=z*f*3.4;m.axes[1].v-=x*f*3.2;
+  m.axes[2].v-=off*f*z*2.7;
+  if(index===1){m.axes[3].v+=z*f*6;m.axes[4].v+=x*f*5}
+  if(part>=0){
+    const arm=part>=3,l=(arm?m.arms:m.legs)[side];
+    l.chain.v+=(arm?-1:1)*z*f*(part===0?4.8:9.6);
+    l.side.v+=x*(arm?11:7)*f;l.chain.w+=f*(part===2?-4:7.8);
+    // Shock opens a pressure relief valve on this limb. Force returns
+    // progressively rather than instantly arresting a heavy impact.
+    l.overload=max(l.overload,min(arm?.88:.51,f*.9));
+    if(!arm)m.lift-=1.1*f;
+  }
+}
+
+// Set a task for the tip, not angles for either link. Interpolate targets
+// at the solver rate, so an input frame never becomes an instantaneous pose.
+function aim(l,bearing,r,yaw,strength,ax){
+  l.goal=bearing;l.length=bound(r,.55,1.987);l.yaw=yaw;
+  l.power=strength;l.accel=ax;
+}
+function drive(l,t,dt,h,g,policy){
+  const speed=(l.goal-l.q)/dt,dr=(l.length-l.r)/dt,dy=(l.yaw-l.y)/dt;
+  const q=blend(l.q,l.goal,t),r=blend(l.r,l.length,t),yaw=blend(l.y,l.yaw,t);
+  const c=l.chain,z=l.side;
+  const power=l.power*(1-l.overload);
+  stepChain(c,q,r,speed,dr,power,g,l.accel,l.load,h,policy?LINK_TORQUE:null);
+  stepAxis(z,yaw,dy,power,l.sideForce,h,policy?AXIS_TORQUE:null);
+  l.overload=max(0,l.overload-h*4.2);
+}
+function advance(l){l.q=l.goal;l.r=l.length;l.y=l.yaw}
+
+// Contact at the sole. Resolve the unilateral vertical constraint using
+// the link Jacobian and the inverse mass matrix. The pelvis takes part
+// of the impulse; the rest folds the knee. Heel friction is Coulomb-limited.
+function sole(m,l,h,air,footSpeed,sideSpeed){
+  const c=l.chain,r=l.side,q=c.q,k=c.k,z=r.q;
+  const co=cos(q),si=sin(q),cz=cos(z),sz=sin(z),R=2.3*cos(.5*k),D=1.15*sin(.5*k);
+  const gap=m.height+air-.356-R*co*cz;
+  if(gap>.001){l.load=0;l.contact=false;return}
+  const a=R*si*cz,b=D*co*cz,d=R*co*sz;
+  const A=2.81+.96*cos(k),B=1.0225-.24*cos(k),inv=1/(A*B-.545*.545);
+  const x=(B*a-.545*b)*inv,y=(A*b-.545*a)*inv,w=d*.62;
+  const inverseMass=.205,den=inverseMass+x*a+y*b+w*d;
+  const vn=m.lift+a*c.v+b*c.w+d*r.v;
+  const impulse=bound((-.16*min(0,gap)/h-vn)/den,0,5);
+  c.v+=x*impulse;c.w+=y*impulse;r.v+=w*impulse;m.lift+=inverseMass*impulse;
+  const correction=min(.095,max(0,-gap)/den);
+  c.q+=x*correction;c.k=min(2.65,c.k+y*correction);r.q+=w*correction;
+  m.height+=inverseMass*correction;
+  l.contact=true;
+  const vz=footSpeed+R*co*c.v-D*si*c.w;
+  const vx=sideSpeed-R*si*sz*c.v-D*co*sz*c.w+R*co*cz*r.v;
+  const f=min(.28,1.2*impulse/max(.001,hypot(vz,vx)));
+  c.v-=f*.34*(R*co*vz-R*si*sz*vx);
+  r.v-=f*.49*R*co*cz*vx;
+  l.slip=hypot(vz,vx);
+  // A short-lived predicted contact load compensates part of the gravity
+  // on the next step. It is measured here, not inferred from step phase.
+  l.load=blend(l.load,min(72,impulse/h),.24);
+}
+
+function legTasks(m,u,f,fold,sn,cs){
+  const w=u.walk,flight=!!u.jumpStage;
+  const squat=bound(2.39+f.lift,1.60,2.44);
+  m.stance=blend(squat,1.22+.25*abs(u.tipX||0)+.16*(u.brace||0),fold);
+  const forward=(u.vx||0)*sn+(u.vz||0)*cs,across=(u.vx||0)*cs-(u.vz||0)*sn;
+  for(let j=0;j<2;j++){
+    const i=2*j-1,l=m.legs[j],p=w.legs[j],lost=!!(u.broken&(1<<j));
+    // The existing gait planner supplies a foothold and return clearance.
+    // These are objectives; the boot position comes from the simulated bones.
+    const x=blend(p.x-.759*i-w.shift,.26*i-.33*(u.tipX||0),fold);
+    const z=blend(p.z+.061,.41+.16*i-.13*(u.tipZ??-1),fold);
+    const y=blend(p.y,.356,fold);
+    const height=m.stance-y+(flight?0:((p.load||fold>.2) ? .019 : 0))-(lost ? .028 : 0);
+    const down=hypot(x,height);
+    l.sideForce=-.41*m.ax-9*sin(l.side.q);
+    l.forward=forward-.759*i*m.turn;l.across=across;
+    l.free=flight||p.load<.01&&fold<.2;
+    aim(l,atan2(z,down),hypot(down,z)/1.15,atan2(x,height),lost?.54:.91,.55*m.az);
+  }
+}
+
+// Wrist tasks encode reach and direction. The controller must decide how
+// to accelerate, brake, straighten the elbow and catch the ground.
+function armTasks(m,u,f,fold,air){
+  const a=u.action,t=u.progress||0,w=u.walk;
+  const spring=a===16?smooth(t,.1,.97):a===17?1-smooth(t,0,.24):0;
+  const dive=a===17?smooth(t,.37,.91):a===18?1-smooth(t,0,.6):0;
+  const M=m.chest.elements,rotor=f.rotor,melee=f.melee;
+  const shoulder=1.681-.54*fold;
+  for(let j=0;j<2;j++){
+    const i=2*j-1,l=m.arms[j],p=w.legs[j],lift=sat((p.y-.356)*2.8);
+    const y=M[13]+M[1]*i*shoulder+M[5]*.212+air;
+    l.origin=y;
+    // Swing opposite to the advancing leg. With a broken actuator the
+    // arm on that side reaches out to counter a shift of the support base.
+    const hurt=u.broken&(1<<j),counter=bound(p.z*.27,-.28,.28);
+    let q=-.45+counter+.12*f.speed-.28*f.cannon-.25*f.brace+.4*spring-.89*dive;
+    let length=1.63-.23*f.cannon-.18*lift-.11*spring+.26*dive;
+    let yaw=i*(.23+.46*sat(air)+.26*spring+(hurt?.23:0))-.52*w.roll;
+    const strike=melee+rotor;
+    if(strike){
+      q=blend(q,rotor?-1.27:-1.55+.28*f.swing,strike);
+      length=blend(length,1.986,strike);
+      yaw=blend(yaw,i*(rotor?1.56:1.09-1.771*f.swing),strike);
+    }
+    const post=smooth(fold,.01,.58);
+    if(post>0){
+      const high=max(0,-i*u.tipX),drop=bound(y-.57-.1*(u.brace||0),.09,1.82-.58*high);
+      const x=.56*i+.18*u.tipX,z=.38+.84*high+.24*u.tipZ;
+      const front=hypot(x,z);
+      q=blend(q,-atan2(front,drop),post);
+      length=blend(length,hypot(front,drop)/1.045,post);
+      yaw=blend(yaw,atan2(x,z),post);
+    }
+    l.sideForce=.34*m.ax-1.6*m.turn;
+    aim(l,q,length,yaw,f.cannon?.81:.91,-.6*m.az);
+  }
+}
+function armContact(l,fold){
+  const c=l.chain,high=l.origin;
+  // Project the elbow and distal link into the same feasible range. A
+  // separate wrist clamp can push the already supported elbow underground.
+  if(high<2.61){
+    if(high<1.56){
+      const angle=Math.acos(bound((high-.505)/1.05,0,1));
+      const limit=min(2.65,angle+1.605);
+      if(c.k<limit){c.k=limit;c.w=max(0,c.w)}
+      if(c.q+.5*c.k<angle){c.q=angle-.5*c.k;c.v=max(0,c.v)}
+    }
+    const span=2.09*cos(.5*c.k);
+    if(span*cos(c.q)>high-.51){
+      c.q=-Math.acos(bound((high-.51)/span,0,1));
+      c.v=min(0,c.v);c.w=max(0,c.w);
+    }
+  }
+  const wrist=high-1.05*cos(c.q+c.k*.5)-.94*cos(c.q-c.k*.5);
+  l.contact=fold>.8&&wrist<=1.19;
+  l.load=l.contact?min(42,8+(1.19-wrist)*38):0;
+}
+
+function stepActuators(u,dt,time,reset=false,policy=true){
+  if(!(dt>0)||!u.hp)return;
+  const m=reset||!u.actuators?resetActuators(u):u.actuators;
+  dt=min(.12,dt);
+  const a=u.bones,f=mechFrame(m.plan,u,true,time);
+  const angle=u.tilt||0,fold=smooth(angle,.12,1.37),air=u.airHeight||0;
+  const sn=sin(u.yaw),cs=cos(u.yaw),vx=u.vx||0,vz=u.vz||0;
+  const ax=(vx-m.prevX)/dt,az=(vz-m.prevZ)/dt;
+  m.prevX=vx;m.prevZ=vz;
+  m.ax=bound(ax*cs-az*sn,-18,18);m.az=bound(ax*sn+az*cs,-18,18);
+  m.turn=bound(u.stride?.turn||0,-5,5);
+  const land=m.air>0&&air===0;
+  if(land)m.lift=-min(4.4,1.8+3*(u.landing||0));
+  m.air=air;
+  const flight=sat(air*3),upright=1-fold;
+  const support=bound((m.legs[1].load-m.legs[0].load)/72,-1,1);
+  // Aim the mast across the current support polygon, counter-rotate the
+  // neck and keep a continuous bearing across full turns of the rotor.
+  const yaw=m.axes[2],spin=f.spin;
+  const spinGoal=spin?f.spinYaw+.075:0;
+  const target=yaw.q+wrap(spinGoal-.1*f.speed*sin(f.gait)+.14*f.melee*(1-f.swing)-yaw.q);
+  const pitch=(f.pitch+.095*f.speed+.152*f.melee+.12*(u.crouch||0)-.045*f.kick+.13*flight)*upright;
+  const roll=(f.roll-.041*support-.032*m.turn)*upright;
+  const neck=.096+.105*f.focus-.64*m.axes[0].q-.16*flight-.17*(u.tipZ??-1)*fold;
+  const gaze=spin?0:bound(-.53*wrap(yaw.q)+.058*m.turn,-.58,.58);
+  const steps=max(1,Math.ceil(dt*144-1e-8)),h=dt/steps;
+  const g=u.jumpStage?(u.boost||0)*10:15;
+  motorTorso(m.chest,u,a,angle,fold);
+  legTasks(m,u,f,fold,sn,cs);armTasks(m,u,f,fold,air);
+  if(!m.started){
+    for(const l of m.legs)advance(l);
+    for(const l of m.arms)advance(l);
+    m.started=true;
+  }
+  const weights=policy?AXIS_TORQUE:null;
+  for(let n=0;n<steps;n++){
+    const t=n/steps;
+    for(let j=0;j<2;j++){
+      const l=m.legs[j],c=l.chain;
+      drive(l,t,dt,h,g,policy);
+      stop(c,-.91,.91);stop(l.side,-.64,.64);
+      const toe=l.free?bound(.22*c.q+.21*flight+.08*c.w,-.32,.37):0;
+      stepAxis(l.toe,toe,0,.67,-2*sin(l.toe.q),h,weights);stop(l.toe,-.35,.4);
+    }
+    // A free pelvis settles on the longest loaded link. In the air the
+    // ballistic jump solver owns world translation. Dampen only relative drift.
+    if(u.jumpStage){
+      m.lift+=(74*(m.stance-m.height)-15*m.lift)*h;
+    }else{
+      // The short hydraulic suspension absorbs upward recoil, particularly
+      // when a fully extended boot re-establishes contact after landing.
+      m.lift-=(15+max(0,m.lift)*(u.topple?3.5:9))*h;
+    }
+    m.height+=m.lift*h;
+    if(m.height<1.17){m.height=1.17;m.lift=max(0,m.lift)}
+    if(m.height>2.65){m.height=2.65;m.lift=min(0,m.lift)}
+    for(let j=0;j<2;j++){
+      const l=m.legs[(j+n)%2];
+      sole(m,l,h,air,l.forward,l.across);
+      if(u.jumpStage)l.load=0;
+    }
+    m.lift=min(m.lift,u.topple?3.2:1.55);
+    // Residual non-penetration at toe-off, after both impulses.
+    for(const l of m.legs){
+      const c=l.chain;
+      m.height=max(m.height,.356-air+2.3*cos(.5*c.k)*cos(c.q)*cos(l.side.q));
+    }
+    const torque=-.61*m.az+3.4*(m.arms[0].chain.v+m.arms[1].chain.v);
+    stepAxis(m.axes[0],pitch,0,.77,torque-6*sin(a[1]),h,weights);
+    stepAxis(m.axes[1],roll,0,.8,.63*m.ax-6*sin(a[2]),h,weights);
+    stepAxis(yaw,target,spin?15.23:0,.915,-m.turn*3,h,weights);
+    stepAxis(m.axes[3],neck,0,.76,-4*sin(a[4]),h,weights);
+    stepAxis(m.axes[4],gaze,0,.73,-1.34*yaw.v,h,weights);
+    stop(m.axes[0],-.39,.52);stop(m.axes[1],-.32,.32);
+    stop(m.axes[3],-.49,.54);stop(m.axes[4],-.68,.68);
+    for(let j=0;j<5;j++)a[1+j]=m.axes[j].q;
+    a[3]=wrap(yaw.q);a[0]=m.height;
+    motorTorso(m.chest,u,a,angle,fold);
+    for(let j=0;j<2;j++){
+      const arm=m.arms[j],c=arm.chain,M=m.chest.elements;
+      drive(arm,t,dt,h,g,policy);stop(c,-1.96,.29);stop(arm.side,-1.87,1.87);
+      arm.origin=M[13]+M[1]*(2*j-1)*(1.681-.54*fold)+.212*M[5]+air;
+      armContact(arm,fold);
+    }
+  }
+  m.pads=0;m.foothold=0;
+  for(let j=0;j<2;j++){
+    const l=m.legs[j],r=m.arms[j];
+    advance(l);advance(r);
+    store(a,6+3*j,l);store(a,12+3*j,r);a[18+j]=l.toe.q;
+    m.pads+=+r.contact;m.foothold+=+l.contact;
+  }
+  // Couple measured slip to horizontal propulsion. Use the best planted
+  // boot and filter the sample over the foot's transfer of weight.
+  let grip=0;
+  for(const l of m.legs)if(l.contact)grip=max(grip,1-sat((l.slip-.38)/3));
+  m.traction=blend(m.traction,.74+.26*grip,1-Math.exp(-dt*12));
+  yaw.q=a[3];
+}
+
+return {resetActuators,torqueHit,stepActuators};
+})();
+
+// --- atlasimpact.js ---
+const {hitAtlas,resolveAtlasImpulse}=(()=>{
+
+
+const {sin,cos,hypot,min,max,exp,abs,atan2,PI}=Math;
+
+// Impulse is separate from HP. Armour still takes the full hit and area
+// spells with lots of ticks cannot topple the chassis once per tick.
+function hitAtlas(u,amount,at,dir,weapon,type,leg,broken,index=0){
+  if(!u.hp||!weapon&&!dir&&!broken)return;
+  const s=sin(u.yaw),c=cos(u.yaw);
+  let dx=dir?.x,dz=dir?.z,d=hypot(dx,dz);
+  if(!(d>.02)){
+    dx=u.x-at[0];dz=u.z-at[2];d=hypot(dx,dz);
+    if(!(d>.02)){dx=-s;dz=-c;d=1}
+  }
+  dx/=d;dz/=d;
+  let power=amount*(leg ? .0048 : .0029);
+  if(type==='dot'||weapon==='flame')power=min(.022,amount*.0005);
+  else if(weapon==='rocket'||weapon==='cannon')power=amount/248;
+  else if(weapon==='grenade')power=amount/146;
+  else if(weapon==='flux')power=1.18;
+  else if(type==='area')power=min(.79,amount*.0031);
+  else if(weapon==='smg')power*=.78;
+  if(broken)power=max(1.06,power);
+  torqueHit(u,index,dx*c-dz*s,dx*s+dz*c,power);
+  const wasDown=u.topple;
+  const fell=strikeRighting(u,dx*c-dz*s,dx*s+dz*c,power);
+  if(wasDown||power<.12&&!fell)return;
+  const kick=min(5,max(fell?2.45:0,power*4.4));
+  const x=(u._kickX||0)+kick*dx,z=(u._kickZ||0)+kick*dz;
+  const scale=min(1,5.6/max(.001,hypot(x,z)));
+  u._kickX=x*scale;u._kickZ=z*scale;
+}
+
+// Signed clearance with the same arena limits and expanded obstacles
+// as navigation. The moving floor is a support, not a blocking wall.
+function clearance(boxes,x,z){
+  let gap=min(21.7-abs(x),19.85-abs(z));
+  for(const a of boxes){
+    if(a.forge||a.y1<.36||a.y0>5.8||a.z0>22||a.z1< -22)continue;
+    gap=min(gap,max(a.x0-x,x-a.x1,a.z0-z,z-a.z1)-1.64);
+  }
+  return gap;
+}
+
+// One search on the first frame of a fall. Prefer deflecting the axis
+// along a wall over moving the pivot, even in a tight corner.
+function chooseAxis(u,boxes){
+  const wanted=u.yaw+atan2(u.tipX,u.tipZ);
+  // Account for residual slide before choosing the side that takes the load.
+  const x=u.x+(u._kickX||0)/9,z=u.z+(u._kickZ||0)/9;
+  let best=-Infinity,angle=wanted;
+  for(let i=0;i<24;i++){
+    const a=wanted+(i%2?1:-1)*Math.ceil(i*.5)*PI/12;
+    const dx=sin(a),dz=cos(a);
+    const gap=min(.56,clearance(boxes,x+dx*2.15,z+dz*2.15),
+      clearance(boxes,x+dx*.94,z+dz*.94));
+    const score=gap-i*.014;
+    if(score>best){best=score;angle=a}
+    if(gap>=.56)break;
+  }
+  u.tipX=sin(angle-u.yaw);u.tipZ=cos(angle-u.yaw);
+}
+
+function resolveAtlasImpulse(u,arena,dt){
+  const boxes=arena.boxes||[];
+  if(!u.topple)u._settledAxis=false;
+  // Defer displacement during flight so the locked impact stays exact.
+  if(u.jumpStage)return;
+  if(u._kickX||u._kickZ){
+    const decay=exp(-9*dt),step=(1-decay)/9;
+    if(u.action!==16&&u.action!==18){
+      const x=u.x+u._kickX*step,z=u.z+u._kickZ*step;
+      if(clearance(boxes,x,u.z)>=-1e-6)u.x=x;
+      if(clearance(boxes,u.x,z)>=-1e-6)u.z=z;
+      u.y=3.65+(arena.floor?.(u.x,u.z)||0);
+    }
+    u._kickX*=decay;u._kickZ*=decay;
+    if(hypot(u._kickX,u._kickZ)<.008)u._kickX=u._kickZ=0;
+  }
+  if(u.topple&&!u._settledAxis){
+    chooseAxis(u,boxes);u._settledAxis=true;
+  }
+}
+
+return {hitAtlas,resolveAtlasImpulse};
 })();
 
 // --- atlas.js ---
 const {atlasRig,atlasZones,guardZones,atlasBounds,atlasWave,packAtlas,validAtlas,readAtlas}=(()=>{
+
 
 
 
@@ -19773,6 +20225,7 @@ function atlasBounds(pose,parts,time=0){
 }
 function atlasWave(arena,count,pose,parts){
   const {body:b,guards}=pose,pilot=createMechPilot(arena,count,b,guards,pose);
+  resetActuators(b);
   const spawned=new Uint8Array(8);
   function deploy(room,phase,players){
     const key=room<5?room:room+phase-1;
@@ -19793,6 +20246,7 @@ function atlasWave(arena,count,pose,parts){
     for(const p of seen)deploy(factorySector(p.z),b.phase,seen);
     pilot.step(dt,fighters,seen,hurt);
     resolveAtlasImpulse(b,arena,dt);
+    if(!pose.dormant)stepActuators(b,dt,elapsed);
     atlasBounds(pose,parts,elapsed);
   };
 }
@@ -19846,18 +20300,28 @@ function balanceFrame(b){
 }
 function validBalance(r){
   if(!r.slice(30).every(Number.isInteger))return false;
+  // 20 FK coordinates. Keep the angular stops and height envelope local
+  // to the protocol. Never accept velocities or motor commands from peers.
+  for(let j=0;j<20;j++){
+    const v=r[36+j];
+    if(v<boneLo[j]*2000||v>boneHi[j]*2000)return false;
+  }
   return r[30]>=0&&r[30]<=3&&r[31]>=0&&r[31]<=1420&&
     Math.abs(Math.hypot(r[32],r[33])-1000)<2&&r[34]>=0&&r[34]<=1000&&r[35]>=0&&r[35]<=1000;
 }
+const boneLo=[1.16,-.4,-.33,-3.142,-.5,-.69, ...Array(2).fill([-.98,.09,-.7]).flat(),
+  ...Array(2).fill([-2.01,.09,-1.89]).flat(),-.36,-.36];
+const boneHi=[2.67,.53,.33,3.142,.55,.69, ...Array(2).fill([.98,2.66,.7]).flat(),
+  ...Array(2).fill([1.62,2.66,1.89]).flat(),.41,.41];
 function packAtlas(pose){
-  return [[...frame(pose.body),...chassisState(pose.body),...balanceFrame(pose.body)],...pose.guards.map(u=>u.hp?[...frame(u),q(u.x),q(u.y),q(u.z),q(u.yaw),u.hp,q(u.flash),u.generation,...chassisState(u)]:[])];
+  return [[...frame(pose.body),...chassisState(pose.body),...balanceFrame(pose.body),...pose.body.bones.map(x=>Math.round(x*2000))],...pose.guards.map(u=>u.hp?[...frame(u),q(u.x),q(u.y),q(u.z),q(u.yaw),u.hp,q(u.flash),u.generation,...chassisState(u)]:[])];
 }
 function validAtlas(packet){
   const m=packet.mech,a=packet.a;
   if(!Array.isArray(m)||m.length!==5||a.length!==9||packet.plant===undefined||packet.air||packet.silk||packet.stamp||packet.pulse||packet.spell.kind)return false;
   const scale=1+.68*(a[0]-1);
   if(!Number.isInteger(a[7])||a[7]<0||a[7]>Math.round(5200*scale)||a[6]>Math.round(1000*scale))return false;
-  return m.every((r,i)=>Array.isArray(r)&&(i>0&&!r.length||r.length===(i?37:36)&&validChassis(r,i,a[0])&&(i||validBalance(r))&&
+  return m.every((r,i)=>Array.isArray(r)&&(i>0&&!r.length||r.length===(i?37:56)&&validChassis(r,i,a[0])&&(i||validBalance(r))&&
     r.every((v,k)=>Number.isFinite(v)&&(!i&&k===12||Math.abs(v)<1e4))&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<=(i?8:18)&&
     (r[0]<9||r[0]>=15||r[2]===1+Math.floor((r[0]-9)/2))&&r[1]>=0&&r[1]<=1&&
     [1,2,3].includes(r[2])&&(!i||r[2]===1&&Number.isInteger(r[12])&&r[12]>0&&r[12]<=guardHealth(a[0])&&Number.isInteger(r[14])&&r[14]>0)));
@@ -19875,6 +20339,8 @@ function readAtlas(pose,parts,packet){
       u.set(packet.a[2],packet.a[3],packet.a[4]);
       u.topple=r[30];u.tilt=r[31]*.001;u.tipX=r[32]*.001;u.tipZ=r[33]*.001;
       u.brace=r[34]*.001;u.thrust=r[35]*.001;
+      u.bones??=new Float64Array(20);
+      for(let j=0;j<20;j++)u.bones[j]=r[36+j]*.0005;
     }
     restoreChassis(r,u,i);
   }
@@ -19886,6 +20352,7 @@ return {atlasRig,atlasZones,guardZones,atlasBounds,atlasWave,packAtlas,validAtla
 
 // --- raid.js ---
 const {RAID_PARTS,argosRegions,argosName,argosRay,createRaid,reinforcementCue,validRaid,raidReplica}=(()=>{
+
 
 
 
@@ -20150,7 +20617,8 @@ function createRaid(arena,count=1,policy,houndTiming){
       // Exhibit the actual animation states with no running patrol or damage.
       const guard=!!pose.exhibitGuard,actor=guard?pose.guards[0]:b;
       let index=pose.exhibitPhase,t;
-      if(index)t=(elapsed-pose.exhibitStart)%(guard&&index<4?5.1:takeTime(index));
+      if(index===9)t=elapsed-pose.exhibitStart;
+      else if(index)t=(elapsed-pose.exhibitStart)%(guard&&index<4?5.1:takeTime(index));
       else{
         t=elapsed%reelTime;
         for(const take of atlasTakes){
@@ -20163,11 +20631,16 @@ function createRaid(arena,count=1,policy,houndTiming){
       pose.exhibitActor=actor;pose.exhibitIndex=index;pose.exhibitTime=t;
       pose.guards[0].hp=pose.guards[0].maxHp=guard?380:0;
       if(restart){
-        resetRighting(b);b.flash=0;pose.demoHit=false;
+        resetRighting(b);b.flash=0;pose.demoHit=false;pose.labHit=null;
         if(guard)showChassis(b,true,1,0,0,true);
       }
       if(index===7)showPounce(actor,t,dt,restart);
-      else showChassis(actor,!guard,index===8?1:index,t,dt,restart);
+      else showChassis(actor,!guard,index>=8?1:index,t,dt,restart);
+      if(index===9){
+        actor.flash=Math.max(0,actor.flash-4*dt);
+        for(let i=0;i<2;i++)actor.legFlash[i]=Math.max(0,actor.legFlash[i]-4*dt);
+        stepRighting(actor,dt);
+      }
       if(index===8){
         // Apply just the impulse, with no damage or playback of stored poses.
         // The controller solves a fresh recovery at the preview's frame rate.
@@ -20196,6 +20669,7 @@ function createRaid(arena,count=1,policy,houndTiming){
           else {actor.tx=13*Math.sin(actor.yaw);actor.tz=13*Math.cos(actor.yaw)}
         }
       }
+      if(!guard)stepActuators(b,dt,elapsed,restart);
       atlasBounds(pose,parts,elapsed);return;
     }
     const selection=rig.focus(fighters.length?fighters:seen);
@@ -20300,7 +20774,7 @@ function createRaid(arena,count=1,policy,houndTiming){
         }
       }
     }
-    if(plant&&volt&&p===b)hitAtlas(b,amount,at,dir,weapon,type,limb!==undefined,joint);
+    if(plant&&volt&&p===b)hitAtlas(b,amount,at,dir,weapon,type,limb!==undefined,joint,i);
     if(plant&&dir&&(!volt||i>=13&&i<RAID_PARTS))kineticHit(pose,i,dir,weapon,at);
     if(plant&&dir&&i>=13&&!hub)noteImpact(arena,i>=21&&i<SECOND_WING?pose.units[(i-21)>>2]:p,dir);
     if(!volt&&!ascent&&b.hp===limited)launch();
@@ -20371,7 +20845,20 @@ function createRaid(arena,count=1,policy,houndTiming){
     }
     return packet;
   }
-  return {pose,parts,step,setPower,launch,inspect,damage,fire,splash,pack,collect,gates,
+  // A local, no-damage test bench. Only an exhibition can receive inputs.
+  function pushTest(index,ray,strong=false){
+    if(!arena.exhibit||!volt||pose.exhibitIndex!==9||pose.exhibitGuard||index<0||index>12)return;
+    const c=Math.cos(b.yaw),s=Math.sin(b.yaw);
+    const x=ray.x*c-ray.z*s,z=ray.z*c+ray.x*s;
+    const amount=strong?1.32:.49;
+    strikeRighting(b,x,z,amount);
+    torqueHit(b,index,x,z,strong?1.38:.96);
+    b.flash=.63;
+    const part=parts[index];
+    if(part.leg!==undefined)b.legFlash[part.leg]=1;
+    pose.labHit={at:elapsed,label:part.label?.split(' +')[0]||'Rumpf',index};
+  }
+  return {pose,parts,step,setPower,launch,inspect,pushTest,damage,fire,splash,pack,collect,gates,
     intercept:(p,d,stop)=>argosRay(parts,p,d,stop).at,
     history:()=>parts.map(({center:c,part,disabled})=>({x:c.x,y:c.y,z:c.z,disabled:!!disabled||!part.hp,generation:part.generation})),
     get missiles(){return rockets.pack()},get stamp(){return stamp.state()},get silk(){return hunt.web.state()},get action(){return hunt.action},
@@ -21303,8 +21790,8 @@ function createMechView(scene,camera,boxes=[]){
       put('thigh',thigh,legTint);
       local(shin,thigh,0,-1.15,0,0,2*hinge);put('shin',shin,legTint);
       piston(i,2*hinge);
-      const free=smooth(liftFoot,0,.33)*(1-load*.4);
-      const toe=.17*stride*free+free*(.24*flight+(broken?.19:0));
+      const free=smooth(liftFoot,legsFrame.motor ? .045 : 0,legsFrame.motor ? .48 : .33)*(1-load*.4);
+      const toe=legsFrame.motor?legsFrame.motor[18+side]*free:.17*stride*free+free*(.24*flight+(broken?.19:0));
       put('boot',local(temp,floor,ankleX,ankleY,ankleZ,i*(.127+(broken?.154:0)),toe,i*free*(broken?.19:.035)),legTint);
       const floorGap=altitude/ratio+max(0,ankleY-.356);
       if(floorGap<.63)contact(ankleX,ankleZ+.145,1.62-1.6*floorGap,2.24-2*floorGap);
@@ -23006,7 +23493,7 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-44-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const version='rf-arenas-45-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -25648,6 +26135,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:45,title:'ATLAS unter Last',label:'Voltwerk · Gelenktest',color:'#87ecf3',items:[
+    ['Gelenkmotoren','Ein trainiertes Netz regelt die Arme und Beine. Ein zweites steuert die Schwenkachsen. Die Motoren müssen unter Last abbremsen, das Gleichgewicht halten und nach Treffern gegensteuern.'],
+    ['Beinarbeit','Die Beine tragen das Becken. Nach einem Sprung federn Knie und Hüfte ab. Ein beschädigter Antrieb hat weniger Kraft.'],
+    ['Aufstehen','Die Stützkolben greifen nur in Bodennähe. Fehlt ATLAS der Halt, muss er beim Aufrichten mit den Düsen nachhelfen.'],
+    ['Gelenktest','Öffne in der Vorschau von ATLAS den Gelenktest und klicke auf ein Körperteil. Aktiviere die Zeitlupe, um den Stoß zu verfolgen. Für Koop brauchen alle Version 45.']
+  ]},
   {id:44,title:'ATLAS im Anflug',label:'Voltwerk · Meteorsprung',color:'#91f7ef',items:[
     ['Meteorsprung','ATLAS nimmt Anlauf und springt auf deine Position. Sobald der Boden markiert ist, steht das Ziel fest. Weiche seitlich aus und kontere, wenn er landet.'],
     ['Aus dem Gleichgewicht','Nahe Explosionen, Flux und gezielte Treffer auf die Beine können ATLAS zu Fall bringen. Triff ihn in der Luft, dann gerät er bei der Landung ins Taumeln.'],
@@ -25751,7 +26244,13 @@ const releases=[
 ];
 const PATCH_VERSION=releases[0].id;
 function insignia(id){
-  const art=id===44?`
+  const art=id===45?`
+   <path d="M7 79H179M22 18V73M36 8V73M149 11V73M163 18V73" stroke="#1b4353" stroke-width="2"/>
+   <path d="M33 76L47 53L85 17H117L135 41L117 70" fill="none" stroke="#264257" stroke-width="22"/>
+   <path d="M28 75L47 53L85 17H117L135 41L117 70" fill="none" stroke="#7cf2df" stroke-width="9"/>
+   <path d="M2 32H41M14 43H27M144 22L159 9M151 34L179 27" stroke="#ffb745" stroke-width="4"/>
+   <g fill="#071624" stroke="#ffbe56" stroke-width="4"><circle cx="47" cy="53" r="10"/><circle cx="85" cy="17" r="9"/><circle cx="135" cy="41" r="11"/></g>
+   <path d="M10 80L16 68H43V80ZM108 80V65H137L145 80Z" fill="#d9fff9"/>`:id===44?`
     <path d="M5 63Q44 -9 114 26" stroke="#52cadf" stroke-width="2.5" stroke-dasharray="6 4" fill="none"/>
     <ellipse cx="136" cy="72" rx="45" ry="11" fill="#ec50162b" stroke="#ff8346" stroke-dasharray="13 5" stroke-width="3"/>
     <path d="M95 72H116M155 72H179M136 56V64M136 80V88" stroke="#fff1bc" stroke-width="3"/>
@@ -30197,13 +30696,14 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',easy=false,s
         const k=pose.exhibitGuard?1.15/3.65:1,moving=pose.exhibitIndex>=4;
         const lift=u.airHeight||0,rise=pose.exhibitIndex===6,leap=pose.exhibitIndex===7,fall=pose.exhibitIndex===8;
         // A tracking side view exposes the knee travel and both jet nozzles.
-        const yaw=leap?1.39:fall?1.84+.16*Math.sin(t*.51):moving?(pose.exhibitIndex===5?-1.03-.22*Math.sin(.82*t):1.22+.48*Math.sin(.82*t)):.39*Math.cos(.32*t);
-        const ideal=Math.max(leap?13.2:9.8+(rise?1.75:0),(leap?15:11)/aspect);
+        const lab=pose.exhibitIndex===9;
+        const yaw=lab?.29:leap?1.39:fall?1.84+.16*Math.sin(t*.51):moving?(pose.exhibitIndex===5?-1.03-.22*Math.sin(.82*t):1.22+.48*Math.sin(.82*t)):.39*Math.cos(.32*t);
+        const ideal=Math.max(lab?10.3:leap?13.2:9.8+(rise?1.75:0),(leap?15:11)/aspect);
         const d=Math.min(13.45,ideal)*k;
         const atY=leap?2.16+lift*.48:fall?2.15-.72*Math.sin(u.tilt||0):2.1*k+lift*.72+(rise?.08:0);
-        camera.position.set(u.x+d*Math.sin(yaw),leap?5.95:fall?3.35:k*(3.18+.65*Math.sin(t*.5))+lift*.48,
-          leap?3.82:moving&&!pose.exhibitGuard?Math.max(-4.5,Math.min(4.5,u.z+d*Math.cos(yaw))):u.z+d*Math.cos(yaw));
-        camera.lookAt(u.x,atY,leap?u.z*.64+3.42:fall?u.z+.64-.63*Math.sin(u.tilt||0):u.z);
+        camera.position.set(u.x+d*Math.sin(yaw),lab?3.4:leap?5.95:fall?3.35:k*(3.18+.65*Math.sin(t*.5))+lift*.48,
+          leap?3.82:moving&&!pose.exhibitGuard&&!lab?Math.max(-4.5,Math.min(4.5,u.z+d*Math.cos(yaw))):u.z+d*Math.cos(yaw));
+        camera.lookAt(lab?u.x-1.44:u.x,lab?2.45-.79*Math.sin(u.tilt||0):atY,leap?u.z*.64+3.42:fall?u.z+.64-.63*Math.sin(u.tilt||0):u.z);
         camera.fov=ideal<=13.45?52:Math.min(96,360/Math.PI*Math.atan(Math.tan(26*Math.PI/180)*ideal/13.45));
         if(dt===0)raid.preview(.001,{id:0,x:0,y:0,z:13});
       }else if(raid.demo)raid.frameDemo(dt);
@@ -30510,7 +31010,7 @@ const template = `
   </main>
   <button class="rf-square" type="button" data-action="volume" id="rf-sound"></button>
   <footer>
-    <div class="rf-version"><b>V44</b><span>Riftfall</span></div>
+    <div class="rf-version"><b>V45</b><span>Riftfall</span></div>
     <button id="rf-soloMap" type="button" data-map="forge">${icon('pin')}PvP-Arenen ansehen ›</button>
   </footer>
  </div>
@@ -30522,6 +31022,11 @@ const template = `
     <div><button id="rf-cleave" type="button">I · Bruchlinie</button><button id="rf-cannon" type="button">II · Induktion</button><button id="rf-whirl" type="button">III · Polwelle</button></div>
     <div><button id="rf-mechWalk" type="button">Laufen</button><button id="rf-mechLimp" type="button">Humpeln</button><button id="rf-mechHop" type="button">Doppelsprung</button></div>
     <div id="rf-atlasTests"><button id="rf-mechPounce" type="button">Meteorsprung</button><button id="rf-mechRise" type="button">Sturz &amp; Aufstehen</button></div>
+    <div id="rf-servoBar"><button id="rf-mechLab" type="button">Gelenktest</button><button id="rf-mechSlow" type="button" aria-pressed="false">Zeitlupe · ½×</button></div>
+    <section id="rf-rigLab" hidden>
+      <small id="rf-rigReadout">ATLAS · Stand</small>
+      <div><button id="rf-pushLeft" type="button">Stoß links</button><button id="rf-pushRight" type="button">Stoß rechts</button><button id="rf-pushHard" type="button">Umwerfen</button></div>
+    </section>
  
    </aside>
    <aside id="rf-drivePanel" hidden>
@@ -30567,7 +31072,7 @@ const template = `
    ${option('fov','Vertikales Sichtfeld',60,100,1)}
    <a id="rf-armour" href="#modelle" rel="noopener" target="_blank">Charakter für Solo und Koop wählen ↗</a>
    <a id="rf-labLink" href="#magie" rel="noopener" target="_blank">Zauberarena öffnen ↗</a>
-   <a id="rf-framebench" href="#leistung" rel="noopener" target="_blank" hidden>Werk 09 · Bildzeit V38 / V44 ↗</a>
+   <a id="rf-framebench" href="#leistung" rel="noopener" target="_blank" hidden>Werk 09 · Bildzeit V38 / V45 ↗</a>
    <a id="rf-compare" href="#vergleich" rel="noopener" target="_blank" hidden>Grafikvergleich mit Version 30 öffnen ↗</a>
    <label class="rf-toggle">FPS und Auflösung anzeigen <input type="checkbox" role="switch" id="rf-fps" data-option="fps"></label>
    <label class="rf-toggle">Schadensmeter und Q-Anteil im PvE <input type="checkbox" role="switch" id="rf-damageMeter" data-option="damageMeter"></label>
@@ -46641,7 +47146,7 @@ function buildPicker(){
           const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
             Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
           const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
-          save.download='Riftfall-'+title(kit)+(magic?'-Magie':'')+'-44.png';save.href=url;
+          save.download='Riftfall-'+title(kit)+(magic?'-Magie':'')+'-45.png';save.href=url;
           setTimeout(()=>{if(save.href===url)save.href='#modelle';URL.revokeObjectURL(url)},60000);
           status.hidden=true;
         }catch(err){
@@ -49051,7 +49556,7 @@ function saveSheet(renderer,before){
         gradient.addColorStop(0,'#06101ded');gradient.addColorStop(1,'#06101d00');
         ctx.fillStyle=gradient;ctx.fillRect(x,row,800,83);
         ctx.fillStyle=j?'#8affdf':'#ccdaf0';ctx.font='bold 20px system-ui';
-        ctx.fillText('V'+(37+j*7)+'   /   '+PVE_KITS[kit].name.toUpperCase(),x+20,row+34);
+        ctx.fillText('V'+(37+j*8)+'   /   '+PVE_KITS[kit].name.toUpperCase(),x+20,row+34);
         ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='600 17px system-ui';
         ctx.fillText(j?PVE_KITS[kit].ability:'Flugphase',x+775,row+34);ctx.textAlign='left';
         ctx.fillStyle='#06101b';ctx.fillRect(x,row+446,800,4);ctx.fillRect(798,row,4,450);
@@ -49059,7 +49564,7 @@ function saveSheet(renderer,before){
     });
     sheet.toBlob(blob=>{
       if(!blob)return;
-      const a=document.createElement('a');a.download='Riftfall-Zaubervergleich-44.png';a.href=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.download='Riftfall-Zaubervergleich-45.png';a.href=URL.createObjectURL(blob);
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     });
   }finally{close()}
@@ -49089,7 +49594,7 @@ async function profileLab(renderer,before,report){
       const times=[[],[]],calls=[0,0],triangles=[0,0];
       for(let run=0;run<runs;run++)for(let order=0;order<2;order++){
         const j=order^(run%2);
-        report('Lauf '+(run+1)+' / '+runs+'  ·  V'+(37+j*7)+'  ·  '+n+' Zauber');
+        report('Lauf '+(run+1)+' / '+runs+'  ·  V'+(37+j*8)+'  ·  '+n+' Zauber');
         await new Promise(resolve=>requestAnimationFrame(resolve));
         show(j);old.clear();arc.clear();
         for(let i=-warm;i<samples;i++){
@@ -49108,7 +49613,7 @@ async function profileLab(renderer,before,report){
       for(let j=0;j<2;j++){
         const values=times[j].sort((a,b)=>a-b),len=values.length;
         const mean=values.reduce((sum,t)=>sum+t,0)/len;
-        rows.push([n,37+j*7,(1000/mean).toFixed(1),mean.toFixed(3),
+        rows.push([n,37+j*8,(1000/mean).toFixed(1),mean.toFixed(3),
           values[Math.ceil(.95*len)-1].toFixed(3),Math.round(calls[j]/len),Math.round(triangles[j]/len)].join('   ·   '));
       }
     }
@@ -49243,9 +49748,9 @@ function layout(){
 </footer>
 <section class="cover" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-label="Vergleich">
-    <h2>Version 37 und 44</h2>
+    <h2>Version 37 und 45</h2>
     <p>Der Test rendert die Arena mit Nox allein und mit sechs gleichzeitigen Zaubern. Grafikstufe Hoch, 1.280 × 720, feste Kamera und fünf Testgegner. Vier Durchläufe pro Fall mit wechselnder Reihenfolge, je 18 Aufwärm- und 64 Messbilder.</p>
-    <p>V37 zeigt Anflug und Treffer, V44 den Übergang in die anhaltende Wirkung. Das synchrone Auslesen eines Pixels misst den Durchsatz des Renderers inklusive Wartezeit. Die komplette Spielsimulation und das Bildschirmlimit bleiben außen vor.</p>
+    <p>V37 zeigt Anflug und Treffer, V45 den Übergang in die anhaltende Wirkung. Das synchrone Auslesen eines Pixels misst den Durchsatz des Renderers inklusive Wartezeit. Die komplette Spielsimulation und das Bildschirmlimit bleiben außen vor.</p>
     <pre role="status">Bereit zur Messung</pre>
     <div class="tools"><button class="measure replay">Leistung messen</button><button class="save">Alle acht als PNG ↓</button><button class="back">Zurück</button></div>
   </div>
@@ -60043,7 +60548,7 @@ async function checkGPU(old,latest){
     // Reset Three.js state per pass while reusing the canvas and driver
     // context. ABBA order limits first-run bias.
     for(const [pass,n] of [0,1,1,0].entries()){
-      out.textContent='Durchlauf '+(pass+1)+' / 4   ·   Version '+(38+6*n);
+      out.textContent='Durchlauf '+(pass+1)+' / 4   ·   Version '+(38+7*n);
       await next();
       renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
       renderer.setSize(1280,720,false);
@@ -60079,7 +60584,7 @@ async function checkGPU(old,latest){
       body.innerHTML=results.map((rows,i)=>{
         if(!rows.length)return '';
         const avg=k=>mean(rows.map(r=>r[k])),p95=rows.map(r=>r.dt).sort((a,b)=>a-b)[Math.ceil(rows.length*.95)-1];
-        return '<tr><th>V'+(38+6*i)+'</th>'+[ms(avg('dt')),ms(p95),...['calls','tri','g','tex'].map(k=>int(avg(k)))].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+        return '<tr><th>V'+(38+7*i)+'</th>'+[ms(avg('dt')),ms(p95),...['calls','tri','g','tex'].map(k=>int(avg(k)))].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
       }).join('');
     }
     out.textContent='Fertig   ·   144 Messbilder pro Version';
@@ -60092,6 +60597,7 @@ return {checkGPU};
 
 // --- main.js ---
 (()=>{
+
 
 
 
@@ -60390,11 +60896,13 @@ ui.el.placeCoop.addEventListener('click',()=>{
   const map=match.arena.id;
   choosePve('Koop · '+MAPS[map],'Zur Koop-Lobby',()=>{returnMenu();lobby.open('',map,easy)});
 });
-const tests=['cleave','cannon','whirl','mechWalk','mechLimp','mechHop','mechPounce','mechRise'];
+const tests=['cleave','cannon','whirl','mechWalk','mechLimp','mechHop','mechPounce','mechRise','mechLab'];
 function showMech(guard){
   const el=ui.el;
   el.showAtlas.setAttribute('aria-pressed',String(!guard));el.showGuard.setAttribute('aria-pressed',String(guard));
-  el.atlasTests.hidden=el.cleave.hidden=el.cannon.hidden=guard;
+  el.rigLab.hidden=true;
+  el.mechSlow.setAttribute('aria-pressed','false');
+  el.servoBar.hidden=el.atlasTests.hidden=el.cleave.hidden=el.cannon.hidden=guard;
   el.whirl.textContent=guard?'Wirbelwind':'III · Polwelle';
 }
 function testMech(index,guard){
@@ -60406,12 +60914,35 @@ function testMech(index,guard){
     index=pose.exhibitIndex>=4&&pose.exhibitIndex<=6?pose.exhibitIndex:guard?3:1;
   }
   if(pose.exhibitGuard&&index>6)return;
+  ui.el.rigLab.hidden=index!==9;
   pose.exhibitPhase=index;pose.exhibitStart=r.elapsed;pose.exhibitIndex=0;
   stillFrame=false;
 }
 for(const [i,key] of tests.entries())ui.el[key].addEventListener('click',()=>testMech(i+1));
 ui.el.showAtlas.addEventListener('click',()=>testMech(1,false));
 ui.el.showGuard.addEventListener('click',()=>testMech(3,true));
+ui.el.mechSlow.addEventListener('click',()=>{
+  const btn=ui.el.mechSlow;
+  btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed')!=='true'));
+  stillFrame=false;
+});
+function nudge(index,x,z,strong=false){
+  if(mode==='tour'&&match?.arena.volt&&!picking){
+    match.raid.encounter.pushTest(index,{x,z},strong);
+    stillFrame=false;
+  }
+}
+ui.el.pushLeft.addEventListener('click',()=>nudge(5,.91,-.41));
+ui.el.pushRight.addEventListener('click',()=>nudge(10,-.91,-.41));
+ui.el.pushHard.addEventListener('click',()=>nudge(0,-.8,-.6,true));
+ui.el.tour.addEventListener('click',e=>{
+  if(mode!=='tour'||picking||!match?.arena.volt||ui.el.rigLab.hidden||e.target.closest?.('button,aside,nav'))return;
+  const camera=match.camera,encounter=match.raid.encounter;
+  const ray=new T.Vector3(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight,.5).unproject(camera)
+    .sub(camera.position).normalize();
+  const hit=argosRay(encounter.parts,camera.position,ray,40);
+  if(hit.index>=0)nudge(hit.index,ray.x,ray.z,e.shiftKey);
+});
 function preview(){
   if(!init(true))return;
   setMode('tour');match.reset(null,true);
@@ -60436,14 +60967,24 @@ function preview(){
     if(mode!=='tour')return;
     if(picking){prev=now;frameId=requestAnimationFrame(paint);return}
     if(now-prev>=30){
-      if(!stillFrame)simTime+=Math.min(.075,Math.max(0,(now-(Number.isFinite(prev)?prev:start))/1000));
+      if(!stillFrame)simTime+=Math.min(.075,Math.max(0,(now-(Number.isFinite(prev)?prev:start))/1000))*
+        (map==='volt'&&ui.el.mechSlow.getAttribute('aria-pressed')==='true'?.5:1);
       match.panorama(renderer,innerWidth/innerHeight,simTime);prev=now;
       if(map==='volt'){
         const pose=match.raid.encounter.pose,phase=pose.exhibitIndex||1;
         const state=phase*10+(phase===8?pose.body.topple||0:0);
+        if(phase===9){
+          const u=pose.body,m=u.actuators,hit=pose.labHit;
+          const fresh=hit&&match.raid.encounter.elapsed-hit.at<.82;
+          const status=u.topple===1?'Kippt':u.topple===2?'Am Boden':u.topple===3?'Richtet sich auf':
+            u._right?.lock>0?'Standschutz':fresh?'Reaktion':'Stand';
+          const note=fresh?hit.label:m?.pads?(m.pads===2?'Beide Stützen':'Eine Stütze'):'ATLAS';
+          const txt=note+' · '+status+(u.thrust>.05?' · Schub '+5*Math.round(u.thrust*20)+' %':'');
+          if(txt!==ui.el.rigReadout.textContent)ui.el.rigReadout.textContent=txt;
+        }
         if(state!==lastPreview){
           lastPreview=state;
-          ui.el.placeInfo.textContent=phase===7?'Sobald das Ziel aufleuchtet, steht der Landepunkt fest. Weiche seitlich aus und nutze die Landepause zum Kontern.':
+          ui.el.placeInfo.textContent=phase===9?'Klicke auf Arm, Knie oder Rumpf. Mit Umschalt + Klick löst du einen kräftigen Stoß aus. ATLAS bleibt im Test unversehrt.':phase===7?'Sobald das Ziel aufleuchtet, steht der Landepunkt fest. Weiche seitlich aus und nutze die Landepause zum Kontern.':
             phase===8?['Ein naher Raketen- oder Granatentreffer kann ATLAS umwerfen. Auch Flux bringt ihn aus dem Gleichgewicht.',
             'Der Aufprall kippt ATLAS aus dem Stand. Ein Sturz unterbricht seinen Angriff.',
             'ATLAS liegt am Boden. Jetzt kannst du auf seine Optik zielen.',
@@ -60688,6 +61229,7 @@ window.addEventListener('hashchange',()=>{
   if(trainingPage)return;
   if(location.hash==='#modelle')openSelection();
   if(location.hash==='#atlas'&&mode==='menu'&&!lobby.session)bossPreview('volt');
+  if(location.hash==='#gelenke'&&mode==='menu'&&!lobby.session){bossPreview('volt');testMech(9)}
   if(mode==='menu'&&!lobby.session&&['#training','#magie','#magievergleich','#leistung'].includes(location.hash))location.reload();
 });
 if(trainingPage){
@@ -60695,6 +61237,7 @@ if(trainingPage){
 }else if(typeof location!=='undefined'&&location.hash==='#pve')levels();
 else if(typeof location!=='undefined'&&location.hash==='#argos')bossPreview('forge');
 else if(typeof location!=='undefined'&&location.hash==='#atlas')bossPreview('volt');
+else if(typeof location!=='undefined'&&location.hash==='#gelenke'){bossPreview('volt');testMech(9)}
 else if(typeof location!=='undefined'&&location.hash==='#modelle')openSelection();
 else if(typeof location!=='undefined'&&['#magie','#magievergleich'].includes(location.hash)){
   cancelAnimationFrame(frameId);
