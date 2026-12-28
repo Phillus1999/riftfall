@@ -21183,6 +21183,8 @@ function createMechView(scene,camera,boxes=[]){
   for(const key in castings)batch(key,press(castings[key]));
   batch('strut',press((b,h)=>h(0,0,.5,1,1,0xffffff,'z')),34);
   batch('contact',new T.PlaneGeometry(1,1).rotateX(-PI*.5),18,shade);
+  const bounce=light({map:smoke,blending:T.AdditiveBlending});
+  batch('downwash',new T.PlaneGeometry(1,1).rotateX(-PI*.5),2,bounce);
   batch('sweep',swipe(.8*PI),2,hazard);
   batch('spin',swipe(turn),10,hazard);
   batch('cut',swipe(2.17,true),10,slice);
@@ -21356,6 +21358,22 @@ function createMechView(scene,camera,boxes=[]){
         glow(engine,0,-1.126,0,.359+.082*burn,color,burn*1.83);
         jet(engine,0,-1.084,0,.39,len*burn,time*11*i,0,0,color,1.52*burn);
         jet(engine,0,-1.084,0,.219,.747*len*burn,-time*13*i,0,0,white,2.26*burn);
+        // Reflected exhaust light follows each swivelling nozzle. Vent
+        // gases spread along the floor where the plume cannot extend.
+        if(boss&&thrust>.035&&clearance<2.8&&m[5]>.2){
+          const h=1.084+min(1.7,max(0,clearance)/m[5]);
+          const x=m[12]-h*m[4],z=m[14]-h*m[6],f=burn*(1-smooth(clearance,.38,2.8));
+          const size=1.7+2.55*f;
+          local(temp,null,x,baseY+.072,z,yaw).scale(scale.set(size,1,size));
+          put('downwash',temp,C.setHex(0x44bfff).multiplyScalar(.82*f));
+          if(f>.18){
+            local(seek,null,x,baseY+.13,z,yaw);
+            for(let j=0;j<3;j++){
+              const direction=i*(.34+j*.64+.07*sin(33*time+j));
+              jet(seek,0,0,0,.16,(1.46+.2*sin(time*47+j))*f,direction,PI*.52,0,0x68d4ff,.94*f);
+            }
+          }
+        }
       }else if(a===10||a===12||a===14){
         const color=a===10?0xff932d:a===12?0xc086ff:0x50cfff;
         jet(engine,0,-1.084,0,.17,.98*(1-t)+.01,time*9,0,i*.17,color,1-t);
@@ -21478,7 +21496,7 @@ function createMechView(scene,camera,boxes=[]){
   function dispose(){
     root.removeFromParent();
     for(const m of batches){m.geometry.dispose();m.dispose()}
-    for(const x of [metal,shade,hazard,flare,slice,heat,smoke])x.dispose();
+    for(const x of [metal,shade,hazard,flare,slice,heat,smoke,bounce])x.dispose();
   }
   return {update,reset,dispose,group:root};
 }
@@ -30179,13 +30197,13 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',easy=false,s
         const k=pose.exhibitGuard?1.15/3.65:1,moving=pose.exhibitIndex>=4;
         const lift=u.airHeight||0,rise=pose.exhibitIndex===6,leap=pose.exhibitIndex===7,fall=pose.exhibitIndex===8;
         // A tracking side view exposes the knee travel and both jet nozzles.
-        const yaw=leap?1.39:fall?1.16+.1*Math.sin(t*.51):moving?(pose.exhibitIndex===5?-1.03-.22*Math.sin(.82*t):1.22+.48*Math.sin(.82*t)):.39*Math.cos(.32*t);
+        const yaw=leap?1.39:fall?1.84+.16*Math.sin(t*.51):moving?(pose.exhibitIndex===5?-1.03-.22*Math.sin(.82*t):1.22+.48*Math.sin(.82*t)):.39*Math.cos(.32*t);
         const ideal=Math.max(leap?13.2:9.8+(rise?1.75:0),(leap?15:11)/aspect);
         const d=Math.min(13.45,ideal)*k;
         const atY=leap?2.16+lift*.48:fall?2.15-.72*Math.sin(u.tilt||0):2.1*k+lift*.72+(rise?.08:0);
-        camera.position.set(u.x+d*Math.sin(yaw),leap?5.75:fall?3.56:k*(3.18+.65*Math.sin(t*.5))+lift*.48,
-          leap?2.1:moving&&!pose.exhibitGuard?Math.max(-4.5,Math.min(4.5,u.z+d*Math.cos(yaw))):u.z+d*Math.cos(yaw));
-        camera.lookAt(u.x,atY,leap?u.z*.38:fall?u.z-.68*Math.sin(u.tilt||0):u.z);
+        camera.position.set(u.x+d*Math.sin(yaw),leap?5.95:fall?3.35:k*(3.18+.65*Math.sin(t*.5))+lift*.48,
+          leap?3.82:moving&&!pose.exhibitGuard?Math.max(-4.5,Math.min(4.5,u.z+d*Math.cos(yaw))):u.z+d*Math.cos(yaw));
+        camera.lookAt(u.x,atY,leap?u.z*.64+3.42:fall?u.z+.64-.63*Math.sin(u.tilt||0):u.z);
         camera.fov=ideal<=13.45?52:Math.min(96,360/Math.PI*Math.atan(Math.tan(26*Math.PI/180)*ideal/13.45));
         if(dt===0)raid.preview(.001,{id:0,x:0,y:0,z:13});
       }else if(raid.demo)raid.frameDemo(dt);
