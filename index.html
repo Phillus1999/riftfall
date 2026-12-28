@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 47 · Wenn das Knie bricht</title>
+<title>RIFTFALL 48 · Verstärkung im Voltwerk</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -1087,6 +1087,8 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 #rf-huntPanel{margin-top:13px;border-top:1px solid #78f3ff38;padding-top:12px}
 #rf-tour #rf-atlasPanel #rf-huntStatus{color:#fff;font-size:14px;letter-spacing:.065em;display:block;margin-bottom:12px;font-variant-numeric:tabular-nums}
 #rf-huntStatus:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#71ffe6;margin:0 10px 2px 0;box-shadow:0 0 12px #4fc}
+#rf-tour #rf-atlasPanel #rf-huntPlan{display:block;color:#ffcc77;letter-spacing:.085em;margin:-5px 0 11px;font-size:10px;font-variant-numeric:tabular-nums}
+#rift-ui #rf-tour #rf-huntActions button{font-size:11px;padding:10px 8px;flex:1}
 #rift-ui #rf-tour #rf-huntPhases button{padding:10px 9px;font-size:11px}
 #rift-ui #rf-tour #rf-huntPanel #rf-huntFire{background:#ffbc43;color:#102033}
 #rf-tour #rf-atlasPanel:has(#rf-huntPanel:not([hidden])){min-width:min(337px,89vw)}
@@ -5898,7 +5900,7 @@ return {noteShot,noteImpact,applyEvasion};
 })();
 
 // --- patrol.js ---
-const {patrolCount,VARIANT_STRIDE,createPatrol,station,createReinforcement,clearTo,patrolFocus,patrolPoint,separatePlant,containPatrol,kineticHit}=(()=>{
+const {patrolCount,VARIANT_STRIDE,createPatrol,station,createReinforcement,validVoltCall,readVoltCall,createVoltSupport,clearTo,patrolFocus,patrolPoint,separatePlant,containPatrol,kineticHit}=(()=>{
 
 
 const {min,max,hypot}=Math;
@@ -6013,7 +6015,7 @@ function aisleGraph(hall,paths){
 // Keep a nearby player, a warning and an unfinished blast out of recycling.
 function createPatrol(arena,units,count,kind,launch){
   const air=kind==='air',plan=count>1?coop:solo;
-  const rooms=arena.patrols.map((paths,i)=>{
+  const rooms=(arena.volt&&arena.exhibit?[]:arena.patrols).map((paths,i)=>{
     const base=plan[i][air?0:1],extra=plan[i][air?2:3],hall=arena.halls[i];
     const candidates=[];
     for(const path of paths[kind])for(let j=0;j<path.length;j++){
@@ -6071,7 +6073,10 @@ function createPatrol(arena,units,count,kind,launch){
     const mask=occupied|(occupied<<1);
     if(drop?.kind===kind){
       const i=slot(players,mask,air);
-      if(i>=0){launch(i,drop.path,drop);wing=1-i%2}
+      if(i>=0){
+        launch(i,drop.path,drop,drop.variant);wing=1-i%2;
+        drop.launched?.();
+      }
     }
     for(const r of rooms){
       if(!(active&(1<<r.i)))continue;
@@ -6100,7 +6105,7 @@ function createPatrol(arena,units,count,kind,launch){
     wing=0;
     for(const r of rooms)Object.assign(r,{sent:0,prepared:0,clock:0,due:air?(r.i===0?3.5:2.1):3.55,
       since:Infinity,hear:0,report:null});
-    step([{x:arena.soloStart[0],z:arena.soloStart[2]}],null,0);
+    if(rooms.length)step([{x:arena.soloStart[0],z:arena.soloStart[2]}],null,0);
   }
   return {reset,step};
 }
@@ -6154,6 +6159,104 @@ function createReinforcement(arena,pose,count){
     wait=(count>1?5.8:6.8)+(phase===1?.85:0);
     return drop;
   };
+}
+// Voltwerk. The warning identifies a fixed bay, never an arbitrarily
+// supplied network position. All passages share the same clear central
+// cross, outside the two rows of coils. These paths are used only after
+// loss of sight. The regular flight policy flies the interceptor.
+const bays=[[-18,-9],[18,-9],[-18,9],[18,9],[-11,-16],[11,-16],
+  [-11,15],[11,15],[-12,0],[12,0],[-3,-17],[3,16],
+  [4.5,-2.5]]; // Last mount is reserved for the damage-free chase stage.
+const displayBay=bays.length-1;
+const notice=2.2;
+function validVoltCall(a){
+  return Array.isArray(a)&&a.length===3&&a.every(Number.isInteger)&&a[0]>=0&&a[0]<bays.length&&
+    a[1]>=1&&a[1]<=5&&a[2]>=0&&a[2]<=notice*1000;
+}
+function readVoltCall(a){
+  if(!a)return null;
+  const [bay,variant,ms]=a,[x,z]=bays[bay];
+  return {bay,x,y:4.8,z,variant,remaining:ms*.001,duration:notice};
+}
+function createVoltSupport(arena,pose,count,easy,exhibitTake=0){
+  const b=pose.body,party=count>1,cap=easy||!party?1:2,demo=!!arena.exhibit;
+  const budget=easy?2:party?5:3;
+  let wait=demo?.28:easy?12:party?5.8:6.8,sent=0,used=0,previous=-1,phase=b.phase;
+  pose.callIn=null;
+  const near=(p,q,d)=>hypot(p.x-q.x,p.z-q.z)<d;
+  const active=p=>p.hp>0&&!p.protected&&p.z<=22;
+  // The host checks both when committing the marker and when releasing
+  // the drone. Stepping into the bay can deny a deployment entirely.
+  function safe(at,players,d){
+    if(near(b,at,5.6)||players.some(p=>near(p,at,d))||
+      pose.units.some(p=>p.hp&&near(p,at,3.8))||pose.guards.some(p=>p.hp&&near(p,at,3.8)))return false;
+    return arena.floor(at.x,at.z)<.1&&!arena.boxes.some(v=>v.y0<at.y+1&&v.y1>.05&&
+      at.x>v.x0-1&&at.x<v.x1+1&&at.z>v.z0-1&&at.z<v.z1+1);
+  }
+  function call(players){
+    // Choose the visible squad member under least pressure from ATLAS.
+    // Screened or protected players never inform target prediction.
+    let target,range=-1;
+    for(const p of players)if(active(p)&&clearTo(arena.boxes,b,p)){
+      const d=hypot(b.x-p.x,b.z-p.z);
+      if(d>range){range=d;target=p}
+    }
+    if(!target)return null;
+    if(demo)return readVoltCall([displayBay,1+(exhibitTake+sent)%5,notice*1000]);
+    const seed=arena.seed>>>0,side=(seed+sent)%2;
+    // Force movement at close range. At distance, answer a static
+    // firing position with indirect fire and a mobile one with a flank.
+    const preferred=range<6?[3,5,4,1,2]:target.speed<1.6?[4,1,2,3,5]:[2,1,5,4,3];
+    if(side)[preferred[0],preferred[1]]=[preferred[1],preferred[0]];
+    if(phase===2)preferred.unshift(2,1); // Cross the cannon's firing line.
+    const variant=preferred.find(id=>!(used&(1<<id)));
+    let best=-Infinity,choice=null;
+    for(let bay=0;bay<displayBay;bay++){
+      const at=readVoltCall([bay,variant,notice*1000]);
+      if(!safe(at,players,easy?13:11)||!clearTo(arena.boxes,at,target))continue;
+      const x=at.x-target.x,z=at.z-target.z,d=hypot(x,z);
+      const angle=((b.x-target.x)*x+(b.z-target.z)*z)/(max(.1,range)*d);
+      const score=-Math.abs(d-(variant<3?13:16))-5*Math.abs(angle-.33)-
+        (bay===previous?5:0)+((bay+side)%2);
+      if(score>best){best=score;choice=at}
+    }
+    return choice;
+  }
+  function launched(variant,bay){
+    previous=bay;used|=1<<variant;
+    sent++;
+    wait=(easy?23:party?12.5:16)+((arena.seed>>>0)+3*sent)%5;
+  }
+  function cancel(){
+    if(pose.callIn){pose.callIn=null;wait=3.5}
+  }
+  function step(dt,players){
+    if(pose.dormant||!b.hp||sent>=budget)return cancel();
+    let fighters=0;
+    for(const p of players)if(active(p))fighters++;
+    if(!fighters)return cancel();
+    if(phase!==b.phase){phase=b.phase;cancel();if(!demo)wait=max(wait,4.4)}
+    if(b.topple||b.action===8||b.action===15)return cancel();
+    if(!pose.callIn&&(wait-=dt)>0)return;
+    const live=pose.units.filter(u=>u.hp&&u.reactor).length;
+    const escorts=pose.guards.filter(g=>g.hp&&g.reactor).length;
+    if(live>=min(fighters,cap)||live+escorts>=(easy?1:fighters>1?4:2)){
+      cancel();wait=1;return;
+    }
+    const at=pose.callIn;
+    if(!at){
+      wait=.6;
+      if(demo||!b.jumpStage&&b.action<16)pose.callIn=call(players);
+      return;
+    }
+    if((at.remaining-=dt)>1e-8)return;
+    cancel();
+    if(!demo&&(!safe(at,players,easy?11:8.5)||b.action===16||b.action===17))return;
+    const x=at.x<0?-12:12,z=at.z<0?-13:13;
+    return {kind:'air',variant:at.variant,y:at.y,launched:()=>launched(at.variant,at.bay),
+      path:[[at.x,at.z],[x,z],[0,z],[0,-z],[-x,-z]]};
+  }
+  return {step,cancel};
 }
 const dir={};
 function clearTo(boxes,u,p,eye=.94){
@@ -6275,7 +6378,7 @@ function kineticHit(pose,i,dir,weapon,at){
   }
 }
 
-return {patrolCount,VARIANT_STRIDE,createPatrol,station,createReinforcement,clearTo,patrolFocus,patrolPoint,separatePlant,containPatrol,kineticHit};
+return {patrolCount,VARIANT_STRIDE,createPatrol,station,createReinforcement,validVoltCall,readVoltCall,createVoltSupport,clearTo,patrolFocus,patrolPoint,separatePlant,containPatrol,kineticHit};
 })();
 
 // --- movement.js ---
@@ -15050,7 +15153,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true,pose=null){
   // Opening wing, then one pair at a time. Training can isolate the
   // original two pilots without changing the observation or motor model.
   const opening=count>=4?4:count>=2?3:2;
-  const patrol=!training&&arena.factory&&!arena.exhibit;
+  const patrol=!training&&arena.factory&&(!arena.exhibit||arena.volt);
   // Old replay data measures the original two isolated flight controllers.
   // Never apply the historical timing to the live arena or network play.
   const replay=arena.swarmReplay26===true&&!waves&&!patrol;
@@ -15196,6 +15299,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true,pose=null){
     for(let i=0;i<units.length;i++){
       const c=pilots[i];
       Object.assign(units[i],frame(i));
+      if(arena.volt&&arena.exhibit)units[i].reactor=false;
       c.motors=null;c.next=deploy(i);c.lives.clear();
     }
     if(patrol)patrols.reset();
@@ -15261,7 +15365,8 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true,pose=null){
       // extrapolation alone. The projected point never follows a dodge.
       const k=min(1,2.1/max(.01,hypot(ax-dx,az-dz)));
       let tx=p.x+(ax-dx)*k,tz=p.z+(az-dz)*k;
-      if(floor(tx,tz)>p.y+.55||Math.abs(tx)>22.8||(!training&&tz<23.2)||tz>180.8){tx=p.x;tz=p.z}
+      const outside=!training&&(u.reactor?(tz< -21||tz>21):tz<23.2);
+      if(floor(tx,tz)>p.y+.55||Math.abs(tx)>22.8||outside||tz>180.8){tx=p.x;tz=p.z}
       u.tx=tx;u.tz=tz;u.ty=floor(tx,tz)+.12;
     }else{
       let range=u.saw?7.2:6.55;
@@ -15317,7 +15422,7 @@ function createSwarm(arena,count=1,weights=SWARM_BRAIN,waves=true,pose=null){
       if(blocked&&!training)return;
     }
     for(const p of players){
-      if(p.hp<=0||p.protected||!training&&p.z<=22||!c.lives.has(p.id)||c.lives.get(p.id)!==p.life)continue;
+      if(p.hp<=0||p.protected||patrol&&u.reactor!==(p.z<=22)||!c.lives.has(p.id)||c.lives.get(p.id)!==p.life)continue;
       if(mortar){
         if(hypot(p.x-u.tx,p.z-u.tz)>u.radius||Math.abs(p.y-u.ty)>1.65)continue;
       }else{
@@ -19224,8 +19329,65 @@ function intentPredict(w,x,h,y){
 return {INTENT_F,INTENT_H,INTENT_O,intentInput,intentPredict};
 })();
 
+// --- duelbrain.js ---
+const {DUEL_WEIGHTS,TRACK_WEIGHTS}=(()=>{
+// Generated by training/duel48/train.mjs
+const DUEL_WEIGHTS=new Float64Array([
+  0.1737441,0.0744227,0.1990327,-0.2809687,-0.0185154,0.0485168,-0.2315149,-0.1125267,0.4182858,-0.1669736,0.1711377,-0.2047578,0.3588482,-0.3389475,0.185869,-0.1863707,-0.0788308,-0.0232914,-0.0920027,0.0574183,-0.1060805,0.3340251,-0.0713838,0.2469913,-0.1994995,-0.165357,-0.1116733,0.2825822,0.1340914,0.0158287,-0.1539235,0.1175366,0.1847797,0.2093272,0.057651,0.2645076,-0.120078,-0.1217032,-0.239065,0.1483909,0.1233031,0.0277698,-0.1235937,0.1313406,0.1213775,-0.2596008,0.1312281,-0.1184608,-0.1852242,0.2489424,0.0733804,0.080597,0.006714,-0.0499585,0.1657326,0.2170149,0.2564212,0.0018024,0.000561,0.3203632,0.0576519,-0.1269875,-0.2630261,0.0216271,0.3851358,0.0340603,-0.1275932,-0.0007489,0.1147764,-0.284106,0.2573791,-0.0359611,-0.5999312,0.0308409,-0.3418899,-0.1485901,-0.3394555,-0.2711746,-0.0215594,0.0435573,-0.1407432,-0.0723473,0.0106847,0.0601562,-0.1646593,0.0697181,-0.1312768,0.1265239,-0.1938323,0.0745435,0.1743916,0.0346391,0.2974735,-0.1506006,-0.0636141,0.085807,0.2124678,-0.142574,-0.2186941,0.2348656,0.0963087,-0.1609607,-0.1292507,0.2582004,0.1150822,0.2754436,0.1533103,-0.1584529,-0.2132326,0.0333132,-0.085632,-0.3875879,-0.0131317,0.1361824,-0.0775796,0.0504002,-0.2543676,-0.2322948,0.019526,-0.1548909,-0.1827874,-0.0553717,0.0370852,0.0253642,-0.1273461,0.2054376,0.1091818,0.1353047,0.0590261,0.0750779,-0.1102808,0.2175869,-0.0715948,0.1257912,-0.1927232,0.0332745,0.0788973,0.2631358,-0.0522434,0.1633371,0.0724279,-0.3328823,0.1693132,-0.0098789,0.1717387,-0.1544175,-0.1698955,-0.0008479,0.102534,0.345342,0.0288608,0.1986055,0.0478714,0.0362301,-0.0951811,0.2560143,-0.0124156,-0.149839,-0.0582867,0.1331641,-0.1399312,-0.0798489,-0.1299644,-0.0502173,-0.0108676,-0.1502968,-0.0046366,-0.0628071,-0.2413963,-0.2733191,-0.3018861,0.0398682,0.0713896,-0.1126821,-0.0109469,0.2327858,-0.0333384,0.179565,0.0592625,0.2632567,-0.226435,0.1706741,0.0002902,0.0079479,0.3737777,0.1090438,-0.136381,0.0615212,0.0504586,-0.3565338,-0.0381031,-0.2440295,0.4622007,0.2159678,0.0007644,-0.0835519,0.2300933,0.1181847,0.0618756,-0.1103327,-0.0083163,-0.111484,0.1034702,-0.0240296,0.2194772,-0.1944198,-0.1566962,0.0257553,-0.2040076,0.0960111,-0.0478791,-0.0199651,-0.1225587,0.1856093,0.1408621,0.0442031,-0.0574087,0.1366675,0.1122397,0.3548033,0.3444293,-0.1180948,0.1839157,0.1349715,0.2797914,-0.1702829,0.1087155,-0.1479923,0.0824196,0.1456362,0.1685886,-0.0302146,0.2522012,-0.0068833,-0.0789621,0.095701,-0.0151796,0.0259955,0.1325523,-0.1058319,-0.4081599,-0.2580038,0.0324922,-0.0316348,-0.1184162,-0.0355435,-0.105395,0.296531,0.0406261,0.2055079,0.0016981,0.1452519,-0.3658585,-0.0580384,-0.0568365,-0.2437056,0.2952496,-0.0726596,0.0466902,0.2152462,0.1403358,-0.2130947,-0.1403311,-0.149226,0.3177201,0.1509594,0.0670236,0.0938989,-0.2256494,0.192352,0.0602265,0.0147272,-0.1280577,0.0088007,0.0753967,0.1845797,0.3013811,0.0706874,0.019961,-0.155894,0.1364336,-0.2330756,-0.1004964,-0.1734535,-0.2194386,-0.0346351,-0.0609177,-0.1688006,0.0478325,-0.0012762,-0.0956096,-0.2065374,-0.0130936,0.2375507,0.187899,0.217115,-0.0702258,0.1566927,-0.0145514,0.0018097,-0.0610238,-0.288909,-0.2150555,-0.5470014,-0.5218805,0.0707223,0.1568281,0.1364593,-0.167682,-0.1116262,0.0441709,0.2174036,-0.3177814,-0.1733231,-0.2565191,-0.0566365,-0.0956575,-0.2525821,0.0298765,0.0803628,0.3896318,0.0133184,0.3245027,0.0875948,-0.0380964,-0.315049,0.0632302,-0.1378398,-0.0617715,0.0186029,-0.0106451,0.2516994,0.1053282,-0.1975009,-0.151563,0.1732799,0.1697457,0.223742,0.026369,-0.1348553,-0.0604429,-0.0093975
+]);
+const TRACK_WEIGHTS=new Float64Array([
+  -0.4363884,0.148119,-0.9836443,-1.075557,-0.5322101,-0.364505,-0.1269239,-0.0764028,-0.4969391,0.0546847,-0.1547579,0.1494158,-0.6685619,-0.0858825,0.7648219,-0.0347996,-0.1972401,-0.1012434,0.1359236,-0.1039152,0.4193312,-0.1569602,-0.097739,0.1090933,-0.6851598,-0.2212762,0.4354266,-0.0137657,-0.0909451,0.0193936,-0.135825,-0.0649141,-0.3336232,0.0734675,0.3547328,0.0026863,-0.2395601,0.5827794,-0.1273443,-0.1901856,0.1846625,-0.2062394,0.4095995,-0.273112,0.3718807,0.5711865,-0.691324,-0.3068812,0.7912879,-0.0692513,0.1041975,0.028893,0.1300931,-0.0966032,0.0412796,-0.0474693,0.1380369,-0.0137791,0.1177945,0.2459867,0.0148895,-0.197364,0.2657459,-0.4475116,0.1578057,-0.3271848,0.4501124,-0.0542564,-0.5144049,0.4025915,0.6674529,0.059393,0.0888101,-0.1422387,-0.1336462,-0.1934993,-0.0519708,-0.1122634,0.2132431,0.330958,-0.1748632,-0.1146143,0.0805518,-0.1537224,0.0400437,-0.1728608,-0.0856207,-0.2542871,0.4340485,0.534179,-0.397871,-0.1766796,0.830278,0.3033638,0.110176,0.0758379,0.1115742,-0.0747659,-0.1744485,-0.2326156,0.0315117,-0.0195768,-0.1284892,0.2292984,-0.035711,-0.1657635,0.2726738,-0.0952305,0.133152,-0.4247019,-0.4291107,-0.0295957,-0.5739747,-0.218923,0.789711,0.1996226,0.1392962,0.0113891,-0.0365335,0.0002832,-0.1511219,0.4288932,-0.0426033,-0.1187264,-0.3341819,0.0158287,-0.1003647,0.2837702,0.0688419,-0.1950557,0.060457,-0.2785966,0.2050224,0.8992421,0.7121717,-0.535311,-0.9878658,-0.4783963,-0.0780839,-0.0235431,-0.0480598,-0.2863127,-0.0080359,0.0309245,0.0408182,0.2296737,0.1792821,0.1512315,-0.0210171,0.0187946,0.202317,0.5888793,0.1184151,0.7880149,0.0605159,-0.4282478,-0.5746726,0.7257215,0.2747041,-0.0625958,0.0658711,-0.003821,0.0821602,0.0249469,0.0651484,0.0684887,-0.2319978,0.1775834,-0.319098,-0.0701902,0.0448232,-0.1442033,-0.4037418,-0.1893128,-0.1786676,-0.1182655,0.2860154,0.1491639,0.697993,-0.3061922,-0.4917847,0.0529892,0.0090406,-0.0462362,0.0319029,-0.160002,-0.165312,-0.2832583,0.1728114,-0.018114,0.1398145,0.245764,0.1346027,-0.0509895,-0.0650105,0.247603,0.1830132,0.1039766,-0.1468375,-0.4215873,-0.0689675,0.5136785,0.4489938,0.4930296,-0.2247863,0.1553067,0.2957377,-0.3761337,0.0781521,-0.1472957,0.1673444,-0.0659705,-0.2226802,-0.6882102,-0.115199,-0.1517098,-0.167474,-0.054276,-0.2445332,-0.3274046,-0.0403139,-0.6316994,1.6388148,0.1727251,0.6356994,0.570187,0.3188614,0.04713,0.2871867,0.3000168,-0.0877937,0.1242566,0.4100647,0.0285338,-0.6657053,-0.3173594,-0.33889,-0.0592915,-0.152821,0.2546253,-0.2892607,0.452391,-0.0523023,0.1100452,-0.381964,-0.1537021,-0.4550577,0.0428122,-0.2150583,-0.0179301,0.1207713,-0.0772503,0.0885443,-0.1705788,-0.1062723,0.1377306,0.2723828,-0.2331182,0.0455023,0.154222,0.1478072,-0.2533969,-0.1652734,0.0741188,0.5023095,-0.3465584,-0.0017258,0.1146089,0.5830323,0.0625202,-0.1067198,0.2000807,0.0643069,-0.01634,0.1302711,-0.0118799,0.1472551,0.0231313,0.1289243,-0.1501929,-0.2380328,-0.00838,-0.1817897,-0.0109209,0.1279771,-0.0538838,1.074122,-1.3337331,-0.4102932,-0.4560203,-0.673609,-0.5393886,-0.0066129,-0.1922297,-0.2434524,-0.231087,-0.2389018,0.0267823,0.2909146,-0.0049124,0.8685737,0.2795894,-0.301732,-0.3456695,-0.456191,0.0171029,-0.6909777,0.0999203,0.0145268,-0.0142118,0.0845376,-0.080149
+]);
+
+return {DUEL_WEIGHTS,TRACK_WEIGHTS};
+})();
+
+// --- duelpolicy.js ---
+const {DUEL_INPUT,DUEL_HIDDEN,DUEL_OPTIONS,DUEL_TRACK,DUEL_NAMES,duelNet,duelPolicy}=(()=>{
+
+// Two tiny host-side networks share the same visible inputs. Signed lateral
+// observations are mirrored into the target's current direction of travel.
+const DUEL_INPUT=18;
+const DUEL_HIDDEN=14;
+const DUEL_OPTIONS=6;
+const DUEL_TRACK=4;
+const DUEL_NAMES=['Beobachten','Vorstoß','Abfangen','Abriegeln','Konter','Flankenwechsel'];
+function duelNet(w,x,h,y){
+  let k=0;
+  y.fill(0);
+  for(let i=0;i<h.length;i++){
+    let a=0;
+    for(let j=0;j<x.length;j++)a+=x[j]*w[k++];
+    h[i]=Math.tanh(a);
+    for(let j=0;j<y.length;j++)y[j]+=h[i]*w[k++];
+  }
+  for(let j=0;j<y.length;j++)y[j]+=w[k++];
+}
+function duelPolicy(actor=DUEL_WEIGHTS,track=TRACK_WEIGHTS){
+  const h=new Float64Array(DUEL_HIDDEN),y=new Float64Array(DUEL_OPTIONS);
+  return {
+    forecast(x,v){
+      if(!track)return false;
+      duelNet(track,x,h,v);
+      for(let j=0;j<v.length;j++)v[j]=Math.tanh(v[j])*(j<2?5:7);
+      return true;
+    },
+    choose(x){
+      if(!actor)return 0;
+      duelNet(actor,x,h,y);
+      let best=0;
+      for(let i=1;i<y.length;i++)if(y[i]>y[best])best=i;
+      return best;
+    }
+  };
+}
+
+return {DUEL_INPUT,DUEL_HIDDEN,DUEL_OPTIONS,DUEL_TRACK,DUEL_NAMES,duelNet,duelPolicy};
+})();
+
 // --- intent.js ---
 const {createAtlasMind}=(()=>{
+
 
 
 const {min,max,abs,hypot,sin,cos,atan2,exp}=Math;
@@ -19237,7 +19399,9 @@ const cool=[0,2.52,0,.99,0,5.25,0,0,0,4.7,0,5.35,0,5.6,0,0,11];
 
 // One short-term controller per living ATLAS. Its observations and
 // decisions stay on the host. A respawn discards the old motion estimate.
-function createAtlasMind(seed=1){
+function createAtlasMind(seed=1,policy=duelPolicy()){
+  const f48=new Float64Array(DUEL_INPUT),lead=new Float64Array(DUEL_TRACK);
+  let option=0,nextPlan=0;
   const mem=new Map(),x=new Float64Array(INTENT_F),h=new Float64Array(INTENT_H),y=new Float64Array(INTENT_O);
   const ready=new Float64Array(17),recent=new Float64Array(17);
   let state=(seed^0xad135)>>>0;
@@ -19254,10 +19418,10 @@ function createAtlasMind(seed=1){
       shotHold=clock+.86;
     }
     out.hold=pressure;
-    if(u.topple){pending=null;shotHold=evadeUntil=0;burst=0;wait=0;out.action=0}
+    if(u.topple){nextPlan=option=0;pending=null;shotHold=evadeUntil=0;burst=0;wait=0;out.action=0}
   }
   function forget(){
-    focus=null;seen=null;pending=null;held=0;burst=0;
+    nextPlan=option=0;focus=null;seen=null;pending=null;held=0;burst=0;
     shotHold=evadeUntil=readjust=commitAfter=pressure=0;
     mem.clear();out.visible=false;out.action=0;
   }
@@ -19318,7 +19482,7 @@ function createAtlasMind(seed=1){
       }
       chosen=nearest.echo;out.visible=false;
     }else out.visible=true;
-    if(seen!==record){held=0;out.action=0;run=clock;active=false}
+    if(seen!==record){nextPlan=option=0;held=0;out.action=0;run=clock;active=false}
     focus=chosen.id;seen=record;
     return chosen;
   }
@@ -19346,8 +19510,28 @@ function createAtlasMind(seed=1){
     const intact=u.broken===3?0:u.broken?.5:1;
     intentInput(x,d,f,s,flow,drift,seen.jitter,seen.dodge,intact);
     intentPredict(INTENT_MODEL,x,h,y);
-    const across=out.across=y[8]*5.5,forward=out.forward=y[7]*5.5;
     const left=room(u,nav,nx,nz,-1),right=room(u,nav,nx,nz,1);
+    // No target identifier, future waypoint, keys or unseen opponent state.
+    const sign=Math.sign(s)||Math.sign(drift)||1;
+    const a=f48;
+    a[0]=clip((d-8)/9);a[1]=clip(f/8);a[2]=clip(abs(s)/8);
+    a[3]=clip(flow/8);a[4]=clip(sign*drift/8);a[5]=seen.jitter;
+    a[6]=sign*seen.dodge;a[7]=intact;a[8]=min(1,seen.fail);
+    a[9]=+(u.phase===1);a[10]=+(u.phase===2);a[11]=+(u.phase===3);
+    a[12]=pressure;a[13]=sign*(right-left);a[14]=clip((p.y-u.y+3.65)/2.45);
+    a[15]=clip((u.vx*nx+u.vz*nz)/8);a[16]=clip((u.vx*nz-u.vz*nx)*sign/8);a[17]=1;
+    const track=policy.forecast(a,lead);
+    const moving=hypot(f,s)>.65||hypot(flow,drift)>1.4;
+    if((!u.action||u.action===7)&&!u._pre&&!u.jumpStage&&clock>=nextPlan){
+      option=moving?policy.choose(a):0;
+      nextPlan=clock+1.12;
+      if(option===5){sideUntil=0;flank*=-1}
+    }
+    out.tactic=DUEL_NAMES[option];
+    const blend=track&&moving?(option===2?.86:option===4?.31:.62):0;
+    const across=out.across=(1-blend)*y[8]*5.5+blend*sign*lead[1];
+    const forward=out.forward=(1-blend)*y[7]*5.5+blend*lead[0];
+    const longF=track&&moving?lead[2]:forward,longS=track&&moving?lead[3]*sign:across;
     const bias=clip(right-left+.22*seen.dodge+.16*(u.broken===1?1:u.broken===2?-1:0));
     if(clock>=sideUntil||(flank===1?right:left)<.35){
       flank=abs(bias)>.27?Math.sign(bias):drift&&abs(drift)>1.4?Math.sign(drift):rand()<.64?-flank:flank;
@@ -19362,7 +19546,7 @@ function createAtlasMind(seed=1){
     const spin=u.action===6,bracing=u.action===5;
     const ranged=u.phase===2;
     const aimAngle=clip(atan2(across+seen.dodge*.51,max(1.8,d+forward)),.58);
-    const pursue=clip(.31*across+.24*drift+.25*c.steer,1);
+    const pursue=clip(.31*across+.24*drift+.25*c.steer+(option===2?.22*longS:0),1);
     const safeSide=flank*(flank===1?right:left);
     const mobile=abs(s)>2.7||seen.jitter>.38;
     const time=clock-run;
@@ -19393,6 +19577,15 @@ function createAtlasMind(seed=1){
       strafe=pursue*min(5.2,.88*speed)+(1-abs(pursue))*safeSide*min(2.35,.39*d);
       out.mode=abs(pursue)>.55?'Weg abschneiden':'Verfolgen';
     }
+    // Each option controls approach and follow-up as a single decision.
+    // Evasion, planted warnings and the normal motor speed caps take priority.
+    if(!spin&&!bracing&&clock>=evadeUntil&&clock>=readjust&&(!u.action||u.action===7)){
+      if(option===1){speed=clip((d-2.1)*2.8,7.45);strafe=.41*strafe+1.14*pursue}
+      if(option===2){speed+=clip(forward*.66,1.9);strafe=.54*strafe+clip(longS*1.16,4.35)}
+      if(option===3){speed=clip(d-(ranged?10:6),5.7);strafe=.62*strafe+1.9*safeSide}
+      if(option===4){speed=clip((d-3.6+forward)*2.3,6.7);strafe=1.72*pursue}
+      if(option===5){strafe=4.7*safeSide+.91*pursue;speed=clip((d-4.9)*1.6,6)}
+    }
     // A weight transfer before a change of heading. The feet still decide
     // how much of this velocity is realised, including on damaged actuators.
     const norm=min(1,(spin?9.8:7.45)/max(.001,hypot(speed,strafe)));
@@ -19407,7 +19600,15 @@ function createAtlasMind(seed=1){
     function rank(id,score){
       if(clock<ready[id])return;
       const fatigue=clock<recent[id]?(.14+(last===id?.105:0)):0;
-      const n=score-fatigue;
+      // The policy only favours eligible moves. It cannot change cooldowns,
+      // wind-ups, hit areas, damage or the target of an existing warning.
+      let bias=0;
+      if(option===1)bias=id===1||id===5?.39:id===16?.13:d>5&&id!==3?-.24:-.11;
+      if(option===2)bias=id===16?.32:id===5||id===3?.19:-.07;
+      if(option===3)bias=id===9||id===11||id===13?.47:-.12;
+      if(option===4)bias=id===1||id===3?.38:id===16?-.56:-.19;
+      if(option===5)bias=id===5||id===11?.27:id===16?-.3:0;
+      const n=score-fatigue+bias;
       if(n>best){best=n;goal=id}
     }
     const canHit=p.y-u.y+3.65<=2.45;
@@ -19443,9 +19644,16 @@ function createAtlasMind(seed=1){
     const offset=goal===9?clip(aimAngle,.23):goal===1?clip(.7*aimAngle+.24*c.angle,.46):0;
     out.bearing=bearing+offset;
     if(goal===3){
-      const a=clip(s*c.lead*.48+.54*across+.42*seen.dodge,3.8);
+      const simple=s*c.lead*.48+.54*across+.42*seen.dodge;
+      const a=clip(simple*(1-blend)+blend*(across*.65+longS*.35),3.8);
       out.aimX=p.x+nz*a+nx*forward*.75;out.aimZ=p.z-nx*a+nz*forward*.75;
       out.bearing=atan2(out.aimX-u.x,out.aimZ-u.z);
+    }
+    out.fieldX=p.x;out.fieldZ=p.z;
+    if(goal===11&&blend){
+      const k=min(option===3?.81:.61,2.65/max(.01,hypot(longF,longS)));
+      out.fieldX+=k*(nx*longF+nz*longS);
+      out.fieldZ+=k*(nz*longF-nx*longS);
     }
     if(goal&&goal!==5&&goal!==13&&goal!==16&&abs(wrap(out.bearing-u.yaw))>.135)out.action=0;
   }
@@ -19455,7 +19663,7 @@ function createAtlasMind(seed=1){
       xDir:(p.x-u.x)/d,zDir:(p.z-u.z)/d};
     if(id===1)nextCut=clock+2.2;
     ready[id]=clock+cool[id];recent[id]=clock+cool[id]+1.8;
-    last=id;closing=clock;active=true;
+    nextPlan=0;last=id;closing=clock;active=true;
     burst=id===3?burst+1:0;
     out.action=0;
   }
@@ -19483,7 +19691,7 @@ function createAtlasMind(seed=1){
     wait=clock+span*load;return span*load;
   }
   function phase(){
-    active=false;burst=0;pending=null;closing=run=clock;wait=readjust=commitAfter=0;
+    nextPlan=option=0;active=false;burst=0;pending=null;closing=run=clock;wait=readjust=commitAfter=0;
     out.action=0;evadeUntil=shotHold=0;
   }
   return {out,tick,target,plan,commit,rest,phase,forget};
@@ -20363,7 +20571,7 @@ function reset(u,c,boss){
   resetChassis(u,boss);
   if(boss){
     resetRighting(u);c.pounceCD=0;c.landingRun=null;c.turn=0;
-    c.mind=createAtlasMind(c.seed);u.incoming=u.bulletSide=0;u.attention=null;
+    c.mind=createAtlasMind(c.seed,c.duel);u.incoming=u.bulletSide=0;u.attention=null;
   }
 }
 function face(u,p,dt,boss){
@@ -20371,11 +20579,11 @@ function face(u,p,dt,boss){
   u.yaw=wrap(u.yaw+clip(wrap(a-u.yaw),-v,v));
 }
 
-function createMechPilot(arena,count,b,guards,pose,weights=CYCLONE_POLICY,tactics){
+function createMechPilot(arena,count,b,guards,pose,weights=CYCLONE_POLICY,tactics,duel){
   const advise=createMechTactics(tactics);
   const boxes=arena.boxes||[],floor=arena.floor||(()=>0),drive=cortex(weights);
   const routes=new Map(),pilots=[b,...guards].map(u=>{
-    const c={lives:new Map(),seed:arena.seed??1};reset(u,c,u===b);return c;
+    const c={lives:new Map(),seed:arena.seed??1,duel};reset(u,c,u===b);return c;
   });
   const dir={},origin={},speedScale=count>1?1.04:1;
   function visible(u,p,melee=false){
@@ -20443,7 +20651,13 @@ function createMechPilot(arena,count,b,guards,pose,weights=CYCLONE_POLICY,tactic
     if(action===11){
       // Commit the field to a visible floor coordinate. Later movement,
       // including a lost target or a new aggro holder, cannot drag it.
-      u.tx=p.x;u.tz=p.z;u.ty=floor(p.x,p.z);
+      // Commit the prediction only if both lines are clear, never
+      // pre-target the far side of the coil the player is running past.
+      const o=c.mind.out,goal={x:o.fieldX,y:p.y,z:o.fieldZ};
+      const d=dist(goal,p),level=floor(p.x,p.z);
+      const safe=d>.01&&abs(goal.x)<22&&abs(goal.z)<20&&floor(goal.x,goal.z)===level&&
+        atlasReach(boxes,p.x,level,p.z,(goal.x-p.x)/d,(goal.z-p.z)/d,d)>=d-.002&&visible(u,goal);
+      u.tx=safe?goal.x:p.x;u.tz=safe?goal.z:p.z;u.ty=level;
     }else{
       // Lock the fissure to the facing at the start of its own warning.
       u.tx=u.x+sin(u.yaw)*ATLAS_FIELD.range;
@@ -20559,6 +20773,8 @@ function createMechPilot(arena,count,b,guards,pose,weights=CYCLONE_POLICY,tactic
           c.landingRun=null;c.route=0;c.pause=.18;c.lives.clear();u.crouch=0;
           change(u,c,0);
         }else if(old===17&&u.action===18){
+          // Observe the evasion at contact, before the recovery interval.
+          c.mind.target(u,players,dt,visible,factorySector);
           u.jumpCD=3.5;
           for(const p of players)if(valid(c,p)&&inPounce(u,p,boxes)){
             c.lives.delete(p.id);
@@ -21551,7 +21767,9 @@ function createRaid(arena,count=1,policy,houndTiming){
   }
   const rockets=createMissiles(arena,count,undefined,pose);
   equip(pose,swarm.units,dogs?.units||createHoundUnits(),spheres.units);
-  const deploy=plant&&!volt&&createReinforcement(arena,pose,count);
+  const support=plant&&volt?createVoltSupport(arena,pose,count,policy?.easy===true):null;
+  let demoSupport=null,exhibitTake=1;
+  const deploy=support?support.step:plant&&createReinforcement(arena,pose,count);
   const parts=argosRegions(pose),tempest=createTempest(arena.boxes);
   const machines=volt&&atlasWave(arena,count,pose,parts);
   if(volt)flightParts(pose,parts);
@@ -21647,6 +21865,7 @@ function createRaid(arena,count=1,policy,houndTiming){
       if(volt){
         if(fighters.length)pose.dormant=false;
         machines(dt,fighters,seen,hurt,elapsed);
+        if(b.action===8||b.topple)support.cancel();
         return;
       }
       if(pose.dormant){
@@ -21655,9 +21874,13 @@ function createRaid(arena,count=1,policy,houndTiming){
       }
     }
     if(volt){
-      // The free chase uses the same combat pilot as the raid. No
-      // reinforcements, no damage and no animation sequence in this view.
-      if(arena.exhibit&&pose.exhibitPhase===10&&pose.duel&&!pose.exhibitGuard){
+      // Free chase shares the raid pilots. The optional escort never
+      // damages the dummy, and never survives a change of take.
+      const free=arena.exhibit&&pose.exhibitPhase===10&&pose.duel&&!pose.exhibitGuard;
+      if(demoSupport&&(!free||!pose.duel.support||pose.exhibitIndex!==10)){
+        demoSupport.cancel();demoSupport=null;swarm.reset();droneBounds(pose,parts);
+      }
+      if(free){
         if(pose.exhibitIndex!==10){
           pose.exhibitActor=b;pose.exhibitIndex=10;pose.labHit=null;
           for(const g of pose.guards)g.hp=0;
@@ -21666,7 +21889,14 @@ function createRaid(arena,count=1,policy,houndTiming){
           resetActuators(b);
           seen[0].vx=seen[0].vz=seen[0].speed=0;
         }
-        machines(dt,seen,[],()=>{},elapsed);return;
+        machines(dt,seen,[],()=>{},elapsed);
+        if(pose.duel.support){
+          demoSupport??=createVoltSupport(arena,pose,1,false,exhibitTake++);
+          const drop=demoSupport.step(dt,seen);
+          swarm.step(dt,b,seen,()=>{},undefined,drop,pose.rushers);
+          groundContacts(pose,seen);droneBounds(pose,parts);
+        }
+        return;
       }
       // Individual motion studies repeat on demand.
 
@@ -21833,6 +22063,7 @@ function createRaid(arena,count=1,policy,houndTiming){
     if(plant&&volt&&p===b){
       if(b.hp)hitAtlas(b,amount,at,dir,weapon,type,limb!==undefined,joint,i);
       else impactRig(b,i,at,dir||{x:0,z:0},Math.min(.56,amount/270),b.broken&~b.severed,true);
+      if(!b.hp||b.topple)support.cancel();
       if(b.severed&1)parts[4].disabled=true;
       if(b.severed&2)parts[9].disabled=true;
     }
@@ -21883,8 +22114,12 @@ function createRaid(arena,count=1,policy,houndTiming){
   // World anchors stay pinned while the chassis moves and pitches.
   function pack(){
     const a=[count,q(elapsed),q(b.x),q(b.y),q(b.z),q(b.yaw),b.armor,b.hp,q(b.flash)];
-    if(volt)return {a,spell:attack,mech:packAtlas(pose),plant:+!pose.dormant,seed:arena.seed??0,gates:gates.map(q),
-      drones:swarm.pack(),rushers:spheres.pack()};
+    if(volt){
+      const call=pose.callIn;
+      return {a,spell:attack,mech:packAtlas(pose),plant:+!pose.dormant,seed:arena.seed??0,gates:gates.map(q),
+        drones:swarm.pack(),rushers:spheres.pack(),
+        ...(call?{callIn:[call.bay,call.variant,Math.round(call.remaining*1000)]}:{})};
+    }
     let contacts=0;
     for(const [i,l] of pose.legs.entries()){
       a.push(q(l.foot.x),q(l.foot.y),q(l.foot.z),l.hip.armor,l.hip.hp,q(l.hip.flash),l.hinge.armor,l.hinge.hp,q(l.hinge.flash),q(l.sag));
@@ -21946,6 +22181,7 @@ function createRaid(arena,count=1,policy,houndTiming){
     get pulse(){return core.wave},get attack(){return attack},get elapsed(){return elapsed}};
 }
 function reinforcementCue(packet,old){
+  if(packet.callIn?.[0]!==old?.callIn?.[0])return true;
   if(packet.mech?.some((r,i)=>{
     const prior=old?.mech?.[i],k=i?15:8;
     return r[0]!==prior?.[0]||!i&&r[30]!==prior?.[30]||i&&r[14]!==prior?.[14]||r[k+2]!==prior?.[k+2]||
@@ -21972,6 +22208,7 @@ function validRaid(data){
   const plant=data.plant!==undefined;
   if(data.coach!==undefined)return false;
   if(data.mech!==undefined&&!validAtlas(data))return false;
+  if(data.callIn!==undefined&&(!data.mech||!data.plant||!a[7]||!validVoltCall(data.callIn)))return false;
   const jointScale=Math.sqrt(scaleFor(a[0]));
   const hip=Math.round(JOINT_ARMOR.hip*jointScale),hinge=Math.round(JOINT_ARMOR.hinge*jointScale);
   for(let i=12;i<a.length-7;i+=10){
@@ -22020,7 +22257,9 @@ function raidReplica(n,floor,boxes=[]){
     if(packet.mech){
       b.armor=a[6];b.hp=a[7];b.flash=a[8];
       b.yaw=a[5];readAtlas(pose,parts,packet);
+      pose.callIn=readVoltCall(packet.callIn);
       readSwarm(pose.units,drones,f===1?0:dt);
+      for(const u of pose.units)u.reactor=!!u.hp&&u.z<=22;
       readRushers(pose.rushers,rushers,f===1?0:dt);
       droneBounds(pose,parts);return;
     }
@@ -22729,6 +22968,295 @@ function stormSurface(boxes){
   return {geometry:g,paint};
 }
 
+// One instance stream for reactor glints, ballistic fragments, short world
+// traces and dust. A premultiplied surface attenuates the background only
+// in cloudy regions. The plasma and arc cores add light in the same pass.
+function atlasPlumes(n){
+  const g=new T.PlaneGeometry(2,2);
+  const style=new T.InstancedBufferAttribute(new Float32Array(2*n),2).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('profile',style);
+  const mat=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,toneMapped:false,premultipliedAlpha:true,
+    vertexShader:`
+      attribute vec2 profile;
+      varying vec3 tint;
+      varying vec2 uv0,flow;
+      void main(){
+        mat4 m=modelViewMatrix*instanceMatrix;
+        vec3 p=m[3].xyz;
+        vec3 along=m[2].xyz;
+        float width=length(m[0].xyz);
+        if(profile.x>0.5 && profile.x<1.5){
+          vec2 n=along.xy/max(.00001,length(along.xy));
+          p+=along*position.x;
+          p.xy+=vec2(-n.y,n.x)*position.y*width;
+        }else p.xy+=mat2(cos(profile.y),sin(profile.y),-sin(profile.y),cos(profile.y))*position.xy*width;
+        uv0=position.xy;flow=profile;
+        tint=instanceColor*smoothstep(.12,1.35,-p.z);
+        gl_Position=projectionMatrix*vec4(p,1.);
+      }
+    `,
+    fragmentShader:`
+      varying vec3 tint;
+      varying vec2 uv0,flow;
+      void main(){
+        vec2 p=uv0;
+        float r=dot(p,p);
+        float soft=max(0.,1.-r);
+        if(flow.x>1.5){
+          float a=atan(p.y,p.x+.00001);
+          float billow=.10*sin(a*5.+flow.y)+.07*sin(8.*a-flow.y)+.04*sin(17.*a);
+          float fade=1.-smoothstep(.0,.96,min(1.,r+billow*r));
+          float d=fade*fade*min(1.,max(tint.r,max(tint.g,tint.b)));
+          gl_FragColor=vec4(tint*(.31+.12*billow)*fade*fade,d*.76);
+        }else if(flow.x>.5){
+          float f=soft*soft;
+          float core=f*f*f;
+          gl_FragColor=vec4(tint*(.4*f+.78*core)+vec3(.11)*core*tint.r,0.);
+        }else{
+          float s=soft*soft;
+          float f=.18*s*s+.84*(1.-smoothstep(.0,.062,r));
+          gl_FragColor=vec4(tint*f,0.);
+        }
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  return {g,mat,style};
+}
+
+// World space visual history belongs to each renderer. All emitters use
+// the solved sockets. No simulation inputs or extra network fields.
+function atlasMotion(parts,put,style,camera){
+  const axis=new V(0,0,1),dir=new V(),colour=new T.Color(),scale=new V(),q=new T.Quaternion();
+  const M=new T.Matrix4(),work=new T.Matrix4(),point=new V(),other=new V(),mid=new V(),pin=new V();
+  const feeds=Array.from({length:2},()=>({edge:new V(),nozzle:new V(),blade:false,fire:false,
+    down:false,release:0,step:0}));
+  const cloud=Array.from({length:96},()=>({life:0,p:new V(),v:new V(),last:new V()}));
+  let cursor=0,seed=1,previous=null,mode,gen,lastState=0,broken=0,lastAir=0,lastAction=0;
+  let previousT=0,close=true,dt=0,clock=0,level=0,burst=0;
+  const centre=new V(),lastCentre=new V();
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  function socket(out,key,j,x=0,y=0,z=0){
+    parts[key].getMatrixAt(j,M);
+    return out.set(x,y,z).applyMatrix4(M);
+  }
+  function dot(p,r,c,power,type=0,rotation=0){
+    if(power<.005||r<=0||parts.flash.count>=style.count)return;
+    style.setXY(parts.flash.count,type,rotation);
+    work.makeScale(r,r,r).setPosition(p);
+    put('flash',work,colour.setHex(c).multiplyScalar(power));
+  }
+  function line(a,b,width,c,power){
+    if(power<.006||width<.001||parts.flash.count>=style.count)return;
+    dir.subVectors(b,a);const d=dir.length();
+    if(d<.003||d>12)return;
+    q.setFromUnitVectors(axis,dir.multiplyScalar(1/d));
+    work.compose(mid.copy(a).lerp(b,.5),q,scale.set(width,width,d*.53));
+    style.setXY(parts.flash.count,1,0);
+    put('flash',work,colour.setHex(c).multiplyScalar(power));
+  }
+  function fragment(p,vx,vy,vz,size,lifetime,col,smoke=0){
+    const t=cloud[cursor++%cloud.length];
+    t.life=t.total=lifetime;t.size=size;t.col=col;t.smoke=smoke;t.rot=random()*turn;
+    t.floor=level;t.p.copy(p);t.v.set(vx,vy,vz);
+  }
+  function burstAt(p,n,force,col,clouds=0){
+    if(!close)n=Math.ceil(n*.46);
+    for(let i=0;i<n;i++){
+      const a=i*2.39996+.51*random(),v=force*(.31+.71*random());
+      fragment(p,sin(a)*v,v*(.32+.94*random()),cos(a)*v,.018+.022*random(),.23+.46*random(),i%4?col:0xfff6bf);
+    }
+    for(let j=0;j<clouds;j++){
+      const a=j*2.39996+.38*random(),v=force*(.21+.53*random());
+      fragment(p,cos(a)*v,.45+random()*1.42,sin(a)*v,.56+.52*random(),.61+.62*random(),0x987963,1);
+    }
+  }
+  function animateParticles(){
+    for(const a of cloud)if(a.life>0){
+      a.life=max(0,a.life-dt);
+      const f=a.life/a.total;
+      a.last.copy(a.p);
+      if(a.smoke){
+        a.v.multiplyScalar(Math.exp(-dt*1.98));a.v.y+=dt*.93;
+        a.p.addScaledVector(a.v,dt);
+        dot(a.p,a.size*(.21+1.23*(1-f)),a.col,f*.85,2,a.rot+1-f);
+      }else{
+        a.v.y-=18.5*dt;a.p.addScaledVector(a.v,dt);
+        if(a.p.y<a.floor+.021){
+          a.p.y=a.floor+.021;a.v.y=abs(a.v.y)*.37;a.v.x*=.68;a.v.z*=.68;
+        }
+        a.last.copy(a.p).addScaledVector(a.v,-.038*f);
+        line(a.last,a.p,a.size*(.65+.69*f),a.col,1.8*f*f);
+      }
+    }
+  }
+  function beacon(u){
+    const {x,y,z,remaining,duration}=u,t=1-min(1,max(0,remaining/duration)),w=.64+.25*cos(t*26);
+    const hue=0xffa525;
+    line(point.set(x,.04,z),other.set(x,y,z),.18+.1*t,hue,.34+.43*t);
+    for(let j=0;j<12;j++){
+      const a=j*turn/12,r=1.09-.47*t;
+      point.set(x+r*sin(a),.09,z+r*cos(a));
+      other.set(x+r*sin(a+.4),.09,z+r*cos(a+.4));
+      line(point,other,.074,hue,1.22);
+      if(j%3===0){
+        const h=y*(.23+.77*t),b=a+t*PI;
+        point.set(x+r*sin(b),h,z+r*cos(b));other.copy(point);other.y-=.86;
+        line(point,other,.076,hue,.8);
+        dot(point,.24,hue,w);
+      }
+    }
+    dot(point.set(x,y,z),.48+.38*t,0xffdb68,w);
+  }
+  // Heat shutters open away from the gun or reactor. Their pivot and
+  // thermal throw follow the local weapon frame, including recoil.
+  function shutters(u,power,cannon){
+    if(!close||u.topple||u.hp<=0||power<.02)return;
+    const key=cannon?'barrel':'torso';
+    parts[key==='torso'?'chest':key].getMatrixAt(0,M);
+    const z=cannon?1.99:1.115,turning=clock*1.64+u.progress*turn;
+    for(let j=0;j<6;j++){
+      const a=j*turn/6+(cannon?0:turning),r=(cannon?.585:.509)+.069*power;
+      point.set(sin(a)*r,cos(a)*r,z-.31).applyMatrix4(M);
+      other.set(sin(a)*(r+.24*power),cos(a)*(r+.24*power),z+.12+.13*power).applyMatrix4(M);
+      dir.subVectors(other,point);const l=dir.length();if(l<.01)continue;
+      work.compose(point,q.setFromUnitVectors(axis,dir.normalize()),scale.set(.084,.084,l));
+      if(parts.strut.count<parts.strut.instanceMatrix.count)put('strut',work,colour.setHex(copper));
+      dot(other,.14+.17*power,cannon?0xff963a:0xffce68,.16+.52*power);
+    }
+  }
+  function reset(){
+    previous=null;gen=mode=undefined;burst=0;lastAction=lastState=broken=lastAir=0;
+    for(const a of cloud)a.life=0;
+    for(const f of feeds){f.blade=f.down=f.fire=false;f.release=f.step=0}
+  }
+  function update(pose,delta,time){
+    const u=pose?.body,dead=pose?.dead||!u?.hp;
+    if(!u||!parts.face.count||pose.exhibitGuard||pose.dormant){reset();return}
+    if(previous!==u||gen!==u.generation||mode!==pose.exhibitIndex||time<previousT||
+      time-previousT>.43||pose.exhibitIndex===9&&broken&&!u.broken)reset();
+    dt=min(.08,max(0,delta));clock+=dt;
+    const a=dead?0:u.action,t=u.progress||0,tilt=u.topple||0,h=u.airHeight||0;
+    level=u.y-3.65-h;
+    close=!camera||hypot(camera.position.x-u.x,camera.position.z-u.z)<28;
+    const air=u.jumpStage||0,mask=u.severed||0;
+    socket(centre,'chest',0);
+    const changed=a!==lastAction;
+    if(previous){
+      if(tilt===2&&lastState!==2){
+        // Locate the low shoulder or wrist, rather than producing a
+        // shatter effect in the middle of a still airborne reactor.
+        point.copy(centre);
+        for(let i=0;i<2;i++){
+          socket(other,'shoulder',i);if(other.y<point.y)point.copy(other);
+          socket(other,'gauntlet',i,0,0,.92);if(other.y<point.y)point.copy(other);
+        }
+        const v=min(4,abs(centre.y-lastCentre.y)/max(.01,dt));
+        point.y=level+.16;
+        burstAt(point,23,4.35+v*.48,0xff842d,9);burst=.19;pin.copy(point);
+      }
+      if(!air&&lastAir&&!tilt||changed&&a===18){
+        point.set(u.x,level+.12,u.z);
+        burstAt(point,a===18?23:12,a===18?7:4,0xffac43,a===18?11:6);
+        burst=.21;pin.copy(point);
+      }
+      if(air&&!lastAir){
+        point.set(u.x,level+.14,u.z);burstAt(point,6,4.1,0xff9b32,7);
+      }
+      if(tilt===3&&lastState!==3){
+        point.copy(centre);point.y=level+.09;burstAt(point,8,4,0x68d9ff,5);
+      }
+      if(dead&&lastState!==4)burstAt(centre,36,7,0xff8a30,10);
+    }
+    const surge=a===1||a===3||a===5||a===9||a===11||a===13||a===16;
+    const armed=a===2||a===4||a===6||a===10||a===12||a===14||a===17;
+    const power=surge?smooth(t,.06,1):armed?1-smooth(t,0,.75):a===8?sin(PI*t):0;
+    const hue=a===11||a===12?0xbf64ff:a===13||a===14||a===17?0x56deff:0xff9a23;
+    const cannon=!!parts.barrel.count;
+    shutters(u,power,cannon);
+    if(power>.01&&!tilt){
+      // Segmented, contra-rotating magnetic filaments build at the muzzle.
+      const k=cannon?'barrel':'chest';
+      parts[k].getMatrixAt(0,M);
+      for(let j=0;j<(close?12:6);j++){
+        const w=j*2.399963,angle=w+clock*(j%2?7:-5);
+        const r=.27+(1-power)*.37+.1*sin(w+clock*5);
+        const z=(cannon?2.36:1.36)+power*.27+.15*sin(w+clock*4);
+        point.set(sin(angle)*r,cos(angle)*r,z).applyMatrix4(M);
+        other.set(sin(angle+.47)*r,cos(angle+.47)*r,z+.05).applyMatrix4(M);
+        line(point,other,.058+.038*power,hue,power);
+      }
+      dot(point.set(0,0,cannon?2.39:1.41).applyMatrix4(M),.57+.56*power,hue,.42*power);
+      if(a===4&&changed){
+        burstAt(point,9,3.8,hue);
+        point.set(u.tx,u.ty,u.tz);burstAt(point,12,4.6,hue,3);
+      }
+    }
+    if(pose.callIn&&!dead)beacon(pose.callIn);
+    for(let i=0;i<2;i++){
+      const side=i*2-1,f=feeds[i],gone=mask&(1<<i);
+      f.release=max(0,f.release-dt);f.step=max(0,f.step-dt);
+      if(gone&&!(broken&(1<<i))&&previous){
+        socket(point,'thigh',i,0,-1.15,0);
+        burstAt(point,27,5.9,0xff7822,4);f.release=.68;
+      }
+      if(gone&&f.release>0){
+        socket(point,'thigh',i,0,-1.15,0);
+        dot(point,1.22*f.release,0xff7615,f.release*1.6);
+        if(close&&dt>0&&random()<dt*32)fragment(point,side*1.5,1.93,random()-1,.85,.82,0x806860,1);
+      }
+      if(!gone&&!tilt&&!dead){
+        const index=i-+(i===1&&(mask&1));
+        socket(point,'boot',index,0,-.33,.16);
+        const down=!air&&point.y<level+.112&&(u.walk?.legs[i]?.load??1)>.09;
+        if(down&&!f.down&&previous&&!lastState&&u.speed>1&&f.step<=0&&close){
+          burstAt(point,3,min(3,u.speed*.54),0xffb956,3);f.step=.18;
+        }
+        f.down=down;
+      }else f.down=false;
+      // Trail samples are anchored in world coordinates, even if ATLAS
+      // changes direction, a guest skips a pose or a jump is interrupted.
+      const cutting=(a===2||a===6||a===10)&&!tilt&&parts.blade.count>=2;
+      if(cutting){
+        socket(point,'blade',i,0,.36,2.47);
+        if(f.blade&&a===lastAction&&f.edge.distanceToSquared(point)<13){
+          const v=min(1,f.edge.distanceTo(point)/max(.015,dt*22));
+          line(f.edge,point,.14+.17*v,0xff6a18,.52+.65*v);
+          line(f.edge,point,.064,0xffeb9c,1.39);
+          if(close&&dt>0&&random()<dt*(14+19*v))
+            fragment(point,(point.x-f.edge.x)*3,1.5+random(),(point.z-f.edge.z)*3,.042,.38,0xff9735);
+        }
+        f.edge.copy(point);
+      }
+      f.blade=cutting;
+      const burn=max(u.boost||0,u.thrust||0,a===17?.6:0);
+      if(burn>.035&&!dead){
+        socket(point,'stack',i,0,-1.084,0);
+        const blue=(u.thrust||0)>.02||air===2;
+        dot(point,.57+.31*burn,blue?0x48ceff:0xff9238,.48*burn);
+        if(f.fire&&close&&dt>0&&f.nozzle.distanceToSquared(point)<5&&random()<dt*30){
+          dir.subVectors(point,f.nozzle).multiplyScalar(.29/max(.015,dt)).clampLength(0,3.6);
+          fragment(point,dir.x+side*.37,dir.y-2.5,dir.z,.53+.4*burn,.57,blue?0x7498b5:0xb19174,1);
+        }
+        f.nozzle.copy(point);f.fire=true;
+      }else f.fire=false;
+      if(!dead){
+        socket(point,'face',0,side*.205,.061,.638);
+        dot(point,.168+.139*power,tilt===2?0x80e5ff:hue,.37+.53*power);
+      }
+    }
+    if(burst>0){
+      burst=max(0,burst-dt);
+      dot(pin,2.4-5*burst,0xff8530,burst*4.3);
+    }
+    animateParticles();
+    previous=u;gen=u.generation;mode=pose.exhibitIndex;previousT=time;lastState=dead?4:tilt;
+    broken=mask;lastAction=a;lastAir=air;lastCentre.copy(centre);
+  }
+  return {update,reset};
+}
+
 function createMechView(scene,camera,boxes=[]){
   const root=new T.Group();root.name='ATLAS · Zyklon';scene.add(root);
   const heat=new T.DataTexture(new Uint8Array([0,0,0,255,255,20,1,255,255,93,3,255,255,217,102,255]),4,1);
@@ -22749,7 +23277,7 @@ function createMechView(scene,camera,boxes=[]){
     batches.push(m);root.add(m);return m;
   }
   for(const key in castings)batch(key,press(castings[key]));
-  batch('strut',press((b,h)=>h(0,0,.5,1,1,0xffffff,'z')),34);
+  batch('strut',press((b,h)=>h(0,0,.5,1,1,0xffffff,'z')),40);
   batch('contact',new T.PlaneGeometry(1,1).rotateX(-PI*.5),18,shade);
   const bounce=light({map:smoke,blending:T.AdditiveBlending});
   batch('downwash',new T.PlaneGeometry(1,1).rotateX(-PI*.5),2,bounce);
@@ -22757,7 +23285,9 @@ function createMechView(scene,camera,boxes=[]){
   batch('spin',swipe(turn),10,hazard);
   batch('cut',swipe(2.17,true),10,slice);
   batch('rail',new T.CylinderGeometry(1,1,1,10).rotateX(PI/2),3,flare);
-  batch('flash',new T.IcosahedronGeometry(1),40,flare);
+  const plumes=atlasPlumes(192);
+  batch('flash',plumes.g,192,plumes.mat);
+  const motion=atlasMotion(parts,put,plumes.style,camera);
   batch('jet',exhaust(),40,slice);
   const storm=stormSurface(boxes);
   batch('field',storm.geometry,1,hazard);
@@ -22777,7 +23307,8 @@ function createMechView(scene,camera,boxes=[]){
     put(key,local(temp,base,x,y,z,yaw,pitch,roll));
   }
   function glow(basis,x,y,z,w,c,amount=1){
-    local(temp,basis,x,y,z).scale(scale.setScalar(w));put('flash',temp,C.setHex(c).multiplyScalar(amount));
+    plumes.style.setXY(parts.flash.count,0,0);
+    local(temp,basis,x,y,z).scale(scale.setScalar(w*1.68));put('flash',temp,C.setHex(c).multiplyScalar(amount));
   }
   function jet(basis,x,y,z,w,len,yaw,pitch,roll,c,power){
     local(temp,basis,x,y,z,yaw,pitch,roll).scale(scale.set(w,len,w));
@@ -23084,7 +23615,7 @@ function createMechView(scene,camera,boxes=[]){
     }
   }
   function reset(){
-    deadTime=0;
+    deadTime=0;motion.reset();
     for(const state of wrecks)state.age=1;
   }
   function update(pose,dt=0,time=0){
@@ -23098,6 +23629,8 @@ function createMechView(scene,camera,boxes=[]){
       if(exhibit||dead||!u)state.age=1;
       if(!dead&&u&&(!showGuard||i===0))escort(u,state,dt,time,exhibit);
     }
+    motion.update(pose,dt,time);
+    plumes.style.needsUpdate=true;
     for(const m of batches){
       m.visible=!!m.count;
       if(!m.visible)continue;
@@ -23108,7 +23641,7 @@ function createMechView(scene,camera,boxes=[]){
   function dispose(){
     root.removeFromParent();
     for(const m of batches){m.geometry.dispose();m.dispose()}
-    for(const x of [metal,shade,hazard,flare,slice,heat,smoke,bounce])x.dispose();
+    for(const x of [metal,shade,hazard,flare,slice,heat,smoke,bounce,plumes.mat])x.dispose();
   }
   return {update,reset,dispose,group:root};
 }
@@ -23302,7 +23835,8 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     }
     return fuse;
   }
-  let encounter,replica,down=0,landed,mask=0,phase=0,footDelay=0;
+  const airNames=['Drohne','Flammdrohne','Sägedrohne','Lanzendrohne','Mörserdrohne','Schussdrohne'];
+  let encounter,replica,down=0,landed,mask=0,phase=0,footDelay=0,reportedCall=false;
   function reset(coop,tour=false,restored=false){
     numbers.reset();sightings.clear();meter.clear(restored);effects.clear?.();
     demo='';dummy.visible=false;coreFX.reset();balls.reset();airFire.reset();
@@ -23310,7 +23844,8 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     lastMotion.clear();model.reset?.();pounce?.reset();weather.reset();down=0;landed=undefined;mask=phase=footDelay=0;
     player.liftTime=0;arena.setTerrain?.(0);
     stats.raid={boss:callSign,pose:null,attack:null,elapsed:0,target:null,destroyed:0,working:6};
-    encounter=coop?null:createRaid(tour?{...arena,exhibit:true}:arena);
+    reportedCall=false;
+    encounter=coop?null:createRaid(tour?{...arena,exhibit:true}:arena,1,arena.volt?{easy:!!stats.easy}:undefined);
     replica=null;
     if(encounter)present(0,null);
   }
@@ -23353,13 +23888,12 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     if(machines)for(const u of [pose.body,...pose.guards]){
       const old=lastMotion.get(u),d=Math.hypot(u.x-player.position.x,u.z-player.position.z);
       const volume=Math.min(1,10/Math.max(1,d)),balance=pan(u.x,u.z);
-      const step=+(u.walk.legs[0].load>.12)+2*(u.walk.legs[1].load>.12);
+      const step=u.topple?0:(+(u.walk.legs[0].load>.12)+2*(u.walk.legs[1].load>.12))&~u.severed;
       if(old&&u.hp&&old.generation===u.generation&&!demo&&d<42){
         const power=volume*(u===pose.body?1:.54);
         if(u.topple&&u.topple!==old.topple){
           const cue=['','shatter','land','jet'][u.topple];
           sfx.sound(cue,power*[0,.36,.95,.46][u.topple],balance);
-          if(u.topple===2)effects.spark?.(parts[0].center,12,true,true);
         }
         if(u.jumpStage===2&&old.stage===1)sfx.sound('jet',.85*power,balance);
         if(!u.jumpStage&&old.stage){
@@ -23379,8 +23913,9 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
         }
       }
       if(old?.hp&&!u.hp&&d<42&&!pose.exhibitIndex){
-        effects.explosion?.(u,u===pose.body?1.8:.72);
-        effects.spark(u,26,true,true);sfx.sound('blast',volume,balance);
+        const centre=u===pose.body?parts[0].center:u;
+        effects.explosion?.(centre,u===pose.body?1.8:.72);
+        effects.spark(centre,26,true,true);sfx.sound('blast',volume,balance);
       }
       lastMotion.set(u,{hp:u.hp,action:u.action,topple:u.topple,step,at:old?.at??elapsed,stage:u.jumpStage,generation:u.generation});
     }
@@ -23498,7 +24033,21 @@ function createRaidView({scene,arena,camera,sfx,ui,stats,player,hurt,effects}){
     }
     const pos=player.position,sector=factorySector(pos.z);
     hud.route=null;
-    if(arena.factory&&!pose.dead){
+    if(machines){
+      // The beacon remains in world space even if a more immediate attack
+      // owns the HUD. Announce a new deployment once on both host and peer.
+      const q=pose.callIn;
+      if(q&&sector===5&&!pose.dormant&&!pose.dead){
+        const unit=airNames[q.variant]||airNames[0];
+        if(!reportedCall){
+          ui.toast('ATLAS fordert Verstärkung an  ·  '+unit);
+          sfx.sound('wave',.44,pan(q.x,q.z));
+        }
+        reportedCall=true;
+        if(!hud.attack?.kind)hud.attack={kind:'mech',label:'Verstärkung',hint:unit+' im Anflug',
+          duration:q.duration,remaining:q.remaining};
+      }else reportedCall=false;
+    }else if(arena.factory&&!pose.dead){
       for(const list of [pose.units,pose.rushers])for(const u of list){
         if(!u.hp||sightings.get(u)===u.generation)continue;
         if(!pose.dormant&&sector===5&&u.z<22&&dt>0&&!demo)
@@ -23911,7 +24460,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
   function start(map){
     if(phase==='live'||phase==='countdown'||seats.size<2)return false;
     if(isRaidMap(map.id)&&bots.size)return false;
-    raid=isRaidMap(map.id)?createRaid(map,seats.size):null;
+    raid=isRaidMap(map.id)?createRaid(map,seats.size,map.volt?{easy}:undefined):null;
     rescue=map.factory?createRescue(seats,map.boxes,revive):null;
     if(raid)arenaId=map.id;
     else easy=false;
@@ -23947,7 +24496,7 @@ function createReferee({now=()=>performance.now(),random=Math.random,emit=()=>{}
     // Wipes restore the whole encounter from the same blueprint. No projectiles,
     // target locks or lag-compensation frames cross into a new attempt.
     regroupAt=0;history.length=0;missiles.clear();grenades.clear();
-    raid=createRaid(arena,seats.size);raidAt=t;spells.length=0;
+    raid=createRaid(arena,seats.size,arena.volt?{easy}:undefined);raidAt=t;spells.length=0;
     openPrevious(arena,raid,checkpoint);
     packs.reset(arena);supplyFactory();
     rescue=createRescue(seats,arena.boxes,revive);
@@ -24632,7 +25181,7 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-47-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const version='rf-arenas-48-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -27274,6 +27823,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:48,title:'Verstärkung im Voltwerk',label:'ATLAS · Taktiktraining',color:'#83f1e2',items:[
+    ['Gegenangriff','ATLAS hat gegen die Multiplayer-Bots trainiert. Er schätzt deine nächste Bewegung und entscheidet, ob er aufschließt oder dich abfängt. Nach der Warnung bleibt das Ziel fix.'],
+    ['Verstärkung','ATLAS kann unterschiedliche Drohnen anfordern. Du hast 2,2 Sekunden Vorwarnung. Bring ihn zu Fall, um den Funkruf zu unterbrechen.'],
+    ['Antrieb','Achte auf bewegliche Kühlklappen, die Spuren der Klingen und den Schub der Düsen. Beim Sturz entstehen Funken und Staub an den Kontaktstellen.'],
+    ['Freie Jagd','Teste die Taktik unter PvE → ATLAS. Mit „Drohnen“ aktivierst du die Verstärkung auch in der Vorschau. Im Koop brauchen alle Version 48.']
+  ]},
   {id:47,title:'Wenn das Knie bricht',label:'ATLAS · Sturzphysik',color:'#ffbe68',items:[
     ['Beinbruch','Zerstöre einen Beinantrieb. Der Unterschenkel löst sich samt Fuß. Am abgetrennten Teil verursachst du keinen weiteren Schaden.'],
     ['Schwerkraft','Laufbewegung, Gewicht und Trefferort bestimmen, wie ATLAS fällt. An einer Säule kann er abrollen oder hängen bleiben. Achte beim Zielen auf die Optik.'],
@@ -27395,7 +27950,11 @@ const releases=[
 ];
 const PATCH_VERSION=releases[0].id;
 function insignia(id){
-  const art=id===47?`
+  const art=id===48?`
+    <path d="M92 29L35 14M93 29L149 14M91 48V80" stroke="#487789" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M49 32L65 23L73 33H107L116 23L131 32L122 67H58Z" fill="#cc451c"/>
+    <path d="M66 31L74 18H107L114 31L105 47H75Z" fill="#21344c" stroke="#84e7d8" stroke-width="3"/><path d="M77 31H103" stroke="#ffb747" stroke-width="6"/>
+    <g stroke="#86f2e7" fill="#0c2139" stroke-width="3"><circle cx="92" cy="61" r="13"/><path d="M5 10H51L43 21H13ZM130 10H176L168 21H138Z"/></g><g fill="#ffc16a"><circle cx="28" cy="21" r="5"/><circle cx="153" cy="21" r="5"/><circle cx="92" cy="61" r="6"/></g>`:id===47?`
     <path d="M7 79H175M46 69H71M28 58H53M18 45H40" fill="none" stroke="#487789" stroke-width="3"/>
     <path d="M120 7L97 27L128 49L155 17M89 20L65 14L47 28M117 28L136 65L160 70" fill="none" stroke="#8feee7" stroke-width="12"/>
     <path d="M29 70L52 47L64 58L43 78H19Z" fill="#abc7d4"/>
@@ -32176,7 +32735,7 @@ const template = `
   </main>
   <button class="rf-square" type="button" data-action="volume" id="rf-sound"></button>
   <footer>
-    <div class="rf-version"><b>V47</b><span>Riftfall</span></div>
+    <div class="rf-version"><b>V48</b><span>Riftfall</span></div>
     <button id="rf-soloMap" type="button" data-map="forge">${icon('pin')}PvP-Arenen ansehen ›</button>
   </footer>
  </div>
@@ -32188,8 +32747,9 @@ const template = `
     <div id="rf-atlasModes"><button id="rf-mechHunt" type="button" aria-pressed="false">Freie Jagd</button><button type="button" id="rf-motionTests" aria-pressed="true">Einzeltests</button></div>
     <section id="rf-huntPanel" hidden>
       <small id="rf-huntStatus" aria-label="ATLAS">Anvisieren</small>
+      <small id="rf-huntPlan">Beobachten / Solo</small>
       <div id="rf-huntPhases"><button id="rf-huntOne" type="button">I · Klinge</button><button id="rf-huntTwo" type="button">II · Kanone</button><button id="rf-huntThree" type="button">III · Sturm</button></div>
-      <div><button id="rf-huntAuto" type="button" aria-pressed="true">Autopilot</button><button id="rf-huntFire" type="button">Feuerstoß</button></div>
+      <div id="rf-huntActions"><button id="rf-huntAuto" type="button" aria-pressed="true">Autopilot</button><button id="rf-huntSupport" type="button" aria-pressed="false">Drohnen</button><button id="rf-huntFire" type="button">Feuerstoß</button></div>
     </section>
     <section id="rf-animationList">
     <div><button id="rf-cleave" type="button">I · Bruchlinie</button><button id="rf-cannon" type="button">II · Induktion</button><button id="rf-whirl" type="button">III · Polwelle</button></div>
@@ -32250,7 +32810,7 @@ const template = `
    ${option('fov','Vertikales Sichtfeld',60,100,1)}
    <a id="rf-armour" href="#modelle" rel="noopener" target="_blank">Charakter für Solo und Koop wählen ↗</a>
    <a id="rf-labLink" href="#magie" rel="noopener" target="_blank">Zauberarena öffnen ↗</a>
-   <a id="rf-framebench" href="#leistung" rel="noopener" target="_blank" hidden>Werk 09 · Bildzeit V38 / V47 ↗</a>
+   <a id="rf-framebench" href="#leistung" rel="noopener" target="_blank" hidden>Werk 09 · Bildzeit V38 / V48 ↗</a>
    <a id="rf-compare" href="#vergleich" rel="noopener" target="_blank" hidden>Grafikvergleich mit Version 30 öffnen ↗</a>
    <label class="rf-toggle">FPS und Auflösung anzeigen <input type="checkbox" role="switch" id="rf-fps" data-option="fps"></label>
    <label class="rf-toggle">Schadensmeter und Q-Anteil im PvE <input type="checkbox" role="switch" id="rf-damageMeter" data-option="damageMeter"></label>
@@ -48324,7 +48884,7 @@ function buildPicker(){
           const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
             Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
           const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
-          save.download='Riftfall-'+title(kit)+(magic?'-Magie':'')+'-47.png';save.href=url;
+          save.download='Riftfall-'+title(kit)+(magic?'-Magie':'')+'-48.png';save.href=url;
           setTimeout(()=>{if(save.href===url)save.href='#modelle';URL.revokeObjectURL(url)},60000);
           status.hidden=true;
         }catch(err){
@@ -50734,7 +51294,7 @@ function saveSheet(renderer,before){
         gradient.addColorStop(0,'#06101ded');gradient.addColorStop(1,'#06101d00');
         ctx.fillStyle=gradient;ctx.fillRect(x,row,800,83);
         ctx.fillStyle=j?'#8affdf':'#ccdaf0';ctx.font='bold 20px system-ui';
-        ctx.fillText('V'+(37+j*10)+'   /   '+PVE_KITS[kit].name.toUpperCase(),x+20,row+34);
+        ctx.fillText('V'+(37+j*11)+'   /   '+PVE_KITS[kit].name.toUpperCase(),x+20,row+34);
         ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='600 17px system-ui';
         ctx.fillText(j?PVE_KITS[kit].ability:'Flugphase',x+775,row+34);ctx.textAlign='left';
         ctx.fillStyle='#06101b';ctx.fillRect(x,row+446,800,4);ctx.fillRect(798,row,4,450);
@@ -50742,7 +51302,7 @@ function saveSheet(renderer,before){
     });
     sheet.toBlob(blob=>{
       if(!blob)return;
-      const a=document.createElement('a');a.download='Riftfall-Zaubervergleich-47.png';a.href=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.download='Riftfall-Zaubervergleich-48.png';a.href=URL.createObjectURL(blob);
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     });
   }finally{close()}
@@ -50772,7 +51332,7 @@ async function profileLab(renderer,before,report){
       const times=[[],[]],calls=[0,0],triangles=[0,0];
       for(let run=0;run<runs;run++)for(let order=0;order<2;order++){
         const j=order^(run%2);
-        report('Lauf '+(run+1)+' / '+runs+'  ·  V'+(37+j*10)+'  ·  '+n+' Zauber');
+        report('Lauf '+(run+1)+' / '+runs+'  ·  V'+(37+j*11)+'  ·  '+n+' Zauber');
         await new Promise(resolve=>requestAnimationFrame(resolve));
         show(j);old.clear();arc.clear();
         for(let i=-warm;i<samples;i++){
@@ -50791,7 +51351,7 @@ async function profileLab(renderer,before,report){
       for(let j=0;j<2;j++){
         const values=times[j].sort((a,b)=>a-b),len=values.length;
         const mean=values.reduce((sum,t)=>sum+t,0)/len;
-        rows.push([n,37+j*10,(1000/mean).toFixed(1),mean.toFixed(3),
+        rows.push([n,37+j*11,(1000/mean).toFixed(1),mean.toFixed(3),
           values[Math.ceil(.95*len)-1].toFixed(3),Math.round(calls[j]/len),Math.round(triangles[j]/len)].join('   ·   '));
       }
     }
@@ -50926,9 +51486,9 @@ function layout(){
 </footer>
 <section class="cover" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-label="Vergleich">
-    <h2>Version 37 und 47</h2>
+    <h2>Version 37 und 48</h2>
     <p>Der Test rendert die Arena mit Nox allein und mit sechs gleichzeitigen Zaubern. Grafikstufe Hoch, 1.280 × 720, feste Kamera und fünf Testgegner. Vier Durchläufe pro Fall mit wechselnder Reihenfolge, je 18 Aufwärm- und 64 Messbilder.</p>
-    <p>V37 zeigt Anflug und Treffer, V47 den Übergang in die anhaltende Wirkung. Das synchrone Auslesen eines Pixels misst den Durchsatz des Renderers inklusive Wartezeit. Die komplette Spielsimulation und das Bildschirmlimit bleiben außen vor.</p>
+    <p>V37 zeigt Anflug und Treffer, V48 den Übergang in die anhaltende Wirkung. Das synchrone Auslesen eines Pixels misst den Durchsatz des Renderers inklusive Wartezeit. Die komplette Spielsimulation und das Bildschirmlimit bleiben außen vor.</p>
     <pre role="status">Bereit zur Messung</pre>
     <div class="tools"><button class="measure replay">Leistung messen</button><button class="save">Alle acht als PNG ↓</button><button class="back">Zurück</button></div>
   </div>
@@ -61726,7 +62286,7 @@ async function checkGPU(old,latest){
     // Reset Three.js state per pass while reusing the canvas and driver
     // context. ABBA order limits first-run bias.
     for(const [pass,n] of [0,1,1,0].entries()){
-      out.textContent='Durchlauf '+(pass+1)+' / 4   ·   Version '+(38+9*n);
+      out.textContent='Durchlauf '+(pass+1)+' / 4   ·   Version '+(38+10*n);
       await next();
       renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
       renderer.setSize(1280,720,false);
@@ -61762,7 +62322,7 @@ async function checkGPU(old,latest){
       body.innerHTML=results.map((rows,i)=>{
         if(!rows.length)return '';
         const avg=k=>mean(rows.map(r=>r[k])),p95=rows.map(r=>r.dt).sort((a,b)=>a-b)[Math.ceil(rows.length*.95)-1];
-        return '<tr><th>V'+(38+9*i)+'</th>'+[ms(avg('dt')),ms(p95),...['calls','tri','g','tex'].map(k=>int(avg(k)))].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+        return '<tr><th>V'+(38+10*i)+'</th>'+[ms(avg('dt')),ms(p95),...['calls','tri','g','tex'].map(k=>int(avg(k)))].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
       }).join('');
     }
     out.textContent='Fertig   ·   144 Messbilder pro Version';
@@ -62087,7 +62647,10 @@ function duelButtons(q){
 }
 function startDuel(phase,auto){
   const pose=match.raid.encounter.pose;
+  const support=!!pose.duel?.support;
   pose.duel=duelTarget(phase,auto);
+  pose.duel.support=support;
+  ui.el.huntSupport.setAttribute('aria-pressed',String(support));
   pose.exhibitIndex=0;
   duelButtons(pose.duel);
 }
@@ -62096,6 +62659,14 @@ for(const [i,id] of huntPhases.entries())ui.el[id].addEventListener('click',()=>
 });
 ui.el.huntFire.addEventListener('click',()=>{currentDuel()?.fire();stillFrame=false});
 ui.el.huntAuto.addEventListener('click',()=>{currentDuel()?.toggle();stillFrame=false});
+ui.el.huntSupport.addEventListener('click',()=>{
+  const q=currentDuel();
+  if(!q)return;
+  q.support=!q.support;
+  ui.el.huntSupport.setAttribute('aria-pressed',String(q.support));
+  stillFrame=false;
+});
+const supportNames=['Drohne','Flammdrohne','Sägedrohne','Lanzendrohne','Mörserdrohne','Schussdrohne'];
 ui.el.motionTests.addEventListener('click',()=>testMech(9));
 function directDuel(e){
   const q=currentDuel();
@@ -62229,6 +62800,13 @@ function preview(){
           const gap=Math.hypot(u.x-q.p.x,u.z-q.p.z);
           const title=duelStatus(u)+'  ·  '+gap.toFixed(1).replace('.',',')+' m';
           if(ui.el.huntStatus.textContent!==title)ui.el.huntStatus.textContent=title;
+          const c=pose.callIn;
+          const drone=q.support&&pose.units.find(v=>v.hp&&v.reactor);
+          const tactic=u.topple?'Stabilisierung':u.attention?.visible?u.attention.tactic||'Beobachten':'Suchen';
+          const note=c&&q.support?supportNames[c.variant]+' in '+c.remaining.toFixed(1).replace('.',',')+' s':
+            drone?drone.label:q.support?'Funk bereit':'Solo';
+          const line=tactic+'  /  '+note;
+          if(ui.el.huntPlan.textContent!==line)ui.el.huntPlan.textContent=line;
           const auto=String(q.auto);
           if(ui.el.huntAuto.getAttribute('aria-pressed')!==auto)ui.el.huntAuto.setAttribute('aria-pressed',auto);
         }
@@ -62247,7 +62825,7 @@ function preview(){
         }
         if(state!==lastPreview){
           lastPreview=state;
-          ui.el.placeInfo.textContent=phase===10?'Steuere das Ziel mit WASD oder per Klick. Trenne ATLAS im Lauf ein Bein ab und beobachte den Sturz in Zeitlupe.':phase===9?'Klicke für einen Stoß auf ATLAS. Umschalt + Klick auf ein Bein trennt es ab. „Neu starten“ stellt beide Beine wieder her.':phase===7?'Sobald das Ziel aufleuchtet, steht der Landepunkt fest. Weiche seitlich aus und nutze die Landepause zum Kontern.':
+          ui.el.placeInfo.textContent=phase===10?'Steuere das Ziel mit WASD oder per Klick. Schalte „Drohnen“ ein, um Verstärkung zu testen. Im Kampf ruft ATLAS sie selbst.':phase===9?'Klicke für einen Stoß auf ATLAS. Umschalt + Klick auf ein Bein trennt es ab. „Neu starten“ stellt beide Beine wieder her.':phase===7?'Sobald das Ziel aufleuchtet, steht der Landepunkt fest. Weiche seitlich aus und nutze die Landepause zum Kontern.':
             phase===8?['Beobachte, wie der Verlust eines Beins ATLAS aus dem Gleichgewicht bringt. Bei jeder Wiederholung wechselt die Seite.',
             'Das Knie bricht. Das Standbein trägt jetzt die Last.',
             'ATLAS liegt am Boden. Jetzt kannst du auf seine Optik zielen.',
