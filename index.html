@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 46 · Freie Jagd</title>
+<title>RIFTFALL 47 · Wenn das Knie bricht</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -1092,6 +1092,13 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 #rf-tour #rf-atlasPanel:has(#rf-huntPanel:not([hidden])){min-width:min(337px,89vw)}
 @media(max-height:700px){#rf-tour #rf-atlasPanel{transform-origin:top left;transform:scale(.84);top:12px}}
 @media(max-height:550px){#rf-tour #rf-atlasPanel{transform:scale(.67);top:8px}}
+#rf-shearPanel{margin-top:12px;border-top:1px solid #78f3ff38;padding-top:10px}
+#rf-tour #rf-atlasPanel #rf-shearPanel small{color:#ffcb78}
+#rift-ui #rf-tour #rf-shearPanel button{padding:9px 11px;font-size:11px}
+#rift-ui #rf-tour #rf-shearPanel div button:not(:last-child){color:#ffd7a0;background:#58312a;border-bottom:2px solid #f79b50}
+#rift-ui #rf-tour #rf-shearPanel div button:disabled{background:#1b2731;border-color:#516471;color:#8796a2;text-decoration:line-through;cursor:default}
+#rift-ui #rf-tour #rf-shearPanel button:enabled:hover{background:#ffc365!important;color:#0c1a28!important}
+#rf-huntSlow{width:100%}
 #rf-rigLab{margin-top:12px;border-top:1px solid #78f3ff38;padding-top:10px}
 #rf-tour #rf-atlasPanel #rf-rigReadout{display:block;color:#ffca66;letter-spacing:.1em;line-height:1.55}
 #rf-atlasPanel #rf-rigLab div{margin-bottom:0}
@@ -18804,6 +18811,7 @@ const stop=1.42,clamp=x=>max(0,min(1,x));
 function resetRighting(u){
   u.topple=u.tilt=u.tipX=u.brace=u.thrust=0;
   u.tipZ=-1;
+  u._fall=u._landingHit=u.fallPose=null;u.severed=u.debris=u.scrap=0;
   u._right={x:0,z:0,vx:0,vz:0,load:0,rate:0,lock:0,delay:0,brake:0,
     pending:false,nx:0,nz:-1,power:0,disturbance:0};
 }
@@ -19035,7 +19043,7 @@ const limit=(v,a,b)=>min(b,max(a,v));
 const labels=['','Spalthieb','Spalthieb','Schienenkanone','Rückstoß','Wirbelwind','Wirbelwind','','Waffenwechsel',
   'Bruchlinie','Bruchlinie','Induktionsfeld','Entladung','Polwelle','Polwelle','Antrieb gestört','Absprung','Meteorsprung','Landung'];
 function duelStatus(u){
-  return labels[u.action]||u.attention?.mode||'Anvisieren';
+  return ['','Kippt','Am Boden','Richtet sich auf'][u.topple]||labels[u.action]||u.attention?.mode||'Anvisieren';
 }
 function duelTarget(phase=1,automatic=true){
   const p={id:0,life:1,x:4.4,z:3.25,y:0,eye:1.62,hp:100};
@@ -19484,8 +19492,735 @@ function createAtlasMind(seed=1){
 return {createAtlasMind};
 })();
 
+// --- mechpose.js ---
+const {mechFrame,mechLeg,motorTorso,mechRig}=(()=>{
+
+// Both host hit zones and instanced geometry use these joint angles.
+const {PI,sin,cos,min,max,hypot,atan2}=Math,turn=2*PI;
+const smooth=(u,a=0,b=1)=>{const t=max(0,min(1,(u-a)/(b-a)));return t*t*(3-2*t)};
+function mechFrame(out,u,boss,time,dead=false,deadTime=0){
+    const phase=u.phase||1,a=dead?0:u.action,t=u.progress||0;
+    const gait=u.gait||0,speed=min(1,(u.speed||0)/(boss?5:6));
+    const yaw=u.yaw||0,hit=u.flash||0,spin=a===6,cut=a===2;
+    const brace=a===9||a===11||a===13?smooth(t):a===10||a===12||a===14?1-smooth(t,0,.46):0;
+    const stall=a===15?smooth(t,0,.16)*(1-smooth(t,.54,1)):0;
+    const melee=a===1?smooth(t):cut?1:a===9?smooth(t,0,.68):a===10?1-smooth(t,.14,.83):0;
+    const rotor=a===5?smooth(t):spin?1:a===13?.61*sin(PI*t):a===7&&!boss?1-smooth(t,0,.52):0;
+    const swing=cut?smooth(t,0,.7):a===9?1-.38*smooth(t,.18,.79):a===10?.62:0;
+    const change=a===8?smooth(t,.14,.86):1;
+    const retract=a===1?smooth(t,0,.5):cut?1-smooth(t,.56,1):0;
+    const cannon=phase===2?change*(1-retract):phase===3?1-change:0;
+    const fury=phase===3?change:0;
+    const focus=a===3?smooth(t,0,.42):a===4?1:a===11||a===12?brace:0;
+    const kick=a===4||a===12?1-smooth(t):0,fall=dead?smooth(deadTime,0,1.05):0;
+    const settle=.53*stall+.26*brace+.29*rotor+.18*melee+.14*focus+(a===8?.35*sin(PI*t):0)+1.08*fall;
+    const walk=u.walk,land=u.landing||0;
+    const compression=.22*(u.crouch||0)+.29*land+.10*(u.boost||0);
+    const lift=.018*sin(2.98*time)+(walk?.lift??-.04*speed)-settle-compression;
+    const spinYaw=spin?turn*4*t:a===5?-.51*sin(PI*t):0;
+    const twist=spinYaw-.112*speed*sin(gait)*(1-rotor);
+    const sidle=walk?.shift||0;
+    out.legs=walk?.legs;out.spill=0;out.physical=null;
+    out.motor=boss&&!dead?u.bones:null;
+    out.hipY=out.motor?out.motor[0]:2.39+lift;
+    out.brace=brace;out.stall=stall;
+    out.roll=((walk?.roll||0)+stall*((u.broken&1)?.124:-.124))*(1-fall);
+    out.pitch=((walk?.pitch||0)+.197*stall+.095*brace+.11*land+.08*(u.crouch||0)-.063*(u.boost||0))*(1-fall);
+    out.gait=gait;
+    out.speed=speed;
+    out.yaw=yaw;
+    out.hit=hit;
+    out.spin=spin;
+    out.cut=cut;
+    out.melee=melee;
+    out.rotor=rotor;
+    out.swing=swing;
+    out.cannon=cannon;
+    out.fury=fury;
+    out.focus=focus;
+    out.kick=kick;
+    out.fall=fall;
+    out.lift=lift;
+    out.twist=twist;
+    out.sidle=sidle;
+    out.spinYaw=spinYaw;
+    return out;
+}
+function mechLeg(out,frame,i){
+  if(frame.physical){
+    const t=frame.physical,k=i<0?3:10;
+    const hip=t[k].elements,boot=t[k+2].elements;
+    out.hipX=hip[12];out.hipY=hip[13];out.hipZ=hip[14];
+    out.kneeX=hip[12]-hip[4]*1.15;out.kneeY=hip[13]-hip[5]*1.15;out.kneeZ=hip[14]-hip[6]*1.15;
+    out.ankleX=boot[12];out.ankleY=boot[13];out.ankleZ=boot[14];out.liftFoot=boot[13]-.356;
+    return out;
+  }
+  out.hipY=frame.hipY;out.hipZ=-.061;
+  if(frame.motor){
+    // Forward kinematics. Only solved motor angles go into the rig.
+    const a=frame.motor,j=i<0?6:9,q=a[j],k=a[j+1],roll=a[j+2];
+    const hipX=.759*i+frame.sidle,down=2.3*cos(.5*k)*cos(q),dz=2.3*cos(.5*k)*sin(q);
+    const bend=q+.5*k;
+    out.hipX=hipX;out.hipRoll=roll;out.hipAngle=-bend;out.hinge=.5*k;
+    out.kneeX=hipX+1.15*cos(bend)*sin(roll);
+    out.kneeY=frame.hipY-1.15*cos(bend)*cos(roll);
+    out.kneeZ=-.061+1.15*sin(bend);
+    out.ankleX=hipX+down*sin(roll);out.ankleY=frame.hipY-down*cos(roll);
+    out.ankleZ=-.061+dz;out.stride=max(-1,min(1,dz/.71));
+    out.liftFoot=out.ankleY-.356;out.load=frame.legs?.[i>0?1:0]?.load??0;
+    return out;
+  }
+  // Two rigid links, projected first into their swing plane, then
+  // rotated about the forward axis. Clamp unreachable goals, never bones.
+  const goal=frame.legs?.[i>0?1:0],hipX=i*.759+frame.sidle,hipY=frame.hipY;
+  const fold=frame.spill||0;
+  const dy=max(.03,hipY-.356-(1-fold)*max(0,(goal?.y??.356)-.356));
+  let dx=(goal?.x??i*.759)-hipX,dz=(goal?.z??(-.09+.099*i))+.061;
+  if(fold){
+    // Widen the landing stance, sliding the soles away from the fall.
+    dx+=(i*.28-.31*frame.tipX-dx)*fold;
+    dz+=(.38+.14*i-.11*frame.tipZ-dz)*fold;
+  }
+  const ratio=min(1,Math.sqrt(max(0,2.299**2-dy*dy))/max(.0001,hypot(dx,dz)));
+  dx*=ratio;dz*=ratio;
+  const hipRoll=atan2(dx,dy),down=hypot(dy,dx);
+  const hinge=Math.acos(min(1,hypot(down,dz)/2.30));
+  const hipAngle=-atan2(dz,down)-hinge;
+  out.hipX=hipX;out.hipRoll=hipRoll;
+  out.ankleX=hipX+dx;out.ankleY=hipY-dy;out.ankleZ=dz-.061;
+  out.kneeX=hipX+1.15*cos(hipAngle)*sin(hipRoll);
+  out.kneeY=hipY-1.15*cos(hipAngle)*cos(hipRoll);
+  out.kneeZ=-.061-1.15*sin(hipAngle);
+  out.load=goal?.load??1;out.stride=max(-1,min(1,dz/.71));out.liftFoot=out.ankleY-.356;
+  out.hipAngle=hipAngle;out.hinge=hinge;
+  return out;
+}
+
+// Render and collision both evaluate the same rig in actor-local metres.
+// Keep matrices on the caller's frame. All scratch space is reused.
+const M=T.Matrix4,V=T.Vector3,euler=new T.Euler(),rot=new M(),axis=new V(),before=new V(),aim=new V();
+const p=new V(),d=new V(),n=new V(),elbow=new V(),wrist=new V(),qa=new T.Quaternion();
+const armRig=()=>({upper:new M(),fore:new M(),shoulder:new M(),engine:new M()});
+function bone(out,parent,x,y,z,yaw=0,pitch=0,roll=0){
+  out.makeRotationFromEuler(euler.set(pitch,yaw,roll,'YXZ')).setPosition(x,y,z);
+  if(parent)out.premultiply(parent);
+  return out;
+}
+function turnLink(m,from,to,k){
+  // Blend bone directions, not Euler angles. The arm keeps its roll while
+  // reaching the support point, even when the elbow crosses vertical.
+  before.setFromMatrixColumn(m,2);
+  aim.subVectors(to,from).normalize().lerp(before,1-k).normalize();
+  qa.setFromUnitVectors(before,aim);
+  m.premultiply(rot.makeRotationFromQuaternion(qa)).setPosition(from);
+}
+// Solve the elbow in a plane biased towards the outside of each arm.
+// The pressure ram at the wrist takes up the final gap to the floor.
+function post(arm,i,fold,push,tipX,tipZ){
+  const {upper,fore}=arm;
+  p.setFromMatrixPosition(upper);
+  // Sweep the high arm over the breastplate on a sideways fall. Only
+  // the lower arm can reach the ground from this position.
+  const high=max(0,-i*tipX);
+  d.set((.52-.29*high)*i+.19*tipX,max(-1.78+.79*high,.53-p.y),.61+.28*tipZ+1.12*high);
+  d.clampLength(.32,2.035);
+  const reach=d.length(),a=(1.05**2-1.04**2+reach*reach)/(2*reach);
+  wrist.copy(p).add(d);d.multiplyScalar(1/reach);
+  n.set(i*(.86-.33*push),.87,-.57+.36*push+2.01*high);
+  n.addScaledVector(d,-n.dot(d)).normalize();
+  elbow.copy(p).addScaledVector(d,a).addScaledVector(n,Math.sqrt(max(0,1.05**2-a*a)));
+  turnLink(upper,p,elbow,fold);
+  p.set(0,0,1.05).applyMatrix4(upper);
+  turnLink(fore,p,wrist,fold);
+}
+// The root has a telescopic mast. The tilt integrator supplies the attitude
+// of the bearing housing, the spine motors move relative to it.
+function motorTorso(chest,u,a,angle,fold){
+  const tx=u.tipX||0,tz=u.tipZ??-1,offset=1.26*sin(angle*.74);
+  bone(chest,null,0,0,0,a[3],a[1],a[2]);
+  if(angle)chest.premultiply(rot.makeRotationAxis(axis.set(tz,0,-tx).normalize(),angle));
+  const m=chest.elements,h=Math.abs(m[1]),v=Math.abs(m[9]);
+  const stop=max(1.48,2.1*h+.72*v+.095,1.3*h+(tz<0?1.76:1.18)*v+.08);
+  const y=max(stop,a[0]+1.26*cos(angle*.74))+.105*(u.brace||0)*fold;
+  return chest.setPosition((u.walk?.shift||0)+tx*offset,y,tz*offset);
+}
+function mechRig(f,u,boss,dead=false,raw=false){
+  const {gait,speed,hit,melee,rotor,swing,cannon,fury,focus,kick,fall,lift,twist,sidle,brace:charge,stall}=f;
+  const a=dead?0:u.action,t=u.progress||0,shock=u.landing||0,boost=dead?0:u.boost||0;
+  const flight=smooth(u.airHeight||0,0,.54),flinch=dead?0:hit*sin(PI*hit)*1.61;
+  const wind=a===1||a===5?sin(PI*t):0,shift=a===8?sin(PI*t):0,loaded=melee+rotor;
+  const carry=f.carry=max(flight,smooth(speed,.04,.68),u.broken?.652:0,.51*charge)*(1-loaded)*(1-cannon)*(1-fall);
+  const angle=boss?min(1.45,max(0,u.tilt||0)):0,fold=f.spill=smooth(angle,.12,1.37);
+  const tipX=f.tipX=u.tipX||0,tipZ=f.tipZ=u.tipZ??-1,pressure=dead?0:u.brace||0;
+  const spring=a===16?smooth(t,.06,.98):a===17?1-smooth(t,0,.26):0;
+  const dive=a===17?smooth(t,.35,.95):a===18?1-smooth(t,0,.62):0;
+  // The host's gait already encodes acceleration and weight transfer.
+  // Counter-steer the optics and lag the heavier arms behind the chest.
+  const moving=boss&&!dead&&(!a||a===7)?(1-fold)*(1-flight):0;
+  const accel=moving*(u.walk?.pitch||0),bank=moving*(u.walk?.roll||0);
+  const pitch=f.pitch+.068*speed*(1-rotor)+.172*melee+.63*fall-.045*kick+.37*accel;
+  const roll=f.roll+.053*speed*sin(gait)*(1-rotor);
+  const chest=f.chest??=new M(),head=f.head??=new M(),arms=f.arms??=[armRig(),armRig()];
+  if(boss&&u.fallPose&&!raw){
+    const b=f.physical=u.fallPose;
+    chest.copy(b[0]);head.copy(b[2]);
+    f.hipY=b[1].elements[13];f.sidle=b[1].elements[12];
+    for(let n=0;n<2;n++){
+      const a=arms[n],j=6+7*n;
+      a.upper.copy(b[j]);a.fore.copy(b[j+1]);a.shoulder.copy(b[j+2]);a.engine.copy(b[j+3]);
+    }
+    f.spill=max(f.spill,u.topple===3?0:.58);
+    return f;
+  }
+  if(f.motor){
+    const a=f.motor;
+    motorTorso(chest,u,a,angle,fold);
+    bone(head,chest,0,1.175,.345,a[5],a[4],-.34*a[2]+.16*tipX*fold);
+    f.spinYaw=a[3];
+  }else{
+  bone(chest,null,0,0,0,twist*(1-fold),(pitch+.16*spring+.235*dive-.045*flinch)*(1-fold),roll*(1-fold));
+  if(angle)chest.premultiply(rot.makeRotationAxis(axis.set(tipZ,0,-tipX).normalize(),angle));
+  const offset=1.26*sin(angle*.74),x=sidle+tipX*offset,z=tipZ*offset;
+  let y=3.65+lift;
+  if(fold){
+    // When the near shoulder folds in, it becomes a roll bar. Keep
+    // both this and the rear heat exchangers just clear of the ground.
+    const m=chest.elements,h=Math.abs(m[1]),v=Math.abs(m[9]);
+    const rest=max(1.49,2.08*h+.72*v+.08,1.29*h+(tipZ<0?1.74:1.16)*v+.06);
+    y=max(rest,y+(rest-y)*fold)+.14*pressure*fold;
+    f.hipY=max(1.28,y-1.26*cos(angle*.74));
+  }
+  chest.setPosition(x,y,z);
+  bone(head,chest,0,1.175,.345,-.53*twist*(1-rotor)*(1-fold),
+    .098+.372*fall+.1*focus-.136*flinch-.12*boost+.12*shock-.17*dive-.19*tipZ*fold-.97*accel,
+    .095*flinch-.26*fall+.23*tipX*fold-.73*bank);
+  }
+  for(let i=-1;i<=1;i+=2){
+    const arm=arms[i<0?0:1],shoulder=i*(1.681-.54*fold);
+    const vane=.33*charge-.16*stall+(boss?.179+.412*fury:.542)+.218*wind+.342*shift+.265*fall;
+    const jet=max(boost,.688*flight);
+    bone(arm.engine,chest,i*(1.06-.18*fold),.412+.42*fold,-1.406+.69*fold,0,
+      (-.143-.143*cannon+.48*jet+.049*flinch-1.11*accel)*(1-fold)-tipZ*angle*.65*fold,
+      i*(jet*(.391+vane)-vane)*(1-fold)+tipX*angle*.65*fold-.84*bank);
+    bone(arm.shoulder,chest,shoulder,.327+.129*wind-.111*fall+.18*spring+.1*dive,0,0,
+      -.117*cannon-.151*flinch+.13*boost,-i*(.148+.21*rotor+.255*shift+.148*flight-.21*fall)*(1-fold));
+    if(f.motor){
+      // A three-axis shoulder gimbal keeps a world-down reference when
+      // the chassis tips. The socket still moves rigidly with the torso.
+      const m=f.motor,j=i<0?12:15;
+      p.set(shoulder,.212,0).applyMatrix4(chest);
+      bone(arm.upper,null,p.x,p.y,p.z,m[3]+m[j+2],PI*.5+m[j]+.5*m[j+1]);
+      bone(arm.fore,arm.upper,0,0,1.05,0,-m[j+1],i*(.18*carry+.12*flight));
+      continue;
+    }
+    const brace=.241*i*speed*sin(gait)*(1-flight)+.91*accel+i*.56*bank;
+    const spread=i*((.193+.418*flight+.354*shift+.453*fall)*(1-loaded)+(1.09-1.771*swing)*melee+PI*.5*rotor+.23*spring-.29*dive);
+    const down=(1.788+brace+.21*stall-.49*charge-.303*cannon-.24*flight-.183*flinch-.428*fall+.137*shock)*(1-loaded)
+        +(.051+.377*swing+i*.064*smooth(swing,.45,.9))*melee+(boss?.628:.149)*rotor-.251*wind+.62*spring-.85*dive;
+    bone(arm.upper,chest,shoulder,.212,0,spread,down);
+    bone(arm.fore,arm.upper,0,0,1.05,0,(-1.246-.274*cannon-.218*kick+.309*flight-.37*fall)*(1-loaded)-(.514+.147*flight)*carry+.57*dive-1.28*accel,
+        i*(.65*shift+.491*wind+.22*flight*(1-loaded)+.18*carry));
+    if(fold)post(arm,i,smooth(angle,.15,1.04),pressure,tipX,tipZ);
+  }
+  return f;
+}
+
+return {mechFrame,mechLeg,motorTorso,mechRig};
+})();
+
+// --- loadpoints.js ---
+const {ATLAS_LOAD_POINTS}=(()=>{
+// Generated by bake-fall47.mjs from the ATLAS castings. Millimetres.
+const ATLAS_LOAD_POINTS={"chest":[301,-980,430,485,-980,-267,-485,-980,267,485,-980,267,-301,-980,-430,-301,-980,430,-485,-980,-267,301,-980,-430,-376,-937,635,376,-937,635,217,-756,-1294,-217,-756,-1294,1056,-673,-1202,-1056,-673,-1202,974,-662,-1285,-974,-662,-1285,-776,-778,542,776,-778,542,-1056,-673,-678,1056,-673,-678,-286,-690,1040,286,-690,1040,-504,-645,985,504,-645,985,-1489,-85,673,1489,-85,673,-1383,-140,772,1383,-140,772,217,-525,1190,-217,-525,1190,1017,-564,-1336,-1017,-564,-1336,662,-507,985,-662,-507,985,1028,-486,-1368,-1028,-486,-1368,-1380,71,878,1170,123,1026,-1170,123,1026,525,-217,1190,1380,71,878,-525,-217,1190,-1490,120,777,1490,120,777,-503,-422,-1395,1243,145,-1319,-1243,145,-1319,503,-422,-1395,-14,-301,1243,-109,-281,1243,-265,-197,1243,-1145,158,-1410,1145,158,-1410,178,-217,1243,-1350,968,-1319,1350,968,-1319,1253,981,-1410,-1253,981,-1410,265,197,1243,525,217,1190,14,301,1243,-525,217,1190,-178,217,1243,1150,173,1030,109,281,1243,-1150,173,1030,635,1062,-1410,-1281,582,882,1281,582,882,-635,1062,-1410,1107,710,969,-1107,710,969,1211,757,898,-1211,757,898,-217,525,1190,217,525,1190,-1350,968,-741,1350,968,-741,-1217,775,794,1217,775,794,286,690,1040,-286,690,1040,-567,1205,-1094,567,1205,-1094,211,920,550,-211,920,550,-605,1199,-1008,605,1199,-1008,525,1210,-996,-525,1210,-996],"pelvis":[-462,-512,272,462,-512,272,-462,-512,508,462,-512,508,523,-495,545,523,-495,235,-523,-495,235,-523,-495,545,-911,-388,235,220,-360,-320,973,-371,272,-911,-388,545,911,-388,545,-973,-371,508,-220,-360,-320,911,-388,235,-973,-371,272,973,-371,508,-830,0,-313,830,0,-313,515,0,-505,-515,0,-505,224,-30,-540,-224,-30,-540,-527,-397,600,527,-397,600,878,-300,600,-878,-300,600,934,-285,578,-934,-285,578,449,-277,625,-449,-277,625,-835,-170,625,835,-170,625,244,465,-590,-244,465,-590,-244,655,-590,244,655,-590,-835,280,-279,-811,-83,625,835,280,-279,811,-83,625,-244,655,590,244,655,590,713,297,600,-713,297,600,769,313,578,-769,313,578,-835,280,279,835,280,279,-778,332,508,778,332,508,590,655,-244,-590,655,-244,590,655,244,-590,655,244],"face":[130,-460,355,130,-460,-135,-210,-460,262,210,-460,262,-130,-460,-135,-130,-460,355,210,-460,-42,-210,-460,-42,-333,-437,498,333,-437,498,-111,-441,512,111,-441,512,-147,-437,533,147,-437,533,-312,-430,536,149,-385,-480,333,-437,254,147,-408,665,-149,-385,-480,-147,-408,665,-333,-437,254,111,-404,685,312,-430,536,-360,-385,-269,-111,-404,685,360,-385,-269,603,-188,-86,-603,-188,-86,-603,-188,86,603,-188,86,-656,-126,0,656,-126,0,603,-66,-208,-603,-66,-208,656,-53,-127,-656,-53,-127,-450,-180,525,450,-180,525,-656,-53,127,656,-53,127,-577,65,-310,577,65,-310,576,229,605,-576,229,605,684,465,-402,-800,994,-543,800,994,-543,-505,211,663,505,211,663,805,994,-532,-805,994,-532,-805,994,-498,805,994,-498,329,280,-520,-211,520,-535,-179,297,681,-70,550,680,-451,417,663,70,550,680,451,417,663,522,435,605,-522,435,605,-70,668,655,70,668,655,800,994,-487,-800,994,-487,179,659,604,-179,659,604,-777,994,-498],"thigh":[166,-1126,283,166,-1126,-283,-269,-1126,175,269,-1126,175,-166,-1126,-283,-166,-1126,283,269,-1126,-175,-269,-1126,-175,-323,-960,-340,323,-960,-340,-341,-966,-281,341,-966,-281,306,-795,415,-306,-795,415,-233,-795,448,233,-795,448,263,-956,-353,-263,-956,-353,-507,-352,-242,507,-352,-242,507,-292,-346,-507,-292,-346,-507,-292,-138,507,-292,-138,236,-444,-430,-236,-444,-430,255,-480,479,-255,-480,479,415,-121,293,-415,-121,293,-255,-392,479,507,-174,-346,-507,-174,-346,255,-392,479,-415,121,293,415,121,293,507,-174,-138,-507,-174,-138,507,-114,-242,-507,-114,-242,415,293,121,-415,293,121,-415,121,-293,415,121,-293,415,293,-121,-415,293,-121,-233,-296,448,233,-296,448],"shin":[145,-1138,257,145,-1138,-257,-234,-1138,159,234,-1138,159,-145,-1138,-257,-145,-1138,257,234,-1138,-159,-234,-1138,-159,504,-968,-216,-504,-968,-216,292,-1078,-238,-292,-1078,-238,-504,-911,-314,504,-911,-314,-306,-885,337,306,-885,337,-504,-911,-118,4,-827,455,-4,-827,455,504,-911,-118,-258,-726,466,258,-726,466,-394,-326,429,253,-139,594,394,-326,429,-253,-139,594,181,-51,614,-181,-51,614,-394,235,534,394,235,534,491,-98,236,-491,-98,236,552,-36,63,-552,-36,63,-224,-324,-366,224,-324,-366,552,-72,0,-552,-36,-63,552,-36,-63,-300,225,587,300,225,587,-504,-799,-314,504,-799,-314,552,36,63,-181,13,614,-552,36,-63,552,36,-63,181,13,614,-552,36,63,552,72,0,-438,133,-320,438,133,-320,-552,72,0,491,98,-236,-491,98,-236,491,236,98,-491,236,-98,491,236,-98,-491,236,98,438,320,-133,-438,320,-133,-438,320,133,438,320,133],"boot":[437,-356,839,437,-356,-531,-437,-356,839,-437,-356,-531,472,-301,-234,-472,-301,-234,472,-301,264,308,-145,931,-472,-301,264,-308,-145,931,355,-52,916,-355,-52,916,-437,-221,-531,437,-221,-531,-437,-221,839,437,-221,839,-308,-72,931,-472,-67,-234,251,-51,-533,472,-67,-234,308,-72,931,-472,-67,264,472,-67,264,-251,-51,-533,-399,-39,864,399,-39,864,-391,209,87,391,209,87,-391,209,-87,391,209,-87,331,-51,-504,-331,-51,-504,361,140,-234,-361,140,-234,224,140,-370,-224,140,-370,-224,140,344,224,140,344],"arm":[277,-325,904,365,-325,361,-365,-325,829,365,-325,829,-277,-325,287,-277,-325,904,-365,-325,361,277,-325,287,-420,-304,1176,420,-304,1176,350,-259,58,-350,-259,58,420,-304,924,-98,-236,2,-420,-304,924,98,-236,2,-420,-126,1354,420,-126,1354,-484,-199,1132,484,-199,1132,484,-199,968,-484,-199,968,395,-180,61,-395,-180,61,-484,-82,1249,484,-82,1249,-236,-98,2,236,-98,2,-484,-82,851,484,-82,851,-236,98,2,-420,126,1354,420,126,1354,-484,82,1249,484,82,1249,-484,82,851,236,98,2,484,82,851,484,199,1132,-484,199,1132,-98,236,2,484,199,968,-484,199,968,98,236,2,365,325,361,-365,325,361,-420,304,1176,420,304,1176,420,304,924,-420,304,924,-285,393,328,285,393,328,217,393,257,-217,393,257,285,393,772,-285,393,772,-217,393,842,217,393,842],"gauntlet":[268,-390,170,-268,-390,170,-210,-326,710,210,-326,710,-271,-295,872,271,-295,872,342,-299,749,-342,-299,749,107,-258,1002,-107,-258,1002,-177,-250,-210,177,-250,-210,436,-220,78,-436,-220,78,-433,-242,170,433,-242,170,342,-243,847,285,-155,-210,-285,-155,-210,-342,-243,847,258,-107,1002,-258,-107,1002,-78,-188,1034,78,-188,1034,188,-78,1034,58,-100,1060,-188,-78,1034,-58,-100,1060,115,0,1060,-115,0,1060,-285,155,-210,-258,107,1002,436,220,78,-436,220,78,188,78,1034,285,155,-210,-342,-130,847,342,-130,847,258,107,1002,-188,78,1034,-433,242,170,433,242,170,-58,100,1060,58,100,1060,-177,250,-210,177,250,-210,-358,220,630,358,220,630,-315,181,820,315,181,820,-78,188,1034,78,188,1034,107,258,1002,-107,258,1002,-237,404,506,237,404,506,195,292,820,-195,292,820,237,440,166,-237,440,166,237,440,232,-237,440,232],"shoulder":[-615,-446,-185,615,-446,-185,-615,-446,185,615,-446,185,366,-310,560,366,-310,-560,-366,-310,560,-366,-310,-560,-629,-43,746,629,-43,746,628,2,-762,-628,2,-762,408,-52,805,-408,-52,805,-446,-80,-750,446,-80,-750,810,-192,190,-810,-192,190,810,-192,-90,-810,-192,-90,720,-80,-465,-720,-80,-465,-902,-15,50,902,-15,50,853,-104,154,-853,-104,154,-932,56,50,932,56,50,38,72,858,853,-104,-54,-853,-104,-54,-810,7,389,810,7,389,932,101,-29,902,66,-91,932,101,129,-902,66,191,-932,101,-29,-38,72,858,902,66,191,-932,101,129,-902,66,-91,-507,-43,780,423,230,858,-423,230,858,-610,581,-854,610,581,-854,481,540,-850,-853,43,301,-775,540,-557,853,43,301,775,540,-557,-629,54,746,-810,287,389,932,192,129,-932,192,-29,629,54,746,932,192,-29,-932,192,129,932,238,50,853,251,301,-382,330,858,-853,251,301,-932,238,50,382,330,858,810,287,389,-629,414,696,629,414,696,-775,540,397,775,540,397,-408,426,805,408,426,805,-902,309,50,902,309,50,-369,820,-745,369,820,-745,-810,486,190,810,486,190,-810,486,-90,810,486,-90,-481,540,690,481,540,690,329,900,-695,595,820,-519,-595,820,-519,595,820,219,-329,900,-695,-595,820,219,530,900,155,-530,900,-495,530,900,-495,-530,900,155,369,820,445,-369,820,445,329,900,355,-329,900,355,-292,928,186,292,928,186,-292,928,-462,292,928,-462,-174,928,-462],"stack":[90,-1107,217,90,-1107,-217,-217,-1107,90,217,-1107,90,-90,-1107,-217,-90,-1107,217,217,-1107,-90,-217,-1107,-90,-187,-1064,451,451,-1064,-187,-451,-1064,-187,187,-1064,451,187,-1064,-451,-451,-1064,187,451,-1064,187,-187,-1064,-451,-474,-987,-196,196,-987,474,196,-987,-474,-474,-987,196,474,-987,196,-196,-987,-474,-196,-987,474,474,-987,-196,407,-147,436,-407,-147,436,340,1043,-668,-340,1043,-668,-501,-32,136,501,-32,136,501,-32,24,-501,-32,24,-407,147,436,407,147,436,501,32,136,-501,32,24,501,32,24,-501,32,136,501,64,80,-54,623,446,-501,64,80,54,623,446,-106,1957,-652,106,1957,-652,340,1144,-453,-340,1144,-453,52,2074,-636,-52,2074,-636,239,1620,-122,-239,1620,-122,-171,1957,-563,171,1957,-563,146,1814,83,-171,1957,-273,171,1957,-273,-146,1814,83,54,1735,152,-54,1735,152,-83,2074,-573,83,2074,-573,83,2074,-365,-83,2074,-365,-52,2074,-302,52,2074,-302],"reactor":[-47,-555,-25,47,-555,-25,-47,-555,141,47,-555,141,359,-426,141,-359,-426,141,359,-426,-25,-359,-426,-25,426,-359,141,-426,-359,141,-426,-359,-25,426,-359,-25,555,-47,141,-555,-47,141,-555,-47,-25,555,-47,-25,-175,-422,-43,175,-422,-43,-422,-175,-43,422,-175,-43,-555,47,-25,-555,47,141,555,47,-25,555,47,141,422,175,-43,-422,175,-43,-47,555,141,426,359,141,-175,422,-43,-359,426,141,-426,359,141,47,555,141,175,422,-43,359,426,141,-426,359,-25,426,359,-25,-359,426,-25,359,426,-25,47,555,-25,-47,555,-25],"barrel":[257,-621,2032,-257,-621,2128,257,-621,2128,-257,-621,2032,36,-564,833,-36,-564,833,-62,-589,2437,62,-589,2437,-186,-450,45,186,-450,45,248,-599,1752,-248,-599,1752,-479,-348,2437,479,-348,2437,471,-313,833,-471,-313,833,621,-257,2128,-621,-257,2128,621,-257,2032,-621,-257,2032,-450,-186,45,450,-186,45,507,-252,833,-507,-252,833,-541,-241,2437,541,-241,2437,-599,-248,1752,599,-248,1752,-450,186,45,-541,241,2437,450,186,45,541,241,2437,621,257,2032,-621,257,2128,621,257,2128,-621,257,2032,-62,589,2437,479,348,2437,-186,450,45,-479,348,2437,62,589,2437,186,450,45,-599,248,1752,599,248,1752,-507,252,833,507,252,833,471,313,833,-471,313,833,257,621,2128,-257,621,2128,257,621,2032,-257,621,2032,-248,599,1752,248,599,1752,-36,564,833,36,564,833]};
+
+return {ATLAS_LOAD_POINTS};
+})();
+
+// --- fallrig.js ---
+const {impactRig,stepFall,writeFall,validFall,readFall}=(()=>{
+
+
+
+
+// ATLAS only. Metres, seconds, tonnes. A single welded hull carries the
+// pelvis, optics, thrusters and shoulder plates. The eight links carry
+// their own linear and angular momentum. No frame index or random roll.
+const V=T.Vector3,Q=T.Quaternion,M=T.Matrix4;
+const {min,max,sin,cos,hypot,abs,atan2}=Math;
+const clamp=(x,a,b)=>min(b,max(a,x));
+const X=new V(1,0,0),Y=new V(0,1,0),Z=new V(0,0,1),axes=[X,Y,Z];
+const m=new M(),base=new M(),tmp=new M(),e=new T.Euler(),vec=new V(),v2=new V();
+const rot=new Q(),delta=new Q(),from=new Q(),to=new Q(),frame={},leg={};
+const H=1/120,iterations=9;
+const limb=['thigh','shin','boot','arm','gauntlet','shoulder','stack'];
+const shapes=['chest','pelvis','face',...limb,...limb].map(k=>ATLAS_LOAD_POINTS[k]);
+// Broken knee bearing and the central reactor are mounted beyond the
+// casting itself. Include their end caps in the floor contact envelope.
+for(const j of [3,10]){
+  shapes[j]=shapes[j].slice();
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    shapes[j].push(239*cos(a),-1258,239*sin(a));
+  }
+}
+shapes[0]=[...shapes[0],0,0,1320];
+for(let i=0;i<16;i++){
+  const a=i*Math.PI/8;
+  shapes[0].push(592*cos(a),592*sin(a),1320);
+}
+const contactPoint={old:new V()};
+const layout=()=>Array.from({length:17},()=>new M());
+function root(u){
+  return base.makeRotationY(u.yaw).setPosition(u.x,u.y-3.65,u.z);
+}
+// Same castings as the regular motor rig. Capture the live stride, body
+// twist and weapon swing *before* the pilot releases the controls.
+function capture(u,out){
+  const f=mechRig(mechFrame(frame,u,true,0),u,true,false,true);
+  out[0].copy(f.chest);out[2].copy(f.head);
+  out[1].makeRotationFromEuler(e.set(.04*(u.landing||0)+.57*f.spill*f.tipZ,
+    -.07*f.speed*sin(f.gait),0,'YXZ')).setPosition(f.sidle,f.hipY,0);
+  for(let n=0;n<2;n++){
+    const i=2*n-1,k=3+7*n,a=f.arms[n],b=mechLeg(leg,f,i);
+    out[k].makeRotationFromEuler(e.set(b.hipAngle,0,b.hipRoll,'ZXY')).setPosition(b.hipX,f.hipY,-.061);
+    out[k+1].makeRotationX(2*b.hinge).setPosition(0,-1.15,0).premultiply(out[k]);
+    const free=clamp((b.liftFoot-.045)/.435,0,1),w=free*free*(3-2*free)*(1-b.load*.4);
+    out[k+2].makeRotationFromEuler(e.set((u.bones?.[18+n]||0)*w,i*.127,i*w*.035,'YXZ'))
+      .setPosition(b.ankleX,b.ankleY,b.ankleZ);
+    out[k+3].copy(a.upper);out[k+4].copy(a.fore);
+    out[k+5].copy(a.shoulder);out[k+6].copy(a.engine);
+  }
+  return out;
+}
+function body(r,keys,mass,radius,x,y,z){
+  const a=r.start[keys[0]],p=new V(x,y,z).applyMatrix4(a);
+  const links=keys.map(j=>({j,offset:r.start[j].clone().setPosition(vec.setFromMatrixPosition(r.start[j]).sub(p))}));
+  // Isotropic radius of gyration. The projected weight of a contact
+  // includes |r cross n| squared, so an off-centre hit really turns it.
+  const b={p,q:new Q(),v:r.velocity.clone(),w:new V(),prev:p.clone(),last:new Q(),links,
+    mass,im:1/mass,ii:1/(mass*radius*radius),probes:[],off:false,loose:false};
+  // Bake the convex support samples into body space once per release.
+  b.samples=[];
+  for(const l of links){
+    const a=shapes[l.j];
+    for(let i=0;i<a.length;i+=3){
+      vec.set(a[i]*.001,a[i+1]*.001,a[i+2]*.001).applyMatrix4(l.offset);
+      b.samples.push(vec.x,vec.y,vec.z);
+    }
+  }
+  r.bodies.push(b);return b;
+}
+function ball(r,b,id,x,y,z,rad){
+  b.probes.push({p:new V(x,y,z).applyMatrix4(r.start[id]).sub(b.p),rad,old:new V()});
+}
+function joint(r,a,b,id,stiffness,limit,hinge=false){
+  const at=new V().setFromMatrixPosition(r.start[id]);
+  const j={a,b,A:at.clone().sub(a.p),B:at.sub(b.p),stiffness,limit,
+    axis:hinge?new V().setFromMatrixColumn(r.start[id],0):null};
+  r.joints.push(j);return j;
+}
+function build(u){
+  const pose=u.fallPose?u.fallPose.map(a=>a.clone()):capture(u,layout()),origin=root(u);
+  const r={start:pose.map(t=>t.clone().premultiply(origin)),pose,goals:layout(),
+    bodies:[],joints:[],sides:[],velocity:new V(u.vx||0,u.vy||0,u.vz||0),
+    debt:0,age:0,contact:0,rest:0,gravity:18.5,broken:u.severed||0,loose:0};
+  const hull=r.core=body(r,[0,1,2,8,9,15,16],5.8,1.51,0,-.31,-.17);
+  ball(r,hull,0,0,0,.49,.87);
+  ball(r,hull,2,0,.02,.22,.71);
+  for(let n=0;n<2;n++){
+    const k=3+n*7,i=2*n-1;
+    ball(r,hull,1,i*.48,0,0,.58);
+    ball(r,hull,0,i*.73,.03,-.28,.88);
+    ball(r,hull,k+5,i*.17,.32,0,.84);
+    ball(r,hull,k+5,i*.38,.72,-.16,.52);
+    ball(r,hull,k+6,0,-.78,0,.55);
+    ball(r,hull,k+6,0,.57,-.09,.55);
+    ball(r,hull,k+6,0,1.86,-.38,.36);
+    const thigh=body(r,[k],.73,.46,0,-.54,0),shin=body(r,[k+1,k+2],.91,.63,0,-.79,.05);
+    const upper=body(r,[k+3],.48,.44,0,0,.53),fore=body(r,[k+4],.63,.43,0,0,.45);
+    ball(r,thigh,k,0,-.37,0,.49);ball(r,thigh,k,0,-1,0,.32);
+    ball(r,shin,k+1,0,-.05,.08,.51);ball(r,shin,k+1,0,-.61,0,.43);
+    for(const x of [-.26,.26])for(const z of [-.34,.69])ball(r,shin,k+2,x,-.177,z,.179);
+    ball(r,upper,k+3,0,0,.94,.46);
+    ball(r,fore,k+4,0,0,.31,.48);ball(r,fore,k+4,0,0,.84,.32);
+    const hip=joint(r,hull,thigh,k,.074,.8),knee=joint(r,thigh,shin,k+1,.067,.78,true);
+    joint(r,hull,upper,k+3,.002,1.72);joint(r,upper,fore,k+4,.004,1.19,true);
+    if(r.broken&(1<<n)){shin.off=true;hip.stiffness=.001;hip.limit=2}
+    r.sides.push({hip,knee,upper,fore,thigh,shin});
+    // Angular velocity of the driven joints at the instant of release.
+    const motor=u.actuators;
+    if(motor){
+      const l=motor.legs[n].chain,a=motor.arms[n].chain;
+      thigh.w.copy(knee.axis).multiplyScalar(clamp(-l.v-.5*l.w,-4,4));
+      shin.w.copy(knee.axis).multiplyScalar(clamp(-l.v+.5*l.w,-4,4));
+      const axis=vec.setFromMatrixColumn(r.start[k+3],0);
+      upper.w.copy(axis).multiplyScalar(clamp(a.v+.5*a.w,-6,6));
+      fore.w.copy(axis).multiplyScalar(clamp(a.v-.5*a.w,-6,6));
+      // The supporting boot has almost no horizontal speed.
+      if(u.walk.legs[n].load>.12)shin.v.multiplyScalar(.1);
+    }
+  }
+  const spin=clamp(u.actuators?.axes[2].v||0,-2.8,2.8);
+  hull.w.y=spin*.63;
+  for(const a of r.sides)for(const l of [a.upper,a.fore])
+    l.v.addScaledVector(vec.subVectors(l.p,hull.p).cross(Y),-spin);
+  return r;
+}
+function kick(b,at,direction,impulse){
+  const linear=vec.copy(direction).multiplyScalar(impulse);
+  b.v.addScaledVector(linear,b.im);
+  b.w.addScaledVector(v2.subVectors(at,b.p).cross(linear),b.ii);
+  b.v.clampLength(0,15);b.w.clampLength(0,13);
+}
+function applyHit(u,r,h){
+  const {at,direction,index,power}=h;
+  const n=index>=7?1:0,s=r.sides[n],part=index>=2&&index<=11?(index-2)%5:-1;
+  const b=part===0?s.thigh:part===1||part===2?s.shin:part===4?s.fore:r.core;
+  const newly=u.broken&~r.broken;
+  for(let j=0;j<2;j++)if(newly&(1<<j)){
+    const a=r.sides[j];
+    a.shin.loose=true;a.hip.stiffness=.001;a.hip.limit=2.2;
+    r.loose|=1<<j;r.broken|=1<<j;
+    // The broken coupling releases stored spring pressure. The opposite
+    // impulses separate the pieces without launching the entire chassis.
+    const normal=new V((2*j-1)*.84,-.09,.36).applyAxisAngle(Y,u.yaw);
+    const centre=new V().copy(a.knee.A).applyQuaternion(a.thigh.q).add(a.thigh.p);
+    kick(a.shin,centre,normal,1.45);kick(a.thigh,centre,normal,-1.45);
+  }
+  u.severed=r.broken;u.debris=r.loose;
+  if(newly){
+    kick(b,at,direction,min(3.2,power*2.1));
+  }else if(!b.off&&!b.loose){
+    const scale=h.start?1:.13;
+    if(b!==r.core)kick(b,at,direction,min(3.8,2.3*power)*scale);
+    kick(r.core,at,direction,min(61,power*49)*scale);
+  }
+}
+// Queue locked aerial attacks until touchdown. The second actual break
+// releases its own constraint even during the normal anti-stunlock window.
+function impactRig(u,index,at,dir,power,broken,start){
+  if(!u.bones||!u.walk||(!start&&!broken&&!u._fall))return;
+  const h={at:new V().fromArray(at),direction:new V(dir.x,dir.y||0,dir.z).normalize(),index,
+    power:clamp(power,0,1.6),start};
+  if(u.jumpStage&&u.hp){
+    h.at.sub(u);u._landingHit=h;u._right.pending=true;return;
+  }
+  if(!u._fall||u.topple===3){
+    if(!start&&!broken)return;
+    const r=build(u);
+    u._fall=r;u.fallPose=r.pose;u.debris=0;u.scrap=1;u._kickX=u._kickZ=0;
+    u.brace=u.thrust=0;
+  }
+  if(start||broken){
+    u.topple=1;u._fall.rest=u._fall.contact=0;
+    Object.assign(u._right,{lock:0,pending:false,load:0,rate:0,brake:0,disturbance:0});
+  }
+  applyHit(u,u._fall,h);
+  if(!u.hp){
+    // Once power is lost all load-bearing valves open. Even the last
+    // lethal hit can detach a knee. A defeated hull never tries to rise.
+    for(const j of u._fall.joints){j.stiffness=.0004;j.limit=1.84}
+    u._landingHit=null;u.action=u.progress=u.jumpStage=u.airHeight=u.vy=u.boost=0;
+    u.brace=u.thrust=0;
+  }
+}
+
+// Projected rigid-body dynamics. A point constraint divides the positional
+// correction between translation and rotation by inverse mass and inertia.
+const ra=new V(),rb=new V(),gap=new V(),pa=new V(),pb=new V(),axis=new V(),spin=new V();
+const normal=new V(),tangent=new V(),movement=new V();
+function rotate(b,v,k){
+  if(!k)return;
+  delta.set(v.x*k*.5,v.y*k*.5,v.z*k*.5,1).normalize();
+  b.q.premultiply(delta).normalize();
+}
+function weight(b,r,n){
+  const d=r.dot(n);
+  return b.im+b.ii*max(0,r.lengthSq()-d*d);
+}
+function shift(b,r,n,j){
+  b.p.addScaledVector(n,j*b.im);
+  rotate(b,spin.crossVectors(r,n),j*b.ii);
+}
+function connect(j){
+  const {a,b,A,B,axis:hinge}=j;
+  if(b.loose||b.off)return;
+  // Passive hydraulic resistance about the angle at failure, independent
+  // of absolute attitude. Equal and opposite torques on each side.
+  rot.copy(a.q).invert();rot.premultiply(b.q);
+  axis.set(rot.x,rot.y,rot.z).multiplyScalar(rot.w<0?-2:2);
+  const len=axis.length(),sum=a.ii+b.ii;
+  let k=j.stiffness;
+  if(len>j.limit)k+=.46*(len-j.limit)/len;
+  if(hinge){
+    vec.copy(hinge).applyQuaternion(a.q);
+    const twist=vec.dot(axis);
+    axis.multiplyScalar(.55).addScaledVector(vec,(k-.55)*twist);
+  }else axis.multiplyScalar(k);
+  rotate(a,axis,a.ii/sum);rotate(b,axis,-b.ii/sum);
+  ra.copy(A).applyQuaternion(a.q);rb.copy(B).applyQuaternion(b.q);
+  gap.subVectors(a.p,b.p).add(ra).sub(rb);
+  for(const n of axes){
+    const f=gap.dot(n)/(weight(a,ra,n)+weight(b,rb,n));
+    shift(a,ra,n,-f*.85);shift(b,rb,n,f*.85);
+  }
+}
+function push(b,probe,n,depth){
+  const f=depth/weight(b,ra,n);
+  shift(b,ra,n,f);
+  // Coulomb-limited static/kinetic friction acts at the contact point,
+  // including rotation. A foot can stick, slide, pivot or lose contact.
+  movement.subVectors(pa,probe.old);
+  tangent.copy(movement).addScaledVector(n,-movement.dot(n));
+  const d=tangent.length();
+  if(d>.000001){
+    tangent.multiplyScalar(1/d);
+    shift(b,ra,tangent,-min(.84*f,d/weight(b,ra,tangent)));
+  }
+  if(n.y>.4)b.ground=true;
+  b.touch=true;
+}
+function collide(b,probe,boxes){
+  const r=probe.rad;
+  ra.copy(probe.p).applyQuaternion(b.q);pa.copy(b.p).add(ra);
+  // The actual casting support points solve the floor separately.
+  for(const a of boxes){
+    if(pa.x+r<a.x0||pa.x-r>a.x1||pa.y+r<a.y0||pa.y-r>a.y1||pa.z+r<a.z0||pa.z-r>a.z1)continue;
+    pb.set(clamp(pa.x,a.x0,a.x1),clamp(pa.y,a.y0,a.y1),clamp(pa.z,a.z0,a.z1));
+    normal.subVectors(pa,pb);
+    const d=normal.length();
+    if(d>=r)continue;
+    if(d>.00001)normal.multiplyScalar(1/d);
+    else{
+      const dx=min(pa.x-a.x0,a.x1-pa.x),dy=min(pa.y-a.y0,a.y1-pa.y),dz=min(pa.z-a.z0,a.z1-pa.z);
+      const e=min(dx,dy,dz);
+      normal.set(0,0,0);
+      if(e===dx)normal.x=pa.x<(a.x0+a.x1)*.5?-1:1;
+      else if(e===dy)normal.y=pa.y<(a.y0+a.y1)*.5?-1:1;
+      else normal.z=pa.z<(a.z0+a.z1)*.5?-1:1;
+    }
+    push(b,probe,normal,min(.045,r-d));
+  }
+}
+function floorPlane(b){
+  const t=m.makeRotationFromQuaternion(b.q).elements,s=b.samples;
+  let gap=b.p.y-.008,deep=0,j=-1;
+  for(let i=0;i<s.length;i+=3){
+    const y=gap+s[i]*t[1]+s[i+1]*t[5]+s[i+2]*t[9];
+    if(y<deep){deep=y;j=i}
+  }
+  if(j<0)return;
+  ra.fromArray(s,j);
+  contactPoint.old.copy(ra).applyQuaternion(b.last).add(b.prev);
+  ra.applyQuaternion(b.q);pa.copy(ra).add(b.p);
+  push(b,contactPoint,Y,-deep);
+}
+function solve(r){
+  for(const b of r.bodies)if(!b.off){
+    b.prev.copy(b.p);b.last.copy(b.q);b.touch=b.ground=false;
+    for(const t of b.probes)t.old.copy(t.p).applyQuaternion(b.q).add(b.p);
+    b.v.y-=r.gravity*H;
+    b.p.addScaledVector(b.v,H);rotate(b,b.w,H);
+  }
+  for(let i=0;i<iterations;i++){
+    for(let j=0;j<r.joints.length;j++)connect(r.joints[i%2?r.joints.length-1-j:j]);
+    for(const b of r.bodies)if(!b.off){
+      for(const t of b.probes)collide(b,t,r.boxes);
+      floorPlane(b);
+    }
+  }
+  let energy=0;
+  for(const b of r.bodies)if(!b.off){
+    b.v.subVectors(b.p,b.prev).multiplyScalar(.999/H).clampLength(0,16);
+    rot.copy(b.last).invert().premultiply(b.q);
+    b.w.set(rot.x,rot.y,rot.z).multiplyScalar((rot.w<0?-2:2)*(b.touch?.965:.994)/H).clampLength(0,14);
+    if(!b.loose)energy+=b.mass*b.v.lengthSq()+b.w.lengthSq()/b.ii;
+  }
+  r.energy=.5*energy;
+}
+
+// Keep the navigation anchor near the real pelvis, but never let recovery
+// plant the upright actor inside a column. The rigid bodies are free in
+// world space, independently of this anchor.
+function anchor(u,r,arena){
+  const p=pa;
+  p.setFromMatrixPosition(r.core.links[1].offset).applyQuaternion(r.core.q).add(r.core.p);
+  function open(x,z){
+    for(const a of r.boxes)if(x>a.x0-1.65&&x<a.x1+1.65&&z>a.z0-1.65&&z<a.z1+1.65&&a.y0<5.7&&a.y1>.35)return false;
+    return true;
+  }
+  const x=clamp(p.x,-21.7,21.7),z=clamp(p.z,-19.85,19.85);
+  if(open(x,u.z))u.x=x;
+  if(open(u.x,z))u.z=z;
+  u.y=3.65+(arena.floor?.(u.x,u.z)||0);
+}
+function measure(u,r){
+  const up=vec.copy(Y).applyQuaternion(r.core.q);
+  const a=sin(u.yaw),c=cos(u.yaw),d=hypot(up.x,up.z);
+  // Only the old neural controller's input has an angular bound.
+  // Orientation of the castings is always the full quaternion.
+  const tilt=atan2(d,up.y);
+  if(d>.003){u.tipX=(c*up.x-a*up.z)/d;u.tipZ=(a*up.x+c*up.z)/d}
+  u.tilt=min(1.42,tilt);
+  const contact=r.core.touch||r.sides.some(s=>s.fore.ground||s.upper.ground);
+  const support=r.sides.some(s=>!s.shin.off&&!s.shin.loose&&s.shin.ground);
+  // A dangling arm can carry kinetic energy long after a wall or a
+  // planted boot has stabilised the hull. Test its own momentum as well.
+  const steady=r.core.v.lengthSq()+1.5*r.core.w.lengthSq()<.115;
+  const resting=(r.core.p.y<2.8||support||r.core.touch)&&
+    (r.energy<.52||steady&&(r.core.touch||support));
+  r.rest=resting?r.rest+H:0;
+  if(u.topple===1&&r.rest>.31&&r.core.p.y>2.8){
+    // If the centre of mass actually stayed above a planted boot, ATLAS
+    // caught the hit. Give control back without inventing a ground impact.
+    u.topple=3;r.effort=0;r.rise=max(.18,u.tilt);
+    u._right.rate=u._right.delay=u._right.brake=0;return;
+  }
+  if(u.topple===1&&(r.core.ground||contact&&tilt>.86||r.rest>.18&&r.core.p.y<=2.8)){
+    u.topple=2;r.contact=0;
+  }
+  if(u.topple===2){
+    r.contact+=H;
+    // Keep rolling under gravity until the impact has dissipated. The
+    // hydraulic controller can also catch a continuously sliding hull.
+    if(r.contact>.47&&(r.rest>.13||r.energy<2.4||r.contact>1.32)){
+      u.topple=3;r.effort=0;r.rise=max(.18,u.tilt);
+      u._right.rate=0;u._right.delay=0;u._right.brake=0;
+    }
+  }
+}
+function matrices(u,r){
+  const inverse=root(u).invert();
+  for(const b of r.bodies)if(!b.off){
+    m.makeRotationFromQuaternion(b.q).setPosition(b.p).premultiply(inverse);
+    for(const l of b.links)r.pose[l.j].multiplyMatrices(m,l.offset);
+  }
+  // Positional iterations have finite tolerance. Remove the residual at
+  // the sockets so the visual and damage chains have exact lengths.
+  for(let i=0;i<2;i++){
+    const j=3+7*i,p=r.pose;
+    if(!(r.broken&(1<<i))){
+      const offset=vec.set(0,-1.15,0).applyMatrix4(p[j]).sub(v2.setFromMatrixPosition(p[j+1]));
+      for(let k=j+1;k<=j+2;k++)p[k].setPosition(v2.setFromMatrixPosition(p[k]).add(offset));
+    }
+    p[j+4].setPosition(vec.set(0,0,1.05).applyMatrix4(p[j+3]));
+  }
+  u.fallPose=r.pose;u.debris=r.loose;
+}
+function clearGround(r){
+  // Margins cover quantisation and socket projection at high impact speed.
+  let lift=0;
+  for(const b of r.bodies)if(!b.off&&!b.loose)for(const {j} of b.links){
+    const t=r.pose[j].elements,a=shapes[j];
+    for(let i=0;i<a.length;i+=3){
+      const y=t[13]+.001*(t[1]*a[i]+t[5]*a[i+1]+t[9]*a[i+2]);
+      lift=max(lift,.004-y);
+    }
+  }
+  if(lift>0)for(const b of r.bodies)if(!b.off&&!b.loose)
+    for(const {j} of b.links)r.pose[j].elements[13]+=lift;
+}
+// Couple back to the running servos in rotation space. Rebuild the
+// sockets so a wrist or knee cannot travel on a chord through its parent.
+function resume(u,r){
+  const goal=capture(u,r.goals),out=r.pose;
+  const w=clamp(max(r.effort,(r.rise-u.tilt)/max(.001,r.rise-.046)),0,1);
+  function motor(j,parent=-1){
+    const t=out[j],g=goal[j];
+    from.setFromRotationMatrix(t);to.setFromRotationMatrix(g);
+    if(parent<0)vec.setFromMatrixPosition(t).lerp(v2.setFromMatrixPosition(g),w);
+    else{
+      const a=r.restPose;
+      vec.setFromMatrixPosition(a[j]).applyMatrix4(tmp.copy(a[parent]).invert());
+      v2.setFromMatrixPosition(g).applyMatrix4(tmp.copy(goal[parent]).invert());
+      vec.lerp(v2,w).applyMatrix4(out[parent]);
+    }
+    t.makeRotationFromQuaternion(from.slerp(to,w)).setPosition(vec);
+  }
+  motor(0);motor(1,0);motor(2,0);
+  for(let n=0;n<2;n++){
+    const k=3+n*7;
+    motor(k,1);
+    if(!(r.broken&(1<<n))){motor(k+1,k);motor(k+2,k+1)}
+    motor(k+3,0);motor(k+4,k+3);motor(k+5,0);motor(k+6,0);
+  }
+  clearGround(r);
+  u.scrap=1-clamp((w-.15)/.8,0,1);
+}
+function stepFall(u,dt,arena){
+  const h=u._landingHit;
+  if(h&&!u.jumpStage){
+    u._landingHit=null;
+    impactRig(u,h.index,h.at.add(u).toArray(),h.direction,h.power,u.broken&~u.severed,true);
+  }
+  const r=u._fall;
+  if(!r){stepRighting(u,dt);return}
+  r.boxes??=(arena.boxes||[]).filter(a=>!a.forge&&a.y1>.03&&a.y0<9&&a.z0<22.5&&a.z1>-23);
+  if(u.topple===3){
+    stepRighting(u,dt);
+    r.effort=min(1,r.effort+dt*(.31*u.thrust+.36*u.brace));
+    if(!u.topple){u._fall=u.fallPose=null;u.debris=0;u.scrap=0;return}
+    matrices(u,r);resume(u,r);return;
+  }
+  r.debt+=min(.25,dt);
+  while(r.debt>=H-1e-10&&u.topple!==3){
+    r.debt-=H;r.age+=H;
+    solve(r);
+    if(u.hp)measure(u,r);
+    else if(r.core.ground)u.topple=2;
+  }
+  anchor(u,r,arena);
+  matrices(u,r);clearGround(r);u.scrap=1;
+  if(u.topple===3){
+    r.restPose=r.pose.map(t=>t.clone());
+    // Even a nearly upright hull may have folded knees to retract.
+    r.rise=u.tilt=max(.36,u.tilt);
+  }
+}
+
+// Send a compact host pose only while the link solver owns the skeleton.
+// 1/500 m offsets, signed quaternion components. Never relay forces or AI.
+function writeFall(u,a){
+  if(!u.fallPose){if(u.severed)a.push(u.severed);return a}
+  a.push(u.severed||0,u.debris||0,Math.round((u.scrap??1)*255));
+  for(const t of u.fallPose){
+    const f=t.elements;
+    rot.setFromRotationMatrix(t);
+    for(let i=12;i<=14;i++)a.push(Math.round(clamp(f[i],-19,19)*500));
+    for(const v of [rot.x,rot.y,rot.z,rot.w])a.push(Math.round(v*8000));
+  }
+  return a;
+}
+function validFall(a){
+  if(a.length===56)return true;
+  const mask=+!a[8]+2*(!a[9]);
+  if(a.length===57)return a[56]>0&&(a[56]&mask)===a[56]&&(a[56]===mask||!!a[10]);
+  if(a[56]!==mask)return false;
+  if(a.length!==178||!a[30]||a[57]<0||(a[57]&mask)!==a[57]||a[58]<0||a[58]>255)return false;
+  for(let j=59;j<178;j+=7){
+    const d=hypot(a[j+3],a[j+4],a[j+5],a[j+6]);
+    if(abs(d-8000)>1.1||abs(a[j+1])>5400||hypot(a[j],a[j+2])>9800)return false;
+  }
+  return true;
+}
+function readFall(u,a){
+  u.severed=a[56]||0;u.debris=a[57]||0;u.scrap=(a[58]||0)/255;
+  if(a.length!==178){u.fallPose=null;return}
+  const out=u.fallPose??=layout();
+  let j=59;
+  for(const t of out){
+    rot.set(a[j+3],a[j+4],a[j+5],a[j+6]).normalize();
+    t.makeRotationFromQuaternion(rot).setPosition(a[j]/500,a[j+1]/500,a[j+2]/500);
+    j+=7;
+  }
+}
+
+return {impactRig,stepFall,writeFall,validFall,readFall};
+})();
+
 // --- mech.js ---
 const {ATLAS_TIME,ATLAS_FIELD,atlasReach,inPounce,CYCLONE_WEIGHTS,createMechPilot}=(()=>{
+
 
 
 
@@ -19803,7 +20538,7 @@ function createMechPilot(arena,count,b,guards,pose,weights=CYCLONE_POLICY,tactic
     if(boss){
       c.mind.tick(u,dt);
       const down=u.topple;
-      stepRighting(u,dt);
+      stepFall(u,dt,arena);
       c.pounceCD=max(0,c.pounceCD-dt);
       if(down||u.topple){
         // A knockdown interrupts every wind-up. An airborne impulse is
@@ -19933,222 +20668,6 @@ function createMechPilot(arena,count,b,guards,pose,weights=CYCLONE_POLICY,tactic
 }
 
 return {ATLAS_TIME,ATLAS_FIELD,atlasReach,inPounce,CYCLONE_WEIGHTS,createMechPilot};
-})();
-
-// --- mechpose.js ---
-const {mechFrame,mechLeg,motorTorso,mechRig}=(()=>{
-
-// Both host hit zones and instanced geometry use these joint angles.
-const {PI,sin,cos,min,max,hypot,atan2}=Math,turn=2*PI;
-const smooth=(u,a=0,b=1)=>{const t=max(0,min(1,(u-a)/(b-a)));return t*t*(3-2*t)};
-function mechFrame(out,u,boss,time,dead=false,deadTime=0){
-    const phase=u.phase||1,a=dead?0:u.action,t=u.progress||0;
-    const gait=u.gait||0,speed=min(1,(u.speed||0)/(boss?5:6));
-    const yaw=u.yaw||0,hit=u.flash||0,spin=a===6,cut=a===2;
-    const brace=a===9||a===11||a===13?smooth(t):a===10||a===12||a===14?1-smooth(t,0,.46):0;
-    const stall=a===15?smooth(t,0,.16)*(1-smooth(t,.54,1)):0;
-    const melee=a===1?smooth(t):cut?1:a===9?smooth(t,0,.68):a===10?1-smooth(t,.14,.83):0;
-    const rotor=a===5?smooth(t):spin?1:a===13?.61*sin(PI*t):a===7&&!boss?1-smooth(t,0,.52):0;
-    const swing=cut?smooth(t,0,.7):a===9?1-.38*smooth(t,.18,.79):a===10?.62:0;
-    const change=a===8?smooth(t,.14,.86):1;
-    const retract=a===1?smooth(t,0,.5):cut?1-smooth(t,.56,1):0;
-    const cannon=phase===2?change*(1-retract):phase===3?1-change:0;
-    const fury=phase===3?change:0;
-    const focus=a===3?smooth(t,0,.42):a===4?1:a===11||a===12?brace:0;
-    const kick=a===4||a===12?1-smooth(t):0,fall=dead?smooth(deadTime,0,1.05):0;
-    const settle=.53*stall+.26*brace+.29*rotor+.18*melee+.14*focus+(a===8?.35*sin(PI*t):0)+1.08*fall;
-    const walk=u.walk,land=u.landing||0;
-    const compression=.22*(u.crouch||0)+.29*land+.10*(u.boost||0);
-    const lift=.018*sin(2.98*time)+(walk?.lift??-.04*speed)-settle-compression;
-    const spinYaw=spin?turn*4*t:a===5?-.51*sin(PI*t):0;
-    const twist=spinYaw-.112*speed*sin(gait)*(1-rotor);
-    const sidle=walk?.shift||0;
-    out.legs=walk?.legs;out.spill=0;
-    out.motor=boss&&!dead?u.bones:null;
-    out.hipY=out.motor?out.motor[0]:2.39+lift;
-    out.brace=brace;out.stall=stall;
-    out.roll=((walk?.roll||0)+stall*((u.broken&1)?.124:-.124))*(1-fall);
-    out.pitch=((walk?.pitch||0)+.197*stall+.095*brace+.11*land+.08*(u.crouch||0)-.063*(u.boost||0))*(1-fall);
-    out.gait=gait;
-    out.speed=speed;
-    out.yaw=yaw;
-    out.hit=hit;
-    out.spin=spin;
-    out.cut=cut;
-    out.melee=melee;
-    out.rotor=rotor;
-    out.swing=swing;
-    out.cannon=cannon;
-    out.fury=fury;
-    out.focus=focus;
-    out.kick=kick;
-    out.fall=fall;
-    out.lift=lift;
-    out.twist=twist;
-    out.sidle=sidle;
-    out.spinYaw=spinYaw;
-    return out;
-}
-function mechLeg(out,frame,i){
-  if(frame.motor){
-    // Forward kinematics. Only solved motor angles go into the rig.
-    const a=frame.motor,j=i<0?6:9,q=a[j],k=a[j+1],roll=a[j+2];
-    const hipX=.759*i+frame.sidle,down=2.3*cos(.5*k)*cos(q),dz=2.3*cos(.5*k)*sin(q);
-    const bend=q+.5*k;
-    out.hipX=hipX;out.hipRoll=roll;out.hipAngle=-bend;out.hinge=.5*k;
-    out.kneeX=hipX+1.15*cos(bend)*sin(roll);
-    out.kneeY=frame.hipY-1.15*cos(bend)*cos(roll);
-    out.kneeZ=-.061+1.15*sin(bend);
-    out.ankleX=hipX+down*sin(roll);out.ankleY=frame.hipY-down*cos(roll);
-    out.ankleZ=-.061+dz;out.stride=max(-1,min(1,dz/.71));
-    out.liftFoot=out.ankleY-.356;out.load=frame.legs?.[i>0?1:0]?.load??0;
-    return out;
-  }
-  // Two rigid links, projected first into their swing plane, then
-  // rotated about the forward axis. Clamp unreachable goals, never bones.
-  const goal=frame.legs?.[i>0?1:0],hipX=i*.759+frame.sidle,hipY=frame.hipY;
-  const fold=frame.spill||0;
-  const dy=max(.03,hipY-.356-(1-fold)*max(0,(goal?.y??.356)-.356));
-  let dx=(goal?.x??i*.759)-hipX,dz=(goal?.z??(-.09+.099*i))+.061;
-  if(fold){
-    // Widen the landing stance, sliding the soles away from the fall.
-    dx+=(i*.28-.31*frame.tipX-dx)*fold;
-    dz+=(.38+.14*i-.11*frame.tipZ-dz)*fold;
-  }
-  const ratio=min(1,Math.sqrt(max(0,2.299**2-dy*dy))/max(.0001,hypot(dx,dz)));
-  dx*=ratio;dz*=ratio;
-  const hipRoll=atan2(dx,dy),down=hypot(dy,dx);
-  const hinge=Math.acos(min(1,hypot(down,dz)/2.30));
-  const hipAngle=-atan2(dz,down)-hinge;
-  out.hipX=hipX;out.hipRoll=hipRoll;
-  out.ankleX=hipX+dx;out.ankleY=hipY-dy;out.ankleZ=dz-.061;
-  out.kneeX=hipX+1.15*cos(hipAngle)*sin(hipRoll);
-  out.kneeY=hipY-1.15*cos(hipAngle)*cos(hipRoll);
-  out.kneeZ=-.061-1.15*sin(hipAngle);
-  out.load=goal?.load??1;out.stride=max(-1,min(1,dz/.71));out.liftFoot=out.ankleY-.356;
-  out.hipAngle=hipAngle;out.hinge=hinge;
-  return out;
-}
-
-// Render and collision both evaluate the same rig in actor-local metres.
-// Keep matrices on the caller's frame. All scratch space is reused.
-const M=T.Matrix4,V=T.Vector3,euler=new T.Euler(),rot=new M(),axis=new V(),before=new V(),aim=new V();
-const p=new V(),d=new V(),n=new V(),elbow=new V(),wrist=new V(),qa=new T.Quaternion();
-const armRig=()=>({upper:new M(),fore:new M(),shoulder:new M(),engine:new M()});
-function bone(out,parent,x,y,z,yaw=0,pitch=0,roll=0){
-  out.makeRotationFromEuler(euler.set(pitch,yaw,roll,'YXZ')).setPosition(x,y,z);
-  if(parent)out.premultiply(parent);
-  return out;
-}
-function turnLink(m,from,to,k){
-  // Blend bone directions, not Euler angles. The arm keeps its roll while
-  // reaching the support point, even when the elbow crosses vertical.
-  before.setFromMatrixColumn(m,2);
-  aim.subVectors(to,from).normalize().lerp(before,1-k).normalize();
-  qa.setFromUnitVectors(before,aim);
-  m.premultiply(rot.makeRotationFromQuaternion(qa)).setPosition(from);
-}
-// Solve the elbow in a plane biased towards the outside of each arm.
-// The pressure ram at the wrist takes up the final gap to the floor.
-function post(arm,i,fold,push,tipX,tipZ){
-  const {upper,fore}=arm;
-  p.setFromMatrixPosition(upper);
-  // Sweep the high arm over the breastplate on a sideways fall. Only
-  // the lower arm can reach the ground from this position.
-  const high=max(0,-i*tipX);
-  d.set((.52-.29*high)*i+.19*tipX,max(-1.78+.79*high,.53-p.y),.61+.28*tipZ+1.12*high);
-  d.clampLength(.32,2.035);
-  const reach=d.length(),a=(1.05**2-1.04**2+reach*reach)/(2*reach);
-  wrist.copy(p).add(d);d.multiplyScalar(1/reach);
-  n.set(i*(.86-.33*push),.87,-.57+.36*push+2.01*high);
-  n.addScaledVector(d,-n.dot(d)).normalize();
-  elbow.copy(p).addScaledVector(d,a).addScaledVector(n,Math.sqrt(max(0,1.05**2-a*a)));
-  turnLink(upper,p,elbow,fold);
-  p.set(0,0,1.05).applyMatrix4(upper);
-  turnLink(fore,p,wrist,fold);
-}
-// The root has a telescopic mast. The tilt integrator supplies the attitude
-// of the bearing housing, the spine motors move relative to it.
-function motorTorso(chest,u,a,angle,fold){
-  const tx=u.tipX||0,tz=u.tipZ??-1,offset=1.26*sin(angle*.74);
-  bone(chest,null,0,0,0,a[3],a[1],a[2]);
-  if(angle)chest.premultiply(rot.makeRotationAxis(axis.set(tz,0,-tx).normalize(),angle));
-  const m=chest.elements,h=Math.abs(m[1]),v=Math.abs(m[9]);
-  const stop=max(1.48,2.1*h+.72*v+.095,1.3*h+(tz<0?1.76:1.18)*v+.08);
-  const y=max(stop,a[0]+1.26*cos(angle*.74))+.105*(u.brace||0)*fold;
-  return chest.setPosition((u.walk?.shift||0)+tx*offset,y,tz*offset);
-}
-function mechRig(f,u,boss,dead=false){
-  const {gait,speed,hit,melee,rotor,swing,cannon,fury,focus,kick,fall,lift,twist,sidle,brace:charge,stall}=f;
-  const a=dead?0:u.action,t=u.progress||0,shock=u.landing||0,boost=dead?0:u.boost||0;
-  const flight=smooth(u.airHeight||0,0,.54),flinch=dead?0:hit*sin(PI*hit)*1.61;
-  const wind=a===1||a===5?sin(PI*t):0,shift=a===8?sin(PI*t):0,loaded=melee+rotor;
-  const carry=f.carry=max(flight,smooth(speed,.04,.68),u.broken?.652:0,.51*charge)*(1-loaded)*(1-cannon)*(1-fall);
-  const angle=boss?min(1.45,max(0,u.tilt||0)):0,fold=f.spill=smooth(angle,.12,1.37);
-  const tipX=f.tipX=u.tipX||0,tipZ=f.tipZ=u.tipZ??-1,pressure=dead?0:u.brace||0;
-  const spring=a===16?smooth(t,.06,.98):a===17?1-smooth(t,0,.26):0;
-  const dive=a===17?smooth(t,.35,.95):a===18?1-smooth(t,0,.62):0;
-  // The host's gait already encodes acceleration and weight transfer.
-  // Counter-steer the optics and lag the heavier arms behind the chest.
-  const moving=boss&&!dead&&(!a||a===7)?(1-fold)*(1-flight):0;
-  const accel=moving*(u.walk?.pitch||0),bank=moving*(u.walk?.roll||0);
-  const pitch=f.pitch+.068*speed*(1-rotor)+.172*melee+.63*fall-.045*kick+.37*accel;
-  const roll=f.roll+.053*speed*sin(gait)*(1-rotor);
-  const chest=f.chest??=new M(),head=f.head??=new M(),arms=f.arms??=[armRig(),armRig()];
-  if(f.motor){
-    const a=f.motor;
-    motorTorso(chest,u,a,angle,fold);
-    bone(head,chest,0,1.175,.345,a[5],a[4],-.34*a[2]+.16*tipX*fold);
-    f.spinYaw=a[3];
-  }else{
-  bone(chest,null,0,0,0,twist*(1-fold),(pitch+.16*spring+.235*dive-.045*flinch)*(1-fold),roll*(1-fold));
-  if(angle)chest.premultiply(rot.makeRotationAxis(axis.set(tipZ,0,-tipX).normalize(),angle));
-  const offset=1.26*sin(angle*.74),x=sidle+tipX*offset,z=tipZ*offset;
-  let y=3.65+lift;
-  if(fold){
-    // When the near shoulder folds in, it becomes a roll bar. Keep
-    // both this and the rear heat exchangers just clear of the ground.
-    const m=chest.elements,h=Math.abs(m[1]),v=Math.abs(m[9]);
-    const rest=max(1.49,2.08*h+.72*v+.08,1.29*h+(tipZ<0?1.74:1.16)*v+.06);
-    y=max(rest,y+(rest-y)*fold)+.14*pressure*fold;
-    f.hipY=max(1.28,y-1.26*cos(angle*.74));
-  }
-  chest.setPosition(x,y,z);
-  bone(head,chest,0,1.175,.345,-.53*twist*(1-rotor)*(1-fold),
-    .098+.372*fall+.1*focus-.136*flinch-.12*boost+.12*shock-.17*dive-.19*tipZ*fold-.97*accel,
-    .095*flinch-.26*fall+.23*tipX*fold-.73*bank);
-  }
-  for(let i=-1;i<=1;i+=2){
-    const arm=arms[i<0?0:1],shoulder=i*(1.681-.54*fold);
-    const vane=.33*charge-.16*stall+(boss?.179+.412*fury:.542)+.218*wind+.342*shift+.265*fall;
-    const jet=max(boost,.688*flight);
-    bone(arm.engine,chest,i*(1.06-.18*fold),.412+.42*fold,-1.406+.69*fold,0,
-      (-.143-.143*cannon+.48*jet+.049*flinch-1.11*accel)*(1-fold)-tipZ*angle*.65*fold,
-      i*(jet*(.391+vane)-vane)*(1-fold)+tipX*angle*.65*fold-.84*bank);
-    bone(arm.shoulder,chest,shoulder,.327+.129*wind-.111*fall+.18*spring+.1*dive,0,0,
-      -.117*cannon-.151*flinch+.13*boost,-i*(.148+.21*rotor+.255*shift+.148*flight-.21*fall)*(1-fold));
-    if(f.motor){
-      // A three-axis shoulder gimbal keeps a world-down reference when
-      // the chassis tips. The socket still moves rigidly with the torso.
-      const m=f.motor,j=i<0?12:15;
-      p.set(shoulder,.212,0).applyMatrix4(chest);
-      bone(arm.upper,null,p.x,p.y,p.z,m[3]+m[j+2],PI*.5+m[j]+.5*m[j+1]);
-      bone(arm.fore,arm.upper,0,0,1.05,0,-m[j+1],i*(.18*carry+.12*flight));
-      continue;
-    }
-    const brace=.241*i*speed*sin(gait)*(1-flight)+.91*accel+i*.56*bank;
-    const spread=i*((.193+.418*flight+.354*shift+.453*fall)*(1-loaded)+(1.09-1.771*swing)*melee+PI*.5*rotor+.23*spring-.29*dive);
-    const down=(1.788+brace+.21*stall-.49*charge-.303*cannon-.24*flight-.183*flinch-.428*fall+.137*shock)*(1-loaded)
-        +(.051+.377*swing+i*.064*smooth(swing,.45,.9))*melee+(boss?.628:.149)*rotor-.251*wind+.62*spring-.85*dive;
-    bone(arm.upper,chest,shoulder,.212,0,spread,down);
-    bone(arm.fore,arm.upper,0,0,1.05,0,(-1.246-.274*cannon-.218*kick+.309*flight-.37*fall)*(1-loaded)-(.514+.147*flight)*carry+.57*dive-1.28*accel,
-        i*(.65*shift+.491*wind+.22*flight*(1-loaded)+.18*carry));
-    if(fold)post(arm,i,smooth(angle,.15,1.04),pressure,tipX,tipZ);
-  }
-  return f;
-}
-
-return {mechFrame,mechLeg,motorTorso,mechRig};
 })();
 
 // --- motorbrain.js ---
@@ -20489,7 +21008,8 @@ function stepActuators(u,dt,time,reset=false,policy=true){
     }
     // A free pelvis settles on the longest loaded link. In the air the
     // ballistic jump solver owns world translation. Dampen only relative drift.
-    if(u.jumpStage){
+    if(u.jumpStage||u.severed===3){
+      // Two missing feet require continuous emergency hover thrust.
       m.lift+=(74*(m.stance-m.height)-15*m.lift)*h;
     }else{
       // The short hydraulic suspension absorbs upward recoil, particularly
@@ -20500,14 +21020,16 @@ function stepActuators(u,dt,time,reset=false,policy=true){
     if(m.height<1.17){m.height=1.17;m.lift=max(0,m.lift)}
     if(m.height>2.65){m.height=2.65;m.lift=min(0,m.lift)}
     for(let j=0;j<2;j++){
-      const l=m.legs[(j+n)%2];
+      const side=(j+n)%2,l=m.legs[side];
+      if(u.severed&(1<<side)){l.contact=false;l.load=l.slip=0;continue}
       sole(m,l,h,air,l.forward,l.across);
       if(u.jumpStage)l.load=0;
     }
     m.lift=min(m.lift,u.topple?3.2:1.55);
     // Residual non-penetration at toe-off, after both impulses.
-    for(const l of m.legs){
-      const c=l.chain;
+    for(let j=0;j<2;j++){
+      if(u.severed&(1<<j))continue;
+      const l=m.legs[j],c=l.chain;
       m.height=max(m.height,.356-air+2.3*cos(.5*c.k)*cos(c.q)*cos(l.side.q));
     }
     const torque=-.61*m.az+3.4*(m.arms[0].chain.v+m.arms[1].chain.v);
@@ -20550,6 +21072,7 @@ return {resetActuators,torqueHit,stepActuators};
 const {hitAtlas,resolveAtlasImpulse}=(()=>{
 
 
+
 const {sin,cos,hypot,min,max,exp,abs,atan2,PI}=Math;
 
 // Impulse is separate from HP. Armour still takes the full hit and area
@@ -20570,6 +21093,7 @@ function hitAtlas(u,amount,at,dir,weapon,type,leg,broken,index=0){
   else if(weapon==='flux')power=1.18;
   else if(type==='area')power=min(.79,amount*.0031);
   else if(weapon==='smg')power*=.78;
+  const physical=power;
   if(broken)power=max(1.06,power);
   if(type!=='dot'&&weapon!=='flame'){
     u.incoming=min(1,(u.incoming||0)+min(.94,.21+1.6*power));
@@ -20578,6 +21102,10 @@ function hitAtlas(u,amount,at,dir,weapon,type,leg,broken,index=0){
   torqueHit(u,index,dx*c-dz*s,dx*s+dz*c,power);
   const wasDown=u.topple;
   const fell=strikeRighting(u,dx*c-dz*s,dx*s+dz*c,power);
+  if(fell||broken||u._fall||u._right?.pending&&!u._landingHit){
+    impactRig(u,index,at,{x:dx,y:dir?.y||0,z:dz},physical,broken,fell||!!u._right?.pending);
+    if(u._fall||u._landingHit)return;
+  }
   if(wasDown||power<.12&&!fell)return;
   const kick=min(5,max(fell?2.45:0,power*4.4));
   const x=(u._kickX||0)+kick*dx,z=(u._kickZ||0)+kick*dz;
@@ -20619,7 +21147,7 @@ function resolveAtlasImpulse(u,arena,dt){
   const boxes=arena.boxes||[];
   if(!u.topple)u._settledAxis=false;
   // Defer displacement during flight so the locked impact stays exact.
-  if(u.jumpStage)return;
+  if(u.jumpStage||u._fall)return;
   if(u._kickX||u._kickZ){
     const decay=exp(-9*dt),step=(1-decay)/9;
     // Planted attacks absorb a shove in the articulated rig. Translating
@@ -20643,6 +21171,7 @@ return {hitAtlas,resolveAtlasImpulse};
 
 // --- atlas.js ---
 const {atlasRig,atlasZones,guardZones,atlasBounds,atlasWave,packAtlas,validAtlas,readAtlas}=(()=>{
+
 
 
 
@@ -20699,13 +21228,17 @@ function atlasBounds(pose,parts,time=0){
     put(i,m[12]+depth*m[8],m[13]+depth*m[9]-3.65,m[14]+depth*m[10]);
   }
   socket(0,joints.chest);socket(1,joints.head,.28);
-  put(12,joints.sidle,joints.hipY-3.65,0);
+  if(b.fallPose)socket(12,b.fallPose[1]);else put(12,joints.sidle,joints.hipY-3.65,0);
   for(let side=-1;side<=1;side+=2){
     const j=side<0?2:7;
     const {hipX,ankleX,ankleY,ankleZ,kneeX,kneeY,kneeZ}=mechLeg(joint,joints,side);
-    put(j,.5*(hipX+kneeX),.5*(joints.hipY+kneeY)-3.65,.5*(kneeZ-.061));
+    put(j,.5*(hipX+kneeX),.5*(joint.hipY+kneeY)-3.65,.5*(kneeZ+joint.hipZ));
     put(j+1,kneeX,kneeY-3.65,kneeZ);
-    put(j+2,ankleX,ankleY-3.65,ankleZ+.145);
+    if(b.severed&(side<0?1:2)){
+      parts[j+2].disabled=true;
+      parts[j+2].center.copy(parts[j+1].center);
+    }else if(b.fallPose)socket(j+2,b.fallPose[side<0?5:12],.145);
+    else put(j+2,ankleX,ankleY-3.65,ankleZ+.145);
     const arm=joints.arms[side<0?0:1];
     socket(j+3,arm.shoulder);socket(j+4,arm.fore,.36);
   }
@@ -20813,14 +21346,14 @@ const boneLo=[1.16,-.4,-.33,-3.142,-.5,-.69, ...Array(2).fill([-.98,.09,-.7]).fl
 const boneHi=[2.67,.53,.33,3.142,.55,.69, ...Array(2).fill([.98,2.66,.7]).flat(),
   ...Array(2).fill([1.62,2.66,1.89]).flat(),.41,.41];
 function packAtlas(pose){
-  return [[...frame(pose.body),...chassisState(pose.body),...balanceFrame(pose.body),...pose.body.bones.map(x=>Math.round(x*2000))],...pose.guards.map(u=>u.hp?[...frame(u),q(u.x),q(u.y),q(u.z),q(u.yaw),u.hp,q(u.flash),u.generation,...chassisState(u)]:[])];
+  return [writeFall(pose.body,[...frame(pose.body),...chassisState(pose.body),...balanceFrame(pose.body),...pose.body.bones.map(x=>Math.round(x*2000))]),...pose.guards.map(u=>u.hp?[...frame(u),q(u.x),q(u.y),q(u.z),q(u.yaw),u.hp,q(u.flash),u.generation,...chassisState(u)]:[])];
 }
 function validAtlas(packet){
   const m=packet.mech,a=packet.a;
   if(!Array.isArray(m)||m.length!==5||a.length!==9||packet.plant===undefined||packet.air||packet.silk||packet.stamp||packet.pulse||packet.spell.kind)return false;
   const scale=1+.68*(a[0]-1);
   if(!Number.isInteger(a[7])||a[7]<0||a[7]>Math.round(5200*scale)||a[6]>Math.round(1000*scale))return false;
-  return m.every((r,i)=>Array.isArray(r)&&(i>0&&!r.length||r.length===(i?37:56)&&validChassis(r,i,a[0])&&(i||validBalance(r))&&
+  return m.every((r,i)=>Array.isArray(r)&&(i>0&&!r.length||(i?r.length===37:validFall(r))&&validChassis(r,i,a[0])&&(i||validBalance(r))&&
     r.every((v,k)=>Number.isFinite(v)&&(!i&&k===12||Math.abs(v)<1e4))&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<=(i?8:18)&&
     (r[0]<9||r[0]>=15||r[2]===1+Math.floor((r[0]-9)/2))&&r[1]>=0&&r[1]<=1&&
     [1,2,3].includes(r[2])&&(!i||r[2]===1&&Number.isInteger(r[12])&&r[12]>0&&r[12]<=guardHealth(a[0])&&Number.isInteger(r[14])&&r[14]>0)));
@@ -20836,7 +21369,7 @@ function readAtlas(pose,parts,packet){
       u.maxHp=guardHealth(packet.a[0]);u.legMax=Math.round(u.maxHp*.24);u.reactor=u.z<=22;
     }else{
       u.set(packet.a[2],packet.a[3],packet.a[4]);
-      u.topple=r[30];u.tilt=r[31]*.001;u.tipX=r[32]*.001;u.tipZ=r[33]*.001;
+      readFall(u,r);u.topple=r[30];u.tilt=r[31]*.001;u.tipX=r[32]*.001;u.tipZ=r[33]*.001;
       u.brace=r[34]*.001;u.thrust=r[35]*.001;
       u.bones??=new Float64Array(20);
       for(let j=0;j<20;j++)u.bones[j]=r[36+j]*.0005;
@@ -20884,6 +21417,7 @@ const {RAID_PARTS,argosRegions,argosName,argosRay,createRaid,reinforcementCue,va
 
 
 
+
 // Single authoritative encounter for both local runs and co-op. The
 // visual model, hit spheres, motor failures and mass use the same parts.
 const V=T.Vector3;
@@ -20892,7 +21426,7 @@ const scaleFor=n=>1+.68*(n-1);
 const airArmor=n=>Math.round(700*scaleFor(n));
 const SHIFT=1.65;
 const atlasTakes=[7,8,1,2,3,4,5,6];
-const takeTime=i=>i===8?4.1:i>=4?3.45:6.95;
+const takeTime=i=>i===8?5.4:i>=4?3.45:6.95;
 const reelTime=atlasTakes.reduce((s,i)=>s+takeTime(i),0);
 // Keep the original joint, hub and first four drone IDs. The second
 // wing follows the continuous block of 32 small rotors.
@@ -21073,7 +21607,15 @@ function createRaid(arena,count=1,policy,houndTiming){
   let attack=tempest.state(),elapsed=0;
   const previous=new Map();
   function step(dt,players,hurt,preview=false,displace){
-    if(b.hp<=0){if(volt)return;if(ascent)lift(dt,null);else rig.step(dt,null);return}
+    if(b.hp<=0){
+      if(volt){
+        if(b._fall&&dt>0&&Number.isFinite(dt)&&(pose.wreckAge||0)<1.55){
+          pose.wreckAge=(pose.wreckAge||0)+dt;
+          stepFall(b,dt,arena);atlasBounds(pose,parts,elapsed);
+        }
+        return;
+      }
+      if(ascent)lift(dt,null);else rig.step(dt,null);return}
     if(!players.length||dt<=0||!Number.isFinite(dt))return;
     const seen=players.map(p=>{
       const last=previous.get(p.id);
@@ -21153,17 +21695,17 @@ function createRaid(arena,count=1,policy,houndTiming){
       if(index===9){
         actor.flash=Math.max(0,actor.flash-4*dt);
         for(let i=0;i<2;i++)actor.legFlash[i]=Math.max(0,actor.legFlash[i]-4*dt);
-        stepRighting(actor,dt);
+        stepFall(actor,dt,arena);
       }
       if(index===8){
-        // Apply just the impulse, with no damage or playback of stored poses.
-        // The controller solves a fresh recovery at the preview's frame rate.
+        // Use the same joint release as a real leg hit, with no HP loss.
         actor.flash=Math.max(0,actor.flash-5*dt);
         if(t>=.55&&!pose.demoHit){
-          strikeRighting(actor,.22,-.98,1.15);
-          actor.flash=1;pose.demoHit=true;
+          const n=pose.demoSide=(pose.demoSide??1)^1;
+          shearTest(n,{x:n?.33:-.33,y:-.09,z:-1});
+          pose.demoHit=true;
         }
-        stepRighting(actor,dt);
+        stepFall(actor,dt,arena);
       }
       if(index<4){
         actor.phase=guard?1:index;actor.yaw=guard?.24*Math.sin(elapsed*.71):index===2?-.51:.24;
@@ -21288,7 +21830,12 @@ function createRaid(arena,count=1,policy,houndTiming){
         }
       }
     }
-    if(plant&&volt&&p===b)hitAtlas(b,amount,at,dir,weapon,type,limb!==undefined,joint,i);
+    if(plant&&volt&&p===b){
+      if(b.hp)hitAtlas(b,amount,at,dir,weapon,type,limb!==undefined,joint,i);
+      else impactRig(b,i,at,dir||{x:0,z:0},Math.min(.56,amount/270),b.broken&~b.severed,true);
+      if(b.severed&1)parts[4].disabled=true;
+      if(b.severed&2)parts[9].disabled=true;
+    }
     if(plant&&dir&&(!volt||i>=13&&i<RAID_PARTS))kineticHit(pose,i,dir,weapon,at);
     if(plant&&dir&&i>=13&&!hub)noteImpact(arena,i>=21&&i<SECOND_WING?pose.units[(i-21)>>2]:p,dir);
     if(!volt&&!ascent&&b.hp===limited)launch();
@@ -21369,19 +21916,30 @@ function createRaid(arena,count=1,policy,houndTiming){
     return packet;
   }
   // A local, no-damage test bench. Only an exhibition can receive inputs.
+  function shearTest(side,ray){
+    if(!arena.exhibit||!volt||![8,9,10].includes(pose.exhibitIndex)||pose.exhibitGuard||
+      (side!==0&&side!==1)||!b.legHp[side])return;
+    const i=side?8:3,at=parts[i].center;
+    const dir=ray||new V().subVectors(at,pose.duel?new V(pose.duel.p.x,1.58,pose.duel.p.z):new V(b.x+3,3.4,b.z+10)).normalize();
+    b.legHp[side]=0;b.broken|=1<<side;b.flash=.62;b.legFlash[side]=1;
+    hitAtlas(b,68,at.toArray(),dir,'dmr',null,true,side+1,i);
+    pose.labHit={at:elapsed,label:side?'Rechtes Knie':'Linkes Knie',index:i};
+    return true;
+  }
   function pushTest(index,ray,strong=false){
     if(!arena.exhibit||!volt||pose.exhibitIndex!==9||pose.exhibitGuard||index<0||index>12)return;
     const c=Math.cos(b.yaw),s=Math.sin(b.yaw);
     const x=ray.x*c-ray.z*s,z=ray.z*c+ray.x*s;
     const amount=strong?1.32:.49;
-    strikeRighting(b,x,z,amount);
+    const fell=strikeRighting(b,x,z,amount);
+    impactRig(b,index,parts[index].center.toArray(),ray,amount,0,fell);
     torqueHit(b,index,x,z,strong?1.38:.96);
     b.flash=.63;
     const part=parts[index];
     if(part.leg!==undefined)b.legFlash[part.leg]=1;
     pose.labHit={at:elapsed,label:part.label?.split(' +')[0]||'Rumpf',index};
   }
-  return {pose,parts,step,setPower,launch,inspect,pushTest,damage,fire,splash,pack,collect,gates,
+  return {pose,parts,step,setPower,launch,inspect,pushTest,shearTest,damage,fire,splash,pack,collect,gates,
     intercept:(p,d,stop)=>argosRay(parts,p,d,stop).at,
     history:()=>parts.map(({center:c,part,disabled})=>({x:c.x,y:c.y,z:c.z,disabled:!!disabled||!part.hp,generation:part.generation})),
     get missiles(){return rockets.pack()},get stamp(){return stamp.state()},get silk(){return hunt.web.state()},get action(){return hunt.action},
@@ -22296,7 +22854,9 @@ function createMechView(scene,camera,boxes=[]){
     tint.multiplyScalar(1-.8*fall);
     contact(0,0,4.1-.78*flight,3.54-.68*flight);
     const hipY=legsFrame.hipY;
-    part('pelvis',floor,sidle,hipY,0,-.07*speed*sin(gait),.04*shock+.57*spill*legsFrame.tipZ);
+    const physical=legsFrame.physical;
+    if(physical)put('pelvis',temp.multiplyMatrices(floor,physical[1]));
+    else part('pelvis',floor,sidle,hipY,0,-.07*speed*sin(gait),.04*shock+.57*spill*legsFrame.tipZ);
     if(spill>.35){
       const m=legsFrame.chest.elements;
       contact(m[12],m[14],3.72*spill,3.54*spill);
@@ -22305,17 +22865,59 @@ function createMechView(scene,camera,boxes=[]){
       const {stride,liftFoot,hipX,ankleX,ankleY,ankleZ,hipAngle,hinge,hipRoll,load}=mechLeg(joint,legsFrame,i);
       const side=i<0?0:1,broken=(u.broken||0)&(1<<side),strike=u.legFlash?.[side]||0;
       legTint.copy(tint);
-      if(broken)legTint.multiplyScalar(.206);
+      const missing=boss&&(u.severed&(1<<side)),k=3+7*side;
+      if(broken)legTint.multiplyScalar(missing?.63:.206);
       legTint.r+=strike*6;legTint.g+=strike*2.7;legTint.b+=strike*.48;
       // Apply flexion first, then lateral abduction around the hip. The
       // joint centres are exactly those used by the host for leg damage.
-      thigh.makeRotationFromEuler(E.set(hipAngle,0,hipRoll,'ZXY')).setPosition(hipX,hipY,-.061).premultiply(floor);
+      if(physical)thigh.multiplyMatrices(floor,physical[k]);
+      else thigh.makeRotationFromEuler(E.set(hipAngle,0,hipRoll,'ZXY')).setPosition(hipX,hipY,-.061).premultiply(floor);
       put('thigh',thigh,legTint);
-      local(shin,thigh,0,-1.15,0,0,2*hinge);put('shin',shin,legTint);
-      piston(i,2*hinge);
-      const free=smooth(liftFoot,legsFrame.motor ? .045 : 0,legsFrame.motor ? .48 : .33)*(1-load*.4);
-      const toe=legsFrame.motor?legsFrame.motor[18+side]*free:.17*stride*free+free*(.24*flight+(broken?.19:0));
-      put('boot',local(temp,floor,ankleX,ankleY,ankleZ,i*(.127+(broken?.154:0)),toe,i*free*(broken?.19:.035)),legTint);
+      if(missing){
+        // The break is persistent. No piston, strut or hit box spans the
+        // gap. After recovery the auxiliary thruster takes the missing load.
+        const m=thigh.elements,fire=.88+.12*sin(time*41+i);
+        const x=m[12]-1.12*m[4],y=m[13]-1.12*m[5],z=m[14]-1.12*m[6];
+        local(rod,thigh,0,-1.12,0,0,PI*.5);
+        put('strut',temp.copy(rod).scale(scale.set(.215,.215,.126)),C.setHex(iron));
+        glow(rod,0,0,.137,(.113+.116*strike)*fire,0xff7921,1+strike);
+        if(!dead){
+          if(strike>.01)for(let j=0;j<4;j++)jet(rod,0,0,.13,.048,.3+strike*.67,time*5+j*1.57,1.12,0,0xffb534,strike);
+          const boost=u.topple===3?max(thrust,1-spill):u.topple?0:1;
+          if(boost>.05){
+            const len=min(1.63,max(.09,y-baseY-.07))*fire*boost;
+            local(rod,null,x,y-.08,z);
+            jet(rod,0,0,0,.19,len,0,0,0,0x42aeff,boost*1.34);
+            jet(rod,0,0,0,.095,len*.66,0,0,0,0xc0fbff,boost*1.82);
+            if(y-baseY<2.1)contact((x-u.x)*cos(yaw)-(z-u.z)*sin(yaw),(z-u.z)*cos(yaw)+(x-u.x)*sin(yaw),.91,.92);
+          }
+        }
+        // The freed lower link and its boot share one tumbling body.
+        if(physical&&(u.debris&(1<<side))&&u.scrap>.01){
+          const scrap=u.scrap;
+          shin.multiplyMatrices(floor,physical[k+1]);temp.multiplyMatrices(floor,physical[k+2]);
+          const pivot=physical[k+1].elements;
+          if(scrap<1){
+            const p=shin.elements,b=temp.elements;
+            for(let j=12;j<=14;j++)b[j]=p[j]+(b[j]-p[j])*scrap;
+            scale.setScalar(scrap);shin.scale(scale);temp.scale(scale);
+          }
+          put('shin',shin,legTint);put('boot',temp,legTint);
+          if(pivot[13]<1.4)contact(pivot[12],pivot[14],1.53*scrap,1.61*scrap);
+          glow(shin,i*.46,.05,.06,.135*fire,0xff5018,.66+strike);
+        }
+        continue;
+      }
+      if(physical){
+        put('shin',shin.multiplyMatrices(floor,physical[k+1]),legTint);
+        put('boot',temp.multiplyMatrices(floor,physical[k+2]),legTint);
+      }else{
+        local(shin,thigh,0,-1.15,0,0,2*hinge);put('shin',shin,legTint);
+        piston(i,2*hinge);
+        const free=smooth(liftFoot,legsFrame.motor ? .045 : 0,legsFrame.motor ? .48 : .33)*(1-load*.4);
+        const toe=legsFrame.motor?legsFrame.motor[18+side]*free:.17*stride*free+free*(.24*flight+(broken?.19:0));
+        put('boot',local(temp,floor,ankleX,ankleY,ankleZ,i*(.127+(broken?.154:0)),toe,i*free*(broken?.19:.035)),legTint);
+      }
       const floorGap=altitude/ratio+max(0,ankleY-.356);
       if(floorGap<.63)contact(ankleX,ankleZ+.145,1.62-1.6*floorGap,2.24-2*floorGap);
       if((broken||strike)&&!dead){
@@ -22334,7 +22936,7 @@ function createMechView(scene,camera,boxes=[]){
       const dx=u.tx-u.x,dy=u.ty-u.y,dz=u.tz-u.z,d=hypot(dx,dy,dz);
       const aiming=(a===3||a===4)&&d>.01;
       const pitch=aiming?-atan2(dy,hypot(dx,dz)):0;
-      if(dead||(!aiming&&u.tilt))seek.copy(torso);
+      if(dead||physical||(!aiming&&u.tilt))seek.copy(torso);
       else local(seek,null,u.x,u.y,u.z,aiming?atan2(dx,dz):yaw,pitch);
       const armLength=cannon*(1-.213*kick)*(1-.77*fall)*(1-.73*spill);
       const lock=a===3?smooth(t):a===4?1:0;
@@ -22397,9 +22999,9 @@ function createMechView(scene,camera,boxes=[]){
       put('shoulder',temp.multiplyMatrices(floor,limb.shoulder));
       put('arm',arm.multiplyMatrices(floor,limb.upper));
       put('gauntlet',fore.multiplyMatrices(floor,limb.fore));
-      if(spill)support(limb,spill,u.brace||0);
+      if(spill&&(!physical||u.topple===3))support(limb,spill,u.brace||0);
       if(cannon>.84&&!dead)glow(fore,0,0,1.054,.155+.049*focus,0xff9d24,.23+.61*focus);
-      if(cannon<1&&spill<.55){
+      if(cannon<1&&spill<.55&&(!physical||u.topple===3&&u.tilt<.12&&fore.elements[13]-baseY>1.82)){
         // Zyklon unfolds extra segments to make its smaller frame dangerous.
         const edgeLength=((boss?.76:1.032)*(1-loaded)+(.722+.564*smooth(swing,0,.5))*melee+(boss?.724:1.864)*rotor)*(1-cannon)*(1-.81*fall)*(1-.4*carry)*(1-smooth(spill,0,.56));
         local(tip,fore,0,0,.826,0,0,i*(.226+1.228*loaded));
@@ -24030,7 +24632,7 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-46-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const version='rf-arenas-47-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -26672,6 +27274,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:47,title:'Wenn das Knie bricht',label:'ATLAS · Sturzphysik',color:'#ffbe68',items:[
+    ['Beinbruch','Zerstöre einen Beinantrieb. Der Unterschenkel löst sich samt Fuß. Am abgetrennten Teil verursachst du keinen weiteren Schaden.'],
+    ['Schwerkraft','Laufbewegung, Gewicht und Trefferort bestimmen, wie ATLAS fällt. An einer Säule kann er abrollen oder hängen bleiben. Achte beim Zielen auf die Optik.'],
+    ['Notantrieb','Beim Aufrichten helfen die Düsen. Das Bein bleibt ab. Auch der zweite Antrieb kann im selben Kampf brechen.'],
+    ['Ausprobieren','Unter PvE → ATLAS kannst du links oder rechts ein Bein abtrennen. Vergleiche die freie Jagd mit dem Gelenktest in Zeitlupe. Im Koop brauchen alle Version 47.']
+  ]},
   {id:46,title:'Freie Jagd',label:'ATLAS · Voltwerk',color:'#82efe7',items:[
     ['Kampfverhalten','ATLAS schätzt deinen Weg und wählt während des Kampfes neu. Er kann die Bruchlinie direkt öffnen, eine Salve früh beenden oder dir bei einem Vorstoß mit den Klingen begegnen.'],
     ['Bewegung','Streifschüsse und Treffer bringen ihn zum Ausweichen. Er schneidet Laufwege ab und geht nach Angriffen seitlich aus der Schusslinie. Säulen unterbrechen den Sichtkontakt.'],
@@ -26787,7 +27395,11 @@ const releases=[
 ];
 const PATCH_VERSION=releases[0].id;
 function insignia(id){
-  const art=id===46?`
+  const art=id===47?`
+    <path d="M7 79H175M46 69H71M28 58H53M18 45H40" fill="none" stroke="#487789" stroke-width="3"/>
+    <path d="M120 7L97 27L128 49L155 17M89 20L65 14L47 28M117 28L136 65L160 70" fill="none" stroke="#8feee7" stroke-width="12"/>
+    <path d="M29 70L52 47L64 58L43 78H19Z" fill="#abc7d4"/>
+    <circle cx="95" cy="27" r="13" fill="#153049" stroke="#fff1ce" stroke-width="5"/><path d="M56 34L75 28L68 39L87 41L67 49L72 42L51 44Z" fill="#ffb043"/>`:id===46?`
     <g fill="none" stroke="#61aaa9" stroke-width="2" stroke-dasharray="5 6"><path d="M18 72Q55 7 94 27T172 12"/><path d="M57 78Q83 38 169 68"/></g>
     <g fill="none" stroke="#7cf2df" stroke-width="4"><circle cx="127" cy="45" r="27"/><path d="M127 7v21m0 34v21M89 45h21m34 0h21"/></g>
     <path d="M10 58L60 23L46 45L70 43L46 65L52 51Z" fill="#ffb844"/><circle cx="127" cy="45" r="7" fill="#ffca65"/>`:id===45?`
@@ -31564,7 +32176,7 @@ const template = `
   </main>
   <button class="rf-square" type="button" data-action="volume" id="rf-sound"></button>
   <footer>
-    <div class="rf-version"><b>V46</b><span>Riftfall</span></div>
+    <div class="rf-version"><b>V47</b><span>Riftfall</span></div>
     <button id="rf-soloMap" type="button" data-map="forge">${icon('pin')}PvP-Arenen ansehen ›</button>
   </footer>
  </div>
@@ -31588,6 +32200,11 @@ const template = `
       <small id="rf-rigReadout">ATLAS · Stand</small>
       <div><button id="rf-pushLeft" type="button">Stoß links</button><button id="rf-pushRight" type="button">Stoß rechts</button><button id="rf-pushHard" type="button">Umwerfen</button></div>
     </section>
+    </section>
+    <section id="rf-shearPanel" hidden>
+      <small>Bein abtrennen</small>
+      <div><button id="rf-shearLeft" type="button" aria-label="Linkes Bein abtrennen">Links</button><button id="rf-shearRight" type="button" aria-label="Rechtes Bein abtrennen">Rechts</button><button id="rf-shearReset" type="button">Neu starten</button></div>
+      <button id="rf-huntSlow" type="button" aria-pressed="false">Zeitlupe · ½×</button>
     </section>
    </aside>
    <aside id="rf-drivePanel" hidden>
@@ -31633,7 +32250,7 @@ const template = `
    ${option('fov','Vertikales Sichtfeld',60,100,1)}
    <a id="rf-armour" href="#modelle" rel="noopener" target="_blank">Charakter für Solo und Koop wählen ↗</a>
    <a id="rf-labLink" href="#magie" rel="noopener" target="_blank">Zauberarena öffnen ↗</a>
-   <a id="rf-framebench" href="#leistung" rel="noopener" target="_blank" hidden>Werk 09 · Bildzeit V38 / V46 ↗</a>
+   <a id="rf-framebench" href="#leistung" rel="noopener" target="_blank" hidden>Werk 09 · Bildzeit V38 / V47 ↗</a>
    <a id="rf-compare" href="#vergleich" rel="noopener" target="_blank" hidden>Grafikvergleich mit Version 30 öffnen ↗</a>
    <label class="rf-toggle">FPS und Auflösung anzeigen <input type="checkbox" role="switch" id="rf-fps" data-option="fps"></label>
    <label class="rf-toggle">Schadensmeter und Q-Anteil im PvE <input type="checkbox" role="switch" id="rf-damageMeter" data-option="damageMeter"></label>
@@ -47707,7 +48324,7 @@ function buildPicker(){
           const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
             Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
           const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
-          save.download='Riftfall-'+title(kit)+(magic?'-Magie':'')+'-46.png';save.href=url;
+          save.download='Riftfall-'+title(kit)+(magic?'-Magie':'')+'-47.png';save.href=url;
           setTimeout(()=>{if(save.href===url)save.href='#modelle';URL.revokeObjectURL(url)},60000);
           status.hidden=true;
         }catch(err){
@@ -50117,7 +50734,7 @@ function saveSheet(renderer,before){
         gradient.addColorStop(0,'#06101ded');gradient.addColorStop(1,'#06101d00');
         ctx.fillStyle=gradient;ctx.fillRect(x,row,800,83);
         ctx.fillStyle=j?'#8affdf':'#ccdaf0';ctx.font='bold 20px system-ui';
-        ctx.fillText('V'+(37+j*9)+'   /   '+PVE_KITS[kit].name.toUpperCase(),x+20,row+34);
+        ctx.fillText('V'+(37+j*10)+'   /   '+PVE_KITS[kit].name.toUpperCase(),x+20,row+34);
         ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='600 17px system-ui';
         ctx.fillText(j?PVE_KITS[kit].ability:'Flugphase',x+775,row+34);ctx.textAlign='left';
         ctx.fillStyle='#06101b';ctx.fillRect(x,row+446,800,4);ctx.fillRect(798,row,4,450);
@@ -50125,7 +50742,7 @@ function saveSheet(renderer,before){
     });
     sheet.toBlob(blob=>{
       if(!blob)return;
-      const a=document.createElement('a');a.download='Riftfall-Zaubervergleich-46.png';a.href=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.download='Riftfall-Zaubervergleich-47.png';a.href=URL.createObjectURL(blob);
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     });
   }finally{close()}
@@ -50155,7 +50772,7 @@ async function profileLab(renderer,before,report){
       const times=[[],[]],calls=[0,0],triangles=[0,0];
       for(let run=0;run<runs;run++)for(let order=0;order<2;order++){
         const j=order^(run%2);
-        report('Lauf '+(run+1)+' / '+runs+'  ·  V'+(37+j*9)+'  ·  '+n+' Zauber');
+        report('Lauf '+(run+1)+' / '+runs+'  ·  V'+(37+j*10)+'  ·  '+n+' Zauber');
         await new Promise(resolve=>requestAnimationFrame(resolve));
         show(j);old.clear();arc.clear();
         for(let i=-warm;i<samples;i++){
@@ -50174,7 +50791,7 @@ async function profileLab(renderer,before,report){
       for(let j=0;j<2;j++){
         const values=times[j].sort((a,b)=>a-b),len=values.length;
         const mean=values.reduce((sum,t)=>sum+t,0)/len;
-        rows.push([n,37+j*9,(1000/mean).toFixed(1),mean.toFixed(3),
+        rows.push([n,37+j*10,(1000/mean).toFixed(1),mean.toFixed(3),
           values[Math.ceil(.95*len)-1].toFixed(3),Math.round(calls[j]/len),Math.round(triangles[j]/len)].join('   ·   '));
       }
     }
@@ -50309,9 +50926,9 @@ function layout(){
 </footer>
 <section class="cover" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-label="Vergleich">
-    <h2>Version 37 und 46</h2>
+    <h2>Version 37 und 47</h2>
     <p>Der Test rendert die Arena mit Nox allein und mit sechs gleichzeitigen Zaubern. Grafikstufe Hoch, 1.280 × 720, feste Kamera und fünf Testgegner. Vier Durchläufe pro Fall mit wechselnder Reihenfolge, je 18 Aufwärm- und 64 Messbilder.</p>
-    <p>V37 zeigt Anflug und Treffer, V46 den Übergang in die anhaltende Wirkung. Das synchrone Auslesen eines Pixels misst den Durchsatz des Renderers inklusive Wartezeit. Die komplette Spielsimulation und das Bildschirmlimit bleiben außen vor.</p>
+    <p>V37 zeigt Anflug und Treffer, V47 den Übergang in die anhaltende Wirkung. Das synchrone Auslesen eines Pixels misst den Durchsatz des Renderers inklusive Wartezeit. Die komplette Spielsimulation und das Bildschirmlimit bleiben außen vor.</p>
     <pre role="status">Bereit zur Messung</pre>
     <div class="tools"><button class="measure replay">Leistung messen</button><button class="save">Alle acht als PNG ↓</button><button class="back">Zurück</button></div>
   </div>
@@ -61109,7 +61726,7 @@ async function checkGPU(old,latest){
     // Reset Three.js state per pass while reusing the canvas and driver
     // context. ABBA order limits first-run bias.
     for(const [pass,n] of [0,1,1,0].entries()){
-      out.textContent='Durchlauf '+(pass+1)+' / 4   ·   Version '+(38+8*n);
+      out.textContent='Durchlauf '+(pass+1)+' / 4   ·   Version '+(38+9*n);
       await next();
       renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
       renderer.setSize(1280,720,false);
@@ -61145,7 +61762,7 @@ async function checkGPU(old,latest){
       body.innerHTML=results.map((rows,i)=>{
         if(!rows.length)return '';
         const avg=k=>mean(rows.map(r=>r[k])),p95=rows.map(r=>r.dt).sort((a,b)=>a-b)[Math.ceil(rows.length*.95)-1];
-        return '<tr><th>V'+(38+8*i)+'</th>'+[ms(avg('dt')),ms(p95),...['calls','tri','g','tex'].map(k=>int(avg(k)))].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+        return '<tr><th>V'+(38+9*i)+'</th>'+[ms(avg('dt')),ms(p95),...['calls','tri','g','tex'].map(k=>int(avg(k)))].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
       }).join('');
     }
     out.textContent='Fertig   ·   144 Messbilder pro Version';
@@ -61495,7 +62112,7 @@ window.addEventListener('blur',()=>{if(currentDuel())keys.clear()});
 function showMech(guard){
   const el=ui.el;
   el.showAtlas.setAttribute('aria-pressed',String(!guard));el.showGuard.setAttribute('aria-pressed',String(guard));
-  el.rigLab.hidden=el.huntPanel.hidden=true;
+  el.shearPanel.hidden=el.rigLab.hidden=el.huntPanel.hidden=true;
   el.atlasModes.hidden=guard;
   el.mechSlow.setAttribute('aria-pressed','false');
   el.servoBar.hidden=el.atlasTests.hidden=el.cleave.hidden=el.cannon.hidden=guard;
@@ -61513,6 +62130,9 @@ function testMech(index,guard){
   const live=index===10;
   keys.clear();
   ui.el.rigLab.hidden=index!==9;
+  ui.el.shearPanel.hidden=!live&&index!==9;
+  ui.el.huntSlow.hidden=!live;
+  ui.el.huntSlow.setAttribute('aria-pressed','false');
   ui.el.huntPanel.hidden=!live;
   ui.el.animationList.hidden=live;
   ui.el.motionTests.setAttribute('aria-pressed',String(!live));
@@ -61530,6 +62150,25 @@ ui.el.mechSlow.addEventListener('click',()=>{
   btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed')!=='true'));
   stillFrame=false;
 });
+ui.el.huntSlow.addEventListener('click',()=>{
+  const value=String(ui.el.huntSlow.getAttribute('aria-pressed')!=='true');
+  ui.el.huntSlow.setAttribute('aria-pressed',value);
+  ui.el.mechSlow.setAttribute('aria-pressed',value);
+  stillFrame=false;
+});
+for(const [i,name] of ['shearLeft','shearRight'].entries())ui.el[name].addEventListener('click',()=>{
+  if(mode==='tour'&&match?.arena.volt&&!picking){
+    match.raid.encounter.shearTest(i);
+    stillFrame=false;
+  }
+});
+ui.el.shearReset.addEventListener('click',()=>{
+  if(mode!=='tour'||!match?.arena.volt||picking)return;
+  const q=currentDuel();
+  if(q)startDuel(q.phase,q.auto);
+  else match.raid.encounter.pose.exhibitIndex=0;
+  stillFrame=false;
+});
 function nudge(index,x,z,strong=false){
   if(mode==='tour'&&match?.arena.volt&&!picking){
     match.raid.encounter.pushTest(index,{x,z},strong);
@@ -61545,6 +62184,8 @@ ui.el.tour.addEventListener('click',e=>{
   const ray=new T.Vector3(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight,.5).unproject(camera)
     .sub(camera.position).normalize();
   const hit=argosRay(encounter.parts,camera.position,ray,40);
+  const limb=encounter.parts[hit.index]?.leg;
+  if(e.shiftKey&&limb!==undefined&&encounter.shearTest(limb,ray)){stillFrame=false;return}
   if(hit.index>=0)nudge(hit.index,ray.x,ray.z,e.shiftKey);
 });
 function preview(){
@@ -61591,6 +62232,10 @@ function preview(){
           const auto=String(q.auto);
           if(ui.el.huntAuto.getAttribute('aria-pressed')!==auto)ui.el.huntAuto.setAttribute('aria-pressed',auto);
         }
+        if(phase===9||q){
+          ui.el.shearLeft.disabled=!!(pose.body.broken&1);
+          ui.el.shearRight.disabled=!!(pose.body.broken&2);
+        }
         if(phase===9){
           const u=pose.body,m=u.actuators,hit=pose.labHit;
           const fresh=hit&&match.raid.encounter.elapsed-hit.at<.82;
@@ -61602,9 +62247,9 @@ function preview(){
         }
         if(state!==lastPreview){
           lastPreview=state;
-          ui.el.placeInfo.textContent=phase===10?'Steuere das Ziel mit WASD oder klicke auf den Boden. Teste mit „Feuerstoß“, wie ATLAS auf Beschuss reagiert.':phase===9?'Klicke auf Arm, Knie oder Rumpf. Mit Umschalt + Klick löst du einen kräftigen Stoß aus. ATLAS bleibt im Test unversehrt.':phase===7?'Sobald das Ziel aufleuchtet, steht der Landepunkt fest. Weiche seitlich aus und nutze die Landepause zum Kontern.':
-            phase===8?['Ein naher Raketen- oder Granatentreffer kann ATLAS umwerfen. Auch Flux bringt ihn aus dem Gleichgewicht.',
-            'Der Aufprall kippt ATLAS aus dem Stand. Ein Sturz unterbricht seinen Angriff.',
+          ui.el.placeInfo.textContent=phase===10?'Steuere das Ziel mit WASD oder per Klick. Trenne ATLAS im Lauf ein Bein ab und beobachte den Sturz in Zeitlupe.':phase===9?'Klicke für einen Stoß auf ATLAS. Umschalt + Klick auf ein Bein trennt es ab. „Neu starten“ stellt beide Beine wieder her.':phase===7?'Sobald das Ziel aufleuchtet, steht der Landepunkt fest. Weiche seitlich aus und nutze die Landepause zum Kontern.':
+            phase===8?['Beobachte, wie der Verlust eines Beins ATLAS aus dem Gleichgewicht bringt. Bei jeder Wiederholung wechselt die Seite.',
+            'Das Knie bricht. Das Standbein trägt jetzt die Last.',
             'ATLAS liegt am Boden. Jetzt kannst du auf seine Optik zielen.',
             'ATLAS stützt sich ab. Sein neuronales Netz dosiert Kraft und Schub, bis er wieder steht.'][pose.body.topple||0]:guide;
         }
