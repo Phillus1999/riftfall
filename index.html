@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a24">
-<title>RIFTFALL 39 · Flugschule</title>
+<title>RIFTFALL 40 · Magie in Bewegung</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23131b25' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ffac1a' fill-rule='evenodd' d='M8 5h16l3 3-2 9-4 2 3 8h-7l-3-7h-3l-2 7H3zm5 6-1 4h7l1-4z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -932,7 +932,7 @@ body[data-mode="dead"] #rf-result { font-size: clamp(28px,min(7.6vw,12vh),135px)
 #rf-end:has(#rf-again:not([hidden])) .rf-actions{margin-top:clamp(12px,3.8vh,32px)}
 
 /* The armour preview has its own camera and never enters a match. */
-#rf-armour{display:inline-block;margin:8px 18px 0 0;color:#ffbe55;font:600 13px/1.3 system-ui,sans-serif;text-underline-offset:3px}
+#rf-armour,#rf-labLink{display:inline-block;margin:8px 18px 0 0;color:#ffbe55;font:600 13px/1.3 system-ui,sans-serif;text-underline-offset:3px}
 #rf-armour:hover,#rf-armour:focus-visible{color:#fff1b2}
 #rf-showroom{--gap:clamp(22px,4.2vw,86px);--clip:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);position:fixed;inset:0;z-index:210;isolation:isolate;background:#0b1521;color:white;font:700 15px/1.1 'Helvetica Neue',Arial,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 #rf-showroom canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;cursor:grab;outline-offset:-3px;touch-action:none}
@@ -1615,8 +1615,62 @@ function hitFlight(u,f,first,last,kind,canMove=true){
 return {resetFlightSpell,flySpell,steerSpell,hitFlight};
 })();
 
+// --- spellmotion.js ---
+const {spellEase,flightSample}=(()=>{
+// Distance as a function of elapsed time. The referee needs only distance.
+// A caller-owned visual sample also gets the exact first derivative, in
+// multiples of the mean speed. No integration and no per-frame allocation.
+const clamp01=x=>Math.max(0,Math.min(1,x));
+function spellEase(kit,time,out){
+  const u=clamp01(time),v=1-u;
+  let p=u,s=1;
+  switch(kit){
+    case 'ranger': // drawn spear, then a sharp thrust
+      p=u*(.18+.82*u*u);s=.18+2.46*u*u;break;
+    case 'ace': // ignition front races ahead of the storm
+      p=.26*u+.74*(1-v**4);s=.26+2.96*v**3;break;
+    case 'nox': { // gravitational plunge
+      const e=2**(3*u);
+      p=.14*u+.86*(e-1)/7;s=.14+.86*3*Math.LN2*e/7;break;
+    }
+    case 'drake': // front of the fire jet spreads and slows
+      p=u*(1.68-.68*u);s=1.68-1.36*u;break;
+    case 'shade': // slip into shadow, coast, then disappear
+      p=u*(.1+.9*u*(3-2*u));s=.1+5.4*u*v;break;
+    case 'ronin': // sustained forward momentum even at either end
+      p=u*(.64+.36*u*u*(10+u*(6*u-15)));s=.64+10.8*u*u*v*v;break;
+    case 'flux': // motion is the inward gathering field, no flight delay
+      p=u*(.24+.76*u);s=.24+1.52*u;break;
+    case 'aegis': // dome snaps open then locks
+      p=.12*u+.88*(1-v*v*v);s=.12+2.64*v*v;break;
+  }
+  if(out)out.speed=s;
+  return u===0||u===1?u:p;
+}
+
+// Compute a compact visual envelope. The projectile centre never moves
+// during squash/stretch. Leave an impulse and a short wake at touchdown.
+function flightSample(out,kit,seconds,duration,length){
+  const u=duration>0?clamp01(seconds/duration):1;
+  out.kit=kit;out.u=u;out.duration=duration;
+  out.progress=spellEase(kit,u,out);
+  const velocity=duration>0?out.speed*length/duration:0;
+  out.heat=velocity/(velocity+22);
+  out.after=Math.max(0,seconds-duration);
+  const wind=clamp01((1-u)*duration/.08);
+  const press=4*wind*(1-wind);
+  out.press=press;
+  out.stretch=.84+.58*out.heat+.16*(out.speed-1)-.39*press;
+  out.width=(1-.12*press)/Math.sqrt(out.stretch);
+  return out;
+}
+
+return {spellEase,flightSample};
+})();
+
 // --- fields.js ---
 const {resetSpellControl,prepareField,waveEcho,stepField}=(()=>{
+
 
 
 
@@ -1686,7 +1740,7 @@ function prepareField(p,kit,d,eye,look,selected,boxes,seed){
     // These bookkeeping values are never used by the graphics client.
     primary:aim?keyOf(aim.target,aim.index):'',slots:[],marks:{},burn:{},victims:[],
     damage:d.damage,drone:d.droneDamage,wave:d.waveDamage,boss:d.bossDamage,next:0};
-  if(kit==='ronin'||kit==='flux')f.pos[1]=p.y+1;
+  if(kit==='flux')f.pos=end.toArray();
   if(kit==='shade')for(let j=0;j<3;j++)f.nodes.push(f.end.slice());
   if(kit==='drake')for(let j=0;j<3;j++)f.nodes.push([end.x,floor+.05,end.z]);
   return f;
@@ -1794,7 +1848,9 @@ function stepField(f,dt,{boxes=[],raid=null,bots=[],players=[]}={}){
     f.floor=groundAt(boxes,end[0],end[2],end[1]);
   }
   if(t<0&&kit!=='ranger'&&!(kit==='nox'&&f.primary.startsWith('0@'))){
-    if(kit!=='ronin')lerp(pos,from,end,sat(f.age/travel));
+    const u=spellEase(kit,f.age/travel);
+    if(kit==='ronin')pos[1]=from[1]+(groundAt(boxes,from[0],from[2],from[1])+1-from[1])*u;
+    else lerp(pos,from,end,u);
     return result;
   }
   const all=bodies(f,raid,bots);
@@ -1808,9 +1864,9 @@ function stepField(f,dt,{boxes=[],raid=null,bots=[],players=[]}={}){
     end[0]=primary.pos.x;end[2]=primary.pos.z;
     f.floor=groundAt(boxes,end[0],end[2],primary.pos.y);end[1]=f.floor+1.25;
   }
-  if(t<0){lerp(pos,from,end,kit==='ranger'?sat(f.age/travel)**2:sat(f.age/travel));return result}
+  if(t<0){lerp(pos,from,end,spellEase(kit,f.age/travel));return result}
   if(kit==='ronin'){
-    lerp(pos,from,end,sat(t/active));
+    lerp(pos,from,end,spellEase(kit,t/active));
     f.floor=groundAt(boxes,pos[0],pos[2],max(from[1],end[1]));
     pos[1]=f.floor+1;
   }else lerp(pos,from,end,1);
@@ -1980,7 +2036,7 @@ function stepField(f,dt,{boxes=[],raid=null,bots=[],players=[]}={}){
       if(t>=.85){
         const k=sat((t-.85)/2.35);
         for(let i=0;i<3;i++){
-          const a=i*2.094+f.seed*.72+k*.75,d=(i===1?.62:2.55)*sqrt(k);
+          const a=i*2.094+f.seed*.72+k*.75,d=(i===1?.62:2.55)*spellEase('drake',k);
           const origin=start.set(pos[0],f.floor+.19,pos[2]);
           const p=wall(boxes,origin,ray.set(cos(a),0,sin(a)),d,.2);
           p.y=f.floor+.05;p.toArray(f.nodes[i]);
@@ -2012,7 +2068,7 @@ function stepField(f,dt,{boxes=[],raid=null,bots=[],players=[]}={}){
         }
         const target=group.find(c=>c.key===f.victims[j])??group[0];
         if(target&&!clear(boxes,point,target.pos))lerp(point,pos,pos,0);
-        if(prev<at)lerp(origin,point,target?.pos.toArray()||pos,u*u);
+        if(prev<at)lerp(origin,point,target?.pos.toArray()||pos,spellEase('shade',u));
         if(crossed(at)&&target)strike(target,f.marks[target.key]?.275:.45,'clone',point);
         if(t>=at-.55&&t<at)for(const c of group)if(c.i!==0&&clear(boxes,origin,c.pos))c.u.spellDecoy=origin.slice();
       }
@@ -2358,6 +2414,7 @@ return {blockSpellShot,stepSpells,spellSnapshot,distractUnit};
 const {spellGuide}=(()=>{
 
 
+
 // A single depth-tested, preallocated line list for the V preview. Terrain
 // is sampled along the circumference so the footprint follows stair treads.
 function spellGuide(scene){
@@ -2396,7 +2453,7 @@ function spellGuide(scene){
     if(len>.2){
       const segments=Math.min(34,Math.ceil(len*1.6));
       for(let i=0;i<segments;i++){
-        const t=i/segments,u=(i+.64)/segments;
+        const t=spellEase(f.kit,i/segments),u=spellEase(f.kit,(i+.64)/segments);
         line(ax+(x-ax)*t,ay+(y-ay)*t-.37*(1-t),az+(z-az)*t,
              ax+(x-ax)*u,ay+(y-ay)*u-.37*(1-u),az+(z-az)*u);
         if(i%5===3)for(const s of [-1,1]){
@@ -20628,7 +20685,7 @@ const {roomCode,readCode,inviteURL,createRoom}=(()=>{
 
 
 
-const version='rf-arenas-39-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const version='rf-arenas-40-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function roomCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 }
@@ -23263,6 +23320,12 @@ const {PATCH_VERSION,patchButton,patchPanel,attachNotes}=(()=>{
 // The archive is also available before connecting. It never writes to the
 // session and needs no request to a server (including for the portable build).
 const releases=[
+  {id:40,title:'Magie in Bewegung',label:'Zauberarena · Solo · Koop',color:'#ccabff',items:[
+    ['Acht Bewegungen','Rangers Speer beschleunigt, während Drakes Feuer nach dem Ausbruch abbremst. Ronins Wirbel gewinnt in der Mitte seiner Bahn an Tempo. Die Flugzeiten bleiben gleich.'],
+    ['Schweif und Einschlag','Der Kern streckt sich beim Beschleunigen und verdichtet sich vor der Entladung. Partikel und Rauch bleiben auf der Flugbahn zurück.'],
+    ['Kamera','Öffne die Zauberarena und wähle „Zauber folgen“. WASD bewegt die Kamera, R und F ändern die Höhe. Halte beim Ziehen Umschalt gedrückt, um den Bildausschnitt zu verschieben. Mit 0 setzt du die Kamera zurück.'],
+    ['Zeitlupe','Drücke P und bewege den Zeitregler. V zeigt zusätzlich zum Radius die Geschwindigkeit während des Flugs.']
+  ]},
   {id:39,title:'Flugschule',label:'Werk 09 · Training · PvE',color:'#70f3d9',items:[
     ['Training','Laufe frei durch den Schießstand. Mit T wechselst du Helden, Waffen, Ziele, Drohnenverhalten und Tempo. Alle Einstellungen bleiben im Training.'],
     ['Schussdrohne','Die fünfte Drohne feuert kurze Salven mit einer KR-4. Nutze das Nachladen für einen Gegenangriff. Die Lanzendrohne bleibt im Einsatz.'],
@@ -23335,7 +23398,11 @@ const releases=[
 ];
 const PATCH_VERSION=releases[0].id;
 function insignia(id){
-  const art=id===39?`
+  const art=id===40?`
+    <path d="M4 71Q82 68 138 24Q95 74 28 79M15 61Q65 62 124 25Q68 51 24 52" fill="#7952b5"/>
+    <path d="M17 70Q74 73 145 22Q95 75 28 74M58 84Q104 81 148 34Q118 77 85 81" fill="#dfaaff"/>
+    <path d="M104 57L132 21L181 9L153 47Z" fill="#b08bff"/>
+    <path d="M110 54L154 23L174 14L147 39Z" fill="#fff5ce"/>`:id===39?`
     <path d="M22 28L70 43H93L140 28M42 60L65 43M121 60L98 43" fill="none" stroke="#6889a0" stroke-width="8"/>
     <path d="M51 31L69 22H101L114 42L99 58H62L48 43Z" fill="#237781" stroke="#8beadb" stroke-width="2"/>
     <path d="M56 37H99L93 49H60ZM7 23H47V29H7ZM116 23H156V29H116Z" fill="#142835"/>
@@ -24548,7 +24615,7 @@ void main(){
 const prelude=`
 varying vec3 vSurface,vEye;
 uniform vec3 uColor,uAccent;
-uniform float timeS,stage,life,fade,powerS,warpS;
+uniform float timeS,stage,life,fade,powerS,warpS,speedS;
 uniform int samplesS;
 uniform sampler2D backdrop;
 uniform vec2 originS;
@@ -24584,6 +24651,7 @@ void main(){
   vec4 a1=texture2D(currents,(coatP.zy-coatP.x*vec2(.65,.92))*.56+flow.xy*.195+vec2(-.19,.084)*tt);
   float grain=.52*a0.b+.48*a1.a;
   flow+=.78*(a1.gar-.5);
+  flow*=1.+speedS*.47;
   float turbulence=grain-.5;
   float filling=1.-step(3.5,stage);
   float rimFog=1.-smoothstep(.61+.23*flow.x,1.036,r2);
@@ -24686,7 +24754,7 @@ function spellMaterial(def){
   const val=value=>({value});
   return new T.ShaderMaterial({transparent:true,depthTest:true,depthWrite:false,toneMapped:false,
     uniforms:{currents:val(spellAtlas()),uColor:val(new T.Color(def.color)),uAccent:val(new T.Color(def.accent)),timeS:val(0),
-      stage:val(0),life:val(0),fade:val(1),powerS:val(1),samplesS:val(3),warpS:val(0),backdrop:val(null),originS:val(new T.Vector2())},
+      stage:val(0),life:val(0),speedS:val(0),fade:val(1),powerS:val(1),samplesS:val(3),warpS:val(0),backdrop:val(null),originS:val(new T.Vector2())},
     vertexShader:vertex,fragmentShader:'#define STYLE '+def.style+'\n'+(def.horizon?'#define EVENT_HORIZON 1\n':'')+prelude+def.shader+tail});
 }
 
@@ -24857,6 +24925,7 @@ return {spellMesh};
 
 // --- spectacle.js ---
 const {createSpectacle}=(()=>{
+
 
 
 // World-space profiles for persistent magic. A closed radial grid, its
@@ -25084,6 +25153,7 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
   mat.forceSinglePass=true;
   const forms=surfaceBatch(group,mat,24,9,180,3),chips=surfaceBatch(group,mat,6,4,448,4);
   const debris=surfaceBatch(group,mat,0,0,48,5),piece=chips.put;
+  const motion={},wakeStart=new V(),flightAxis=new V();
   const C=new V(),F=new V(),E=new V(),D=new V(),G=new V(),A=new V(),B=new V(),H=new V(),P=new V(),Q=new V(),U=new V(),W=new V();
   const face=new V(),side=new V(),up=new V(),actual=new V();
   const {stroke,shard}=mesh;
@@ -25226,7 +25296,7 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
   function charge(p,focus,dir,progress,local,r,level,clock){
     if(!spells[p.pveKit])return;
     set(p.pveKit,focus,level,clock,p.id||0,local);
-    const k=sat(progress),alpha=sat(k*3),size=r*(.52+.48*k);
+    const k=sat(progress),alpha=sat(k*3),size=r*(.52+.48*k)*(1-.18*sat((k-.81)/.19));
     motes(focus,size*3.4,size*2.35,.95*alpha,true,size*.093);
     if(kit==='ranger'){
       for(let i=0;i<3;i++){
@@ -25372,7 +25442,11 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
     if(camera.position.distanceToSquared(C)>6400&&camera.position.distanceToSquared(F)>6400)return;
     set(f.kit,C,level,f.age,f.seed||0,f.id===local);
     const age=f.age,s=age-f.travel,after=s-f.active,k=sat(s/f.active),r=f.radius;
-    const alpha=sat((f.duration-age)/1.15),travel=f.travel?sat(age/f.travel):1;
+    const alpha=sat((f.duration-age)/1.15),travel=f.travel?spellEase(kit,age/f.travel):1;
+    const running=kit==='ronin'||kit==='flux';
+    const progress=spellEase(kit,k);
+    const length=kit==='flux'||kit==='aegis'?r:F.distanceTo(E);
+    flightSample(motion,kit,running?s:age,running?f.active:f.travel,length);
     const floor=Number.isFinite(f.floor)?f.floor:0;
     G.set(C.x,floor+.054,C.z);
     const pulses=f.pulses||[];
@@ -25381,24 +25455,23 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
       if(own)A.y-=.14;
       volume(kit,A,D,.26+age,1,age/.19,1-age/.19,own,seed);
     }
-    if(s<0&&kit!=='ronin'&&kit!=='aegis'&&kit!=='drake'){
-      B.copy(F);
-      if(own){
-        // Keep the gun sight clear until the hand's trail joins the cast.
-        B.addScaledVector(side.set(-.19,-.12,-.36).applyQuaternion(camera.quaternion),1);
-      }
-      const u=kit==='ranger'?travel*travel:travel;
+    // C is the authoritative position, including on co-op clients.
+    if(!running&&kit!=='aegis'&&kit!=='drake'&&s<.17){
       const radius=kit==='nox'?.49+.27*travel:kit==='ace'?.21:kit==='shade'?.6:.24;
-      path(kit,B,E,u,age,radius,seed,.99);
-      A.lerpVectors(B,E,u);
-      if(kit==='ranger')lance(A,D,.94,1);
-      if(kit==='shade'&&lod){
-        ghost(A,D,.78,u);
-        ghost(Q.lerpVectors(B,E,u*.63),D,.42,u*.63);
+      flightAxis.subVectors(E,F).normalize();
+      const head=s<0?C:E;
+      path(kit,F,head,1,age,radius,seed,.99*(1-sat(s/.17)),motion);
+      if(s<0){
+        const opacity=own?sat((camera.position.distanceTo(C)-.16)*3):1;
+        if(kit==='ranger')lance(C,flightAxis,.94*motion.stretch,opacity);
+        if(kit==='shade'&&lod){
+          ghost(C,flightAxis,.78*opacity,travel);
+          ghost(Q.lerpVectors(F,C,.63),flightAxis,.42*opacity,travel*.63);
+        }
+        volume(kit,C,flightAxis,radius,2,travel,opacity,own,seed,1,motion);
+        if(kit==='nox')plane(2,C,radius*1.72,.87*opacity,diskN,radius);
+        if(kit!=='ace')return;
       }
-      volume(kit,A,D,radius,2,u,1,own,seed);
-      if(kit==='nox')plane(2,A,radius*1.72,.87,diskN,radius);
-      if(kit!=='ace')return;
     }
     if(kit==='ranger'){
       // A missed spear never produces a damaging sun column.
@@ -25436,9 +25509,9 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
       }
     }else if(kit==='flux'){
       if(after<0){
-        magnet(C,k,r*.67,own?.61:.98,!own);
-        motes(C,r,2.1,1,true,.094);plane(8,G,r*(1-.83*k),.86);
-        if(!own)volume(kit,C,Y,.58+.51*k,2,k,.86,own,seed);
+        magnet(C,progress,r*.67,own?.61:.98,!own);
+        motes(C,r,2.1,1,true,.094);plane(8,G,r*(1-.83*progress),.86);
+        if(!own)volume(kit,C,Y,.58+.51*progress,2,progress,.86,own,seed,1,motion);
       }else{
         wave(G,r,after*1.43,1);impact(C,1.96,after,1);
         if(after<.58)shape(6,C,Y,r*.9,r*.9,r*.9,t,0,c,l,.81*(1-after/.58));
@@ -25446,7 +25519,8 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
       }
     }else if(kit==='ronin'){
       if(s<.14){
-        A.copy(F).addScaledVector(D,.72+travel*1.27);
+        A.copy(C);
+        if(own)A.addScaledVector(D,.73);
         for(let i=-1;i<=1;i+=2){
           B.set(i*.65,.72,0).applyAxisAngle(Y,Math.atan2(D.x,D.z));
           shape(11,A,B,1.18,.34,1.18,Math.atan2(D.x,D.z)+travel*2.56+(i<0?2.54:-.58),3.7,c,0xffeee6,1-sat(s/.14));
@@ -25455,7 +25529,9 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
       if(s>=0){
         const flare=sat(1-after*2.81);
         illuminate(C,c,.87*flare,5.2);
-        vortex(G,r,5.25*(.72+.28*sat(s*3))*flare,.99*flare,true,0);
+        wakeStart.copy(F);wakeStart.y=C.y;
+        if(after<.17)path(kit,wakeStart,C,1,age,r*.32,seed,.71*flare,motion);
+        vortex(G,r,5.25*(.72+.28*sat(s*3))*flare*(1-.18*motion.press),.99*flare,true,progress*1.8);
         if(s<.28||after>0)impact(C,1.1,after>0?after:s,.9);
         if(after>0){
           const a=sat(after*1.45),R=1.2+(r+.3)*sqrt(a);
@@ -25473,12 +25549,17 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
         A.addScaledVector(D,.41);
         B.subVectors(E,A).normalize();
         wyrm(A,B,.93+.09*sin(t*12),fade);
-        const len=A.distanceTo(E)*travel;
-        shape(9,A,B,r,len,r,t,0,c,l,fade*(own?.36:.87));
-        if(lod)shape(9,A,B,r*.61,len,r*.61,t+2.7,0,l,c,.56*fade*(own?.52:1));
+        // Keep the beast above the caster. Bind the real front of the
+        // cone to the same eye-to-contact segment as target acquisition.
+        const len=F.distanceTo(C);
+        B.subVectors(E,F).normalize();
+        if(len>.01){
+          shape(9,F,B,r,len,r,t,0,c,l,fade*(own?.3:.87));
+          if(lod)shape(9,F,B,r*.61,len,r*.61,t+2.7,0,l,c,.56*fade*(own?.45:1));
+        }
         volume(kit,A,B,.49,2,k,fade,own,seed);
-        path(kit,A,E,travel,age,r*.52,seed,fade*(own?.38:.88));
-        volume(kit,H.lerpVectors(A,E,travel),B,r*.69,3,k,(own?.43:.83)*fade,own,seed);
+        if(s<.17)path(kit,F,C,1,age,r*.52,seed,fade*(own?.38:.88),motion);
+        volume(kit,C,B,r*.69,s<0?2:3,s<0?travel:sat(s/.29),(own?.43:.83)*fade,own,seed,1,s<0?motion:null);
       }
       if(s>=.85){
         const fade=sat(1-after*2.24);
@@ -25504,7 +25585,7 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
         if(dt>.24)continue;
         P.fromArray(f.nodes[j]);Q.subVectors(P,E);Q.y=0;
         if(Q.lengthSq()<.002)Q.copy(D);
-        const step=sat(1+dt/.33);
+        const step=spellEase('shade',1+dt/.33);
         ghost(P,Q,(1-sat(dt/.24))*sat(s*4+.24),step);
         if(lod&&dt<0&&step>0){
           H.lerpVectors(P,C,.26);H.y=P.y;
@@ -25512,7 +25593,7 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
         }
       }
       if(after>-.28){
-        const back=sat((after+.28)/1.43);
+        const back=spellEase('shade',(after+.28)/1.43);
         path(kit,C,F,back,age,.67,seed,.69*alpha);
         A.lerpVectors(C,F,back);volume(kit,A,D,.69,4,back,alpha,own,seed);
         motes(A,1.41,1.42,alpha,true);
@@ -25545,8 +25626,8 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
     }else if(kit==='aegis'){
       G.set(E.x,floor+.055,E.z);
       illuminate(H.copy(G).addScaledVector(Y,1.46),c,.48*alpha,6.6);
-      dome(f,r*(.06+.94*travel),alpha,travel,after);
-      if(s<.38)volume(kit,H.copy(G).addScaledVector(Y,1.42),Y,.71,3,travel,sat(1-s/.38),own,seed);
+      dome(f,r*travel,alpha,travel,after);
+      if(s<.38)volume(kit,s<0?C:H.copy(G).addScaledVector(Y,1.42*spellEase(kit,s/.28)),Y,.71,s<0?2:3,s<0?travel:sat(s/.38),sat(1-s/.38),own,seed,1,s<0?motion:null);
     }
     for(const q of pulses)pulse(f,q);
   }
@@ -25557,7 +25638,7 @@ function createSpectacle(group,camera,mesh,spells,volume,path,illuminate){
     if(f.kind==='cut'){
       D.subVectors(f.end,f.from);
       if(D.lengthSq()<.001)return;
-      A.lerpVectors(f.from,f.end,k);
+      A.lerpVectors(f.from,f.end,spellEase(kit,sat(age/(.7/3.2))));
       B.copy(D);B.y=.56;
       shape(11,A,Y,1.64,.67,1.64,t*8,3.81,c,l,fade);
     }else if(f.kind==='deploy'){
@@ -25606,6 +25687,7 @@ const {SPELLS,createArcana}=(()=>{
 
 
 
+
 const SPELLS={ranger:FX_RANGER,ace:FX_ACE,flux:FX_FLUX,ronin:FX_RONIN,drake:FX_DRAKE,shade:FX_SHADE,nox:FX_NOX,aegis:FX_AEGIS};
 
 const V=T.Vector3,Z=new V(0,0,1),Y=new V(0,1,0),sat=x=>Math.max(0,Math.min(1,x));
@@ -25624,6 +25706,7 @@ function createArcana(scene,camera,studio=false){
   const size=new T.Vector2(),uv=new T.Vector2(),projected=new V();
   const tau=Math.PI*2;
   let clock=0,quality=2,used=0,detail=2,scale=1,score=0,warp,warpScore=0,grab,canCopy=false;
+  const flightFX={},smokeSample={};
   const ctx={t:0,phase:0,progress:0,seed:0,energy:1,detail:2,own:false,stroke,shard};
   // One bounded copy of the real opaque framebuffer, shared by overlapping
   // lenses. No extra scene render or texture readback. Never sample outside it.
@@ -25651,7 +25734,7 @@ function createArcana(scene,camera,studio=false){
     lamp.position.copy(p);lamp.color.setHex(color);
     lamp.intensity=strength*5.7;lamp.distance=range;score=rank;
   }
-  function volume(kit,p,normal,r,phase,progress,fade,own=false,seed=0,energy=1){
+  function volume(kit,p,normal,r,phase,progress,fade,own=false,seed=0,energy=1,motion=null){
     const def=SPELLS[kit];
     if(!def||fade<.012||used>=24||!(r>0)||!Number.isFinite(p.x+p.y+p.z))return;
     const distance=view.subVectors(p,camera.position).dot(look);
@@ -25673,11 +25756,21 @@ function createArcana(scene,camera,studio=false){
     used++;m.visible=true;m.position.copy(p);
     axis.copy(normal);if(axis.lengthSq()<1e-8)axis.copy(Z);
     axis.normalize();mesh.basis(p,axis,r,fade,m.quaternion);
-    const pulse=r*(1+.036*sin(clock*16+seed*9));
+    const heat=motion?.heat||0;
+    const phaseTime=motion?motion.u*motion.duration:clock;
+    const pulse=r*(1+.036*sin(phaseTime*16+seed*9))*(1-.13*(motion?.press||0));
     m.scale.fromArray(def.shape).multiplyScalar(pulse);
     if(guard&&kit==='aegis')m.scale.set(pulse*.9,pulse*1.14,pulse*.9);
     const u=m.material.uniforms;
-    u.timeS.value=clock+seed*4;u.stage.value=phase;u.life.value=progress;
+    u.speedS.value=heat;
+    if(motion){
+      m.scale.x*=motion.width;m.scale.y*=motion.width;m.scale.z*=motion.stretch;
+    }else if(phase===3&&progress<.38){
+      const squeeze=(1-progress/.38)**2;
+      m.scale.z*=1-.43*squeeze;
+      m.scale.x*=1+.31*squeeze;m.scale.y*=1+.31*squeeze;
+    }
+    u.timeS.value=phaseTime+seed*4;u.stage.value=phase;u.life.value=progress;
     u.fade.value=fade;u.powerS.value=energy;
     // Near and isolated emitters gain ray steps, distant/overlapping
     // particles use just two samples through the same density function.
@@ -25698,13 +25791,13 @@ function createArcana(scene,camera,studio=false){
       lamp.distance=near?1.6:4.7;score=priority;
     }
     if(guard)return;
-    const n=detail===2?10:detail?6:3;
+    const n=(detail===2?10:detail?6:3)+(detail?Math.floor(heat*5):0);
     for(let i=0;i<n;i++){
-      const u=(i*.618+clock*(phase===4?.46:1.04)+seed)%1;
+      const u=(i*.618+phaseTime*(phase===4?.46:1.04)+seed)%1;
       const theta=tau*u+i*2.39+seed,away=kit==='nox'||!phase?1-u:u;
-      const d=.65+away*away*1.36,heat=sin(u*Math.PI);
+      const d=.65+away*away*(1.36+heat*.62),glow=sin(u*Math.PI);
       const y=cos(theta)*d+(phase===4?.83*u:0);
-      shard(sin(theta)*d,y,sin(i*12+clock)*.67-away*.42,.13*cos(theta),-.13*sin(theta),-.05,.057,i%3?def.color:def.accent,heat);
+      shard(sin(theta)*d,y,sin(i*12+phaseTime)*.67-away*(.42+heat*1.21),.13*cos(theta),-.13*sin(theta),-.05-.22*heat,.057,i%3?def.color:def.accent,glow);
     }
     if(phase===3){
       // A ragged, oblique wave with gaps and a raised leading edge.
@@ -25773,33 +25866,68 @@ function createArcana(scene,camera,studio=false){
   function charge(p,focus,progress,own){
     if(!SPELLS[p.pveKit])return;
     const r=(.32*scale*(own?.155:.18));
+    const gather=1-.18*sat((progress-.81)/.19);
     spectacle.charge(p,focus,look,progress,own,own?r:.228,detail,clock);
-    volume(p.pveKit,focus,look,own?r*(.28+progress*.72):.114+.113*progress,0,progress,1,own,p.id*.121,progress);
+    volume(p.pveKit,focus,look,(own?r*(.28+progress*.72):.114+.113*progress)*gather,0,progress,1,own,p.id*.121,progress);
   }
   // Sample the immutable flight segment rather than the muzzle's next
   // position. The wake therefore stays in space if the caster turns.
-  function path(kit,start,end,progress,age,r,seed,fade){
+  function path(kit,start,end,progress,age,r,seed,fade,motion=null){
     const def=SPELLS[kit],length=start.distanceTo(end);
     if(length<.012||fade<=0)return;
     const ace=kit==='ace',fire=kit==='drake',sword=kit==='ronin',spiral=kit==='ranger';
     const ghost=kit==='shade'||kit==='nox',n=detail===0?8:detail===1?14:studio&&!ace?34:19;
-    const head=sat(progress),span=min(head,(ace?30:kit==='ronin'?2.9:5.7)/length);
+    const head=sat(progress),heat=motion?.heat||0;
+    // Sample earlier distances by time. No path history allocation.
+    let span=min(head,(ace?30:sword?2.9:5.7)/length);
+    if(motion&&motion.duration>0){
+      const back=motion.u-(.105+.064*heat-motion.after)/motion.duration;
+      const history=1-spellEase(kit,back)/max(.00001,motion.progress);
+      span=min(head,span*(.61+heat*.86),max(0,history));
+    }
+    // Do not fill the shooter's near plane when looking along the ray.
+    // Trim only the end of the wake nearest the eye. The head stays put.
+    if(motion&&camera.position.distanceToSquared(start)<.95){
+      span=min(span,head-.7/length);
+      fade*=.54;
+    }
     if(span<.001)return;
     dir.subVectors(end,start).normalize();
     center.lerpVectors(start,end,head);
     mesh.basis(center,dir,1,fade);
-    const extent=min(span*length,r*6.45);
+    const extent=min(span*length,r*(motion?3.5+7.7*heat:6.45));
     const depth=view.subVectors(center,camera.position).dot(look);
     const width=studio?r:min(r,depth*scale*.152);
     if(width>.003&&extent>.002&&used<24)
-      mesh.wake(extent,width*def.breadth,def,clock+seed*3,ace?.81:1);
+      mesh.wake(extent,width*def.breadth*(motion ? .92+.48*heat:1),def,(motion?age:clock)+seed*3,ace?.81:1);
+    // Closed-form drag. A wisp carries a fraction of emission velocity,
+    // slowing down as it rises, independent of how often the scene renders.
+    if(motion&&detail&&motion.progress>.001&&width>.003){
+      const duration=motion.duration,now=motion.u*duration+motion.after;
+      const distance=length/motion.progress;
+      const step=detail===2?.024:.041;
+      for(let j=0;j<(detail===2?7:4);j++){
+        const born=(Math.floor(now/step)-j)*step,life=now-born;
+        if(born<0||born>duration||life>.17)continue;
+        const past=spellEase(kit,born/duration,smokeSample);
+        const speed=smokeSample.speed*distance/duration;
+        const lag=max(0,(motion.progress-past)*distance-.23*speed*life/(1+16*life));
+        if(lag>span*length||lag<.006)continue;
+        const h=life/.17,angle=born*109+seed*8;
+        const drift=width*h*(.43+.75*heat);
+        const x=cos(angle)*drift,y=sin(angle)*drift+life*life*4.3;
+        const opacity=(1-h)**2*(.22+.42*heat);
+        stroke(x,y,-lag,x*.83,y*.83,-lag+min(lag,.34*width),width*(.42+h),def.color,opacity);
+        shard(x*2,y*2,-lag,.06*cos(angle),life,-.04-.18*heat,width*.055,def.accent,opacity);
+      }
+    }
     const strands=detail||ace?2:1,roll=seed*4+age*(ace?32:ghost?6:11);
     const turns=spiral?3.5:ace?.25:kit==='flux'?1.42:ghost?1.86:2.12;
     for(let i=0;i<strands;i++){
       let px=0,py=0,pz=0;
       for(let j=1;j<=n;j++){
         const s=j/n,z=-s*length*span;
-        const curl=sin(5*z+2*i+age*7)*.4+sin(z*2+i+age*5)*.51;
+        const curl=(sin(5*z+2*i+age*7)*.4+sin(z*2+i+age*5)*.51)*(1+heat*.85);
         const angle=roll+z*turns+i*tau/strands+(spiral?0:curl*(fire||ghost?1:.27));
         const funnel=(1-s*.87),rise=sin(s*Math.PI);
         const rad=r*(.26+.54*rise)*funnel*(i?1:spiral?.87:.42);
@@ -25808,7 +25936,7 @@ function createArcana(scene,camera,studio=false){
         let x=rad*cos(angle)+kink*sin(jump),y=rad*sin(angle)+kink*cos(jump*1.62);
         if(sword){y=r*((i-1)*.84*(1-s)+.11*curl);x=r*(.3*rise+.16*curl)}
         if(fire||ghost)y+=s*r*(.5+.55*curl);
-        const w=r*(fire?.24:ghost?.18:sword?.22:ace?.123:i?.102:.145)*funnel;
+        const w=r*(fire?.24:ghost?.18:sword?.22:ace?.123:i?.102:.145)*funnel*(1+.34*heat);
         const strength=(1-.91*s)*(fire||ghost?.32:ace||sword?.98:i?.64:.84);
         const hue=i||ghost?def.color:def.accent;
         stroke(px,py,pz,x,y,z,w,hue,strength);
@@ -25875,10 +26003,12 @@ function createArcana(scene,camera,studio=false){
       else dir.normalize();
       const rr=r*(j?.68:1);
       if(!burst&&after<.177){
-        path(kit,a,b,progress,age,rr,seed,1-sat(after/.177));
+        const sample=flightSample(flightFX,kit,age-delay,travel,a.distanceTo(b));
+        mark.lerpVectors(a,b,sample.progress);
+        path(kit,a,mark,1,age,rr,seed,1-sat(after/.177),sample);
         if(progress<1){
-          center.lerpVectors(a,b,progress);
-          volume(kit,center,dir,rr,2,progress,1,own,seed);
+          dir.subVectors(b,a).normalize();
+          volume(kit,mark,dir,rr,2,sample.progress,1,own,seed,1,sample);
         }
       }
       if(after<0)continue;
@@ -27993,7 +28123,8 @@ const template = `
    ${option('sensitivity','Mausempfindlichkeit',.2,3,.05)}
    ${option('fov','Vertikales Sichtfeld',60,100,1)}
    <a id="rf-armour" href="#modelle" rel="noopener" target="_blank">Charakter für Solo und Koop wählen ↗</a>
-   <a id="rf-framebench" href="#leistung" rel="noopener" target="_blank" hidden>Werk 09 · Bildzeit V38 / V39 ↗</a>
+   <a id="rf-labLink" href="#magie" rel="noopener" target="_blank">Zauberarena öffnen ↗</a>
+   <a id="rf-framebench" href="#leistung" rel="noopener" target="_blank" hidden>Werk 09 · Bildzeit V38 / V40 ↗</a>
    <a id="rf-compare" href="#vergleich" rel="noopener" target="_blank" hidden>Grafikvergleich mit Version 30 öffnen ↗</a>
    <label class="rf-toggle">FPS und Auflösung anzeigen <input type="checkbox" role="switch" id="rf-fps" data-option="fps"></label>
    <label class="rf-toggle">Schadensmeter und Q-Anteil im PvE <input type="checkbox" role="switch" id="rf-damageMeter" data-option="damageMeter"></label>
@@ -28033,6 +28164,7 @@ function createUI({start,retry,resume,menu,multi,settings,change,anticipation,gu
    if(typeof reference30==='function'){el.compare.href=lab.href;el.compare.hidden=false}
    if(typeof reference38==='function'){lab.hash='leistung';el.framebench.href=lab.href;el.framebench.hidden=false}
    lab.hash='modelle';el.armour.href=lab.href;
+   lab.hash='magie';el.labLink.href=lab.href;
  }
  const updateKit=abilityHUD(el,text,hide);
  let originalKit,selectedKit;
@@ -40064,7 +40196,7 @@ const {runComparison}=(()=>{
 // The standalone build injects an isolated version of the original renderer.
 // Both versions get the same context, resolution, seed, fixed timestep, lens
 // and camera poses. Keep the renderer on-screen to avoid background throttling.
-async function runComparison(v30,v39,q){
+async function runComparison(v30,v40,q){
   const noop=()=>{},raf=()=>new Promise(r=>requestAnimationFrame(r));
   const size=[1280,720],aspect=size[0]/size[1],seed=17319;
   const jobs=[['canyon','Brücke',true],['canyon','Verladehof'],['forge','Reaktor'],['canyon','Einsatzteam',true,true],['forge','Patrouille',true,false,true],['market','Brunnen'],['skyport','Flugdeck']];
@@ -40085,7 +40217,7 @@ async function runComparison(v30,v39,q){
   @media(max-width:680px){#rf-lab section{grid-template-columns:1fr}}
   </style><div><header>RIFTFALL &nbsp; / &nbsp; WERKSTATT <a href="#">Zurück zum Spiel</a></header>
    <h1>Grafikvergleich</h1>
-   <p>Version 30 und 39 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
+   <p>Version 30 und 40 · 1.280 × 720 · gleicher Blickwinkel, Kartenaufbau und Beute. Je 90 Bilder nach der Aufwärmphase. P95 gibt an, wie lange 95 % der Bilder höchstens brauchen.</p>
    <div role="status"></div><progress max="${jobs.length*2}" value="0"></progress><section></section>
    <p>Gemessen werden sichtbare Browserframes der Kamerafahrt, einschließlich Schatten und Waffe in der Egoansicht. Die Bildwiederholrate des Bildschirms kann den Wert begrenzen. Die Patrouille zeigt eine aktive PvE-Begegnung mit einem Simulationsschritt pro Bild. Argos bewegt sich in der Reaktorvorschau. In den übrigen Szenen bleibt die Gegner-KI aus.</p></div>`;
   document.body.appendChild(page);
@@ -40108,11 +40240,11 @@ async function runComparison(v30,v39,q){
     };
     for(const [arenaId,view,fp,squad,patrol] of jobs){
       put(gallery,'h2',MAPS[arenaId]+' · '+view);
-      const builds=[[30,v30],[39,v39]];
+      const builds=[[30,v30],[40,v40]];
       for(let k=0;k<builds.length;k++){
         const [ver,{build,rangers}]=builds[k];
         let squadView;
-        const label='Version '+ver+(ver===39?' · '+quality:'');
+        const label='Version '+ver+(ver===40?' · '+quality:'');
         status.textContent='Messung '+(progress.value+1)+' von '+progress.max+' · '+view+' · '+label+' · Tab im Vordergrund lassen';
         const tile=put(gallery,'figure','');tile.appendChild(canvas);
         const description=put(tile,'figcaption',label);
@@ -40122,7 +40254,7 @@ async function runComparison(v30,v39,q){
         const random=Math.random;
         let s=seed;
         try{
-          Math.random=()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);
+          Math.random=()=>((s=Math.imul(s,1664525)+1014004223>>>0)/4294967296);
           match=build({settings:{quality:q,fov:78,sensitivity:.7,shadows:true},arenaId,seed,
             ui:{el:{},toast:noop,hit:noop,update:noop,damage:noop,tags:noop},sfx:{audio:noop,sound:noop},onEnd:noop});
           match.reset(null,!patrol);
@@ -42557,7 +42689,8 @@ return createArcana;
 }
 
 // --- spelllab.js ---
-const {labEncounter,spellPreview,spellLab}=(()=>{
+const {labEncounter,moveLabCamera,spellPreview,spellLab}=(()=>{
+
 
 
 
@@ -42733,10 +42866,24 @@ function labStage(){
       camera.lookAt(0,1.39,-p.z);
     }else{
       camera.fov=cam.mode==='top'?33:39;
-      const d=(cam.mode==='top'?25:10.7)*cam.zoom*scale*Math.max(1,1.72/Math.max(.67,aspect));
+      const follow=cam.mode==='follow',top=cam.mode==='top';
+      const d=(top?25:follow?5.8:10.7)*cam.zoom*(follow?1:scale)*Math.max(1,1.72/Math.max(.67,aspect));
       const a=cam.yaw,b=cam.tilt;
-      camera.position.set(Math.sin(a)*d*Math.cos(b),high+d*Math.sin(b),z+Math.cos(a)*d*Math.cos(b));
-      camera.lookAt(0,high,z);
+      // Track the selected spell even in team previews. Return to the
+      // caster before the next loop. Seeking needs no previous frame.
+      focus.set(0,high,z);
+      if(follow){
+        const f=test.fields.find(v=>v.id===p.id);
+        focus.set(p.x,p.eye,p.z);
+        if(f){
+          const q=clamp((f.duration-f.age)/.85,0,1);
+          focus.lerp(pose.position.fromArray(f.pos),q*q*(3-2*q));
+        }
+      }
+      focus.x+=cam.x;focus.y+=cam.y;focus.z+=cam.z;
+      camera.position.set(focus.x+Math.sin(a)*d*Math.cos(b),Math.max(.18,focus.y+d*Math.sin(b)),focus.z+Math.cos(a)*d*Math.cos(b));
+      camera.lookAt(focus);
+      cam.height=2*d*Math.tan(camera.fov*Math.PI/360);
     }
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
     return local?0:-1;
@@ -42793,7 +42940,16 @@ function labStage(){
   }
   return {scene,camera,look,stage,paint};
 }
-const eye=()=>({mode:'free',yaw:-1.04,tilt:.28,zoom:1});
+const eye=()=>({mode:'free',yaw:-1.04,tilt:.28,zoom:1,x:0,y:0,z:0,height:8});
+// Screen panning stays parallel to the viewing plane, even straight
+// overhead. WASD stays horizontal.
+function moveLabCamera(cam,right,up,forward,vertical){
+  const c=Math.cos(cam.yaw),s=Math.sin(cam.yaw);
+  const inward=forward+up*Math.sin(cam.tilt);
+  cam.x=clamp(cam.x+right*c-inward*s,-15,15);
+  cam.z=clamp(cam.z-right*s-inward*c,-15,15);
+  cam.y=clamp(cam.y+vertical+up*Math.cos(cam.tilt),-12,16);
+}
 const flight={ranger:.5/2.45,ace:.7/3.86,ronin:.7/3.2,drake:.85/2.26,shade:.81/2.92,nox:1/3.35,aegis:.105,flux:.185};
 const peak={ranger:.92,ace:.39,flux:.72,ronin:1.44,drake:.66,shade:.63,nox:1.60,aegis:1.06};
 
@@ -42825,7 +42981,7 @@ function spellPreview(){
 const oldLife={ranger:.5,ace:.7,ronin:.7,drake:.85,shade:1,nox:1,aegis:1.8,flux:1};
 function comparison(test){
   // Render the shorter V37 effects in their approach / contact window.
-  // Never run the old renderer with a V39 age after the V37 spell ended.
+  // Never run the old renderer with a V40 age after the V37 spell ended.
   return test.players.map(p=>{
     const kit=p.pveKit,from=new V(p.x,p.eye,p.z);
     const count=kit==='ronin'?2:['ranger','shade','aegis'].includes(kit)?1:3;
@@ -42904,7 +43060,7 @@ function saveSheet(renderer,before){
         gradient.addColorStop(0,'#06101ded');gradient.addColorStop(1,'#06101d00');
         ctx.fillStyle=gradient;ctx.fillRect(x,row,800,83);
         ctx.fillStyle=j?'#8affdf':'#ccdaf0';ctx.font='bold 20px system-ui';
-        ctx.fillText('V'+(37+j*2)+'   /   '+PVE_KITS[kit].name.toUpperCase(),x+20,row+34);
+        ctx.fillText('V'+(37+j*3)+'   /   '+PVE_KITS[kit].name.toUpperCase(),x+20,row+34);
         ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='600 17px system-ui';
         ctx.fillText(j?PVE_KITS[kit].ability:'Flugphase',x+775,row+34);ctx.textAlign='left';
         ctx.fillStyle='#06101b';ctx.fillRect(x,row+446,800,4);ctx.fillRect(798,row,4,450);
@@ -42912,7 +43068,7 @@ function saveSheet(renderer,before){
     });
     sheet.toBlob(blob=>{
       if(!blob)return;
-      const a=document.createElement('a');a.download='Riftfall-Zaubervergleich-39.png';a.href=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.download='Riftfall-Zaubervergleich-40.png';a.href=URL.createObjectURL(blob);
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     });
   }finally{close()}
@@ -42942,7 +43098,7 @@ async function profileLab(renderer,before,report){
       const times=[[],[]],calls=[0,0],triangles=[0,0];
       for(let run=0;run<runs;run++)for(let order=0;order<2;order++){
         const j=order^(run%2);
-        report('Lauf '+(run+1)+' / '+runs+'  ·  V'+(37+j*2)+'  ·  '+n+' Zauber');
+        report('Lauf '+(run+1)+' / '+runs+'  ·  V'+(37+j*3)+'  ·  '+n+' Zauber');
         await new Promise(resolve=>requestAnimationFrame(resolve));
         show(j);old.clear();arc.clear();
         for(let i=-warm;i<samples;i++){
@@ -42961,7 +43117,7 @@ async function profileLab(renderer,before,report){
       for(let j=0;j<2;j++){
         const values=times[j].sort((a,b)=>a-b),len=values.length;
         const mean=values.reduce((sum,t)=>sum+t,0)/len;
-        rows.push([n,37+j*2,(1000/mean).toFixed(1),mean.toFixed(3),
+        rows.push([n,37+j*3,(1000/mean).toFixed(1),mean.toFixed(3),
           values[Math.ceil(.95*len)-1].toFixed(3),Math.round(calls[j]/len),Math.round(triangles[j]/len)].join('   ·   '));
       }
     }
@@ -42988,6 +43144,14 @@ function layout(){
 #rf-lab .viewport{position:relative;isolation:isolate;overflow:hidden;background:#1a293e}
 #rf-lab canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 #rf-lab canvas:active{cursor:grabbing}
+#rf-lab canvas.panMode{cursor:move}
+#rf-lab .cameraTools{display:flex;position:absolute;bottom:12px;right:var(--pad);z-index:2;gap:5px}
+#rf-lab .cameraTools button{background:#0b1729df;height:32px;padding:0 .85em;font-size:12px;border-color:#7893aa66}
+#rf-lab .cameraTools button:hover{background:#29425c}
+#rf-lab .cameraTools button[aria-pressed=true]{color:#ffca66;border-color:#ffca66;background:#342c27}
+#rf-lab .range{display:block;color:#f5ece0}
+#rf-lab .hint{font-weight:500}
+@media(max-width:980px){#rf-lab .hint{display:none}}
 #rf-lab .viewport:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#07101cc9,transparent 26%,transparent 77%,#07111dcc),linear-gradient(100deg,#07111d88,transparent 36%);pointer-events:none}
 #rf-lab .overlay{position:absolute;z-index:1;inset:0;pointer-events:none;padding:clamp(12px,2.7vh,36px) var(--pad) 14px;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr auto;gap:12px;text-shadow:0 2px 6px #000b}
 #rf-lab .caption{max-width:42vw}
@@ -43057,12 +43221,16 @@ function layout(){
 <button class="analysis">Vergleich</button>
 <a class="exit" href="#">← Zum Spiel</a></header>
 <div class="viewport">
-  <canvas tabindex="0" aria-label="Kamera drehen und zoomen"></canvas>
+  <canvas tabindex="0" aria-label="Kamera drehen, verschieben und zoomen. Mit WASD bewegen und mit R und F die Höhe ändern."></canvas>
+  <div class="cameraTools">
+    <button class="pan" aria-pressed="false" title="Kamera verschieben · auch mit Umschalt + Ziehen oder rechter Maustaste">✥ Verschieben</button>
+    <button class="home" title="Kamera zurücksetzen (0)" aria-label="Kamera zurücksetzen">↺ Kamera</button>
+  </div>
   <div class="overlay">
     <div class="caption"><span></span><h1></h1></div>
-    <div class="metrics"><strong></strong><div class="damage"></div></div>
-    <div class="bottom"><span class="phase"></span><span class="hint">Ziehen zum Drehen · Scrollen zum Zoomen</span></div>
-    <div class="bottom"><span class="range"></span></div>
+    <div class="metrics"><strong></strong><div class="damage"></div><span class="range"></span></div>
+    <div class="bottom"><span class="phase"></span><span class="hint">Ziehen dreht · Scrollen zoomt · WASD bewegt · R/F hebt und senkt</span></div>
+
     ${Array.from({length:5},()=>'<div class="bar" hidden><b></b></div>').join('')}
   </div>
 </div>
@@ -43074,7 +43242,7 @@ function layout(){
       <input type="range" min="0" max="1000" value="0" aria-label="Zeitpunkt"><span class="time"></span>
     </div>
     <div class="tools">
-      <select aria-label="Kamera"><option value="free">Freie Kamera</option><option value="ego">Ego</option><option value="side">Seitenansicht</option><option value="top">Vogelperspektive</option></select>
+      <select aria-label="Kamera"><option value="free">Freie Kamera</option><option value="follow">Zauber folgen</option><option value="ego">Ego</option><option value="side">Seitenansicht</option><option value="top">Vogelperspektive</option></select>
       <select aria-label="Grafikstufe"><option>Niedrig</option><option>Mittel</option><option selected>Hoch</option><option>Ultra</option></select>
       <button class="areas" aria-pressed="false" title="V">Wirkbereich</button><button class="multi" aria-pressed="false">6 Zauber</button>
     </div>
@@ -43084,9 +43252,9 @@ function layout(){
 </footer>
 <section class="cover" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-label="Vergleich">
-    <h2>Version 37 und 39</h2>
+    <h2>Version 37 und 40</h2>
     <p>Der Test rendert die Arena mit Nox allein und mit sechs gleichzeitigen Zaubern. Grafikstufe Hoch, 1.280 × 720, feste Kamera und fünf Testgegner. Vier Durchläufe pro Fall mit wechselnder Reihenfolge, je 18 Aufwärm- und 64 Messbilder.</p>
-    <p>V37 zeigt Anflug und Treffer, V39 den Übergang in die anhaltende Wirkung. Das synchrone Auslesen eines Pixels misst den Durchsatz des Renderers inklusive Wartezeit. Die komplette Spielsimulation und das Bildschirmlimit bleiben außen vor.</p>
+    <p>V37 zeigt Anflug und Treffer, V40 den Übergang in die anhaltende Wirkung. Das synchrone Auslesen eines Pixels misst den Durchsatz des Renderers inklusive Wartezeit. Die komplette Spielsimulation und das Bildschirmlimit bleiben außen vor.</p>
     <pre role="status">Bereit zur Messung</pre>
     <div class="tools"><button class="measure replay">Leistung messen</button><button class="save">Alle acht als PNG ↓</button><button class="back">Zurück</button></div>
   </div>
@@ -43143,40 +43311,68 @@ function spellLab(before,audio){
     const time=timeline.valueAsNumber*.001*test.duration;
     pause(true);reset();test.advance(time);
   };
+  const held=new Set();
+  let pan=false;
+  function panMode(enabled){
+    pan=enabled;toggle('.pan',pan);canvas.classList.toggle('panMode',pan);
+    $('.hint').textContent=pan?'Ziehen verschiebt · Zum Drehen erneut „Verschieben“ wählen':'Ziehen dreht · Scrollen zoomt · WASD bewegt · R/F hebt und senkt';
+  }
   position.onchange=()=>{
-    cam=eye();cam.mode=position.value;
+    held.clear();cam=eye();cam.mode=position.value;
+    if(cam.mode==='ego')panMode(false);
     if(cam.mode==='side'){cam.yaw=-Math.PI*.5;cam.tilt=.104}
     if(cam.mode==='top'){cam.yaw=0;cam.tilt=Math.PI*.5-.0001}
+    if(cam.mode==='follow'){cam.yaw=-1.24;cam.tilt=.22}
+    canvas.focus({preventScroll:true});
   };
-  const free=()=>{
-    if(cam.mode==='ego')cam=eye();
-    cam.mode=position.value='free';
+  const home=()=>{position.value='free';position.onchange();panMode(false)};
+  const mobile=()=>{if(cam.mode==='ego'){cam=eye();position.value='free'}};
+  const orbit=(x,y)=>{
+    mobile();
+    if(cam.mode==='top')cam.zoom*=25/10.7*Math.tan(33*Math.PI/360)/Math.tan(39*Math.PI/360);
+    if(cam.mode!=='follow')cam.mode=position.value='free';
+    cam.yaw+=x;cam.tilt=clamp(cam.tilt+y,-.23,1.5706);
   };
+  $('.pan').onclick=()=>{mobile();panMode(!pan)};
+  $('.home').onclick=home;
+  canvas.oncontextmenu=e=>e.preventDefault();
   canvas.onpointerdown=e=>{
-    drag={x:e.clientX,y:e.clientY,id:e.pointerId};
+    drag={x:e.clientX,y:e.clientY,id:e.pointerId,pan:pan||e.shiftKey||e.button!==0};
+    canvas.focus({preventScroll:true});
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove=e=>{
     if(!drag||drag.id!==e.pointerId)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!dx&&!dy)return;
-    if(cam.mode==='top')cam.zoom=2;
-    free();cam.yaw-=dx*.009;cam.tilt=clamp(cam.tilt+dy*.008,-.064,1.569);
+    if(drag.pan){
+      mobile();
+      const unit=cam.height/Math.max(1,canvas.clientHeight);
+      moveLabCamera(cam,-dx*unit,dy*unit,0,0);
+    }else orbit(-dx*.009,dy*.008);
     drag.x=e.clientX;drag.y=e.clientY;
   };
   canvas.onlostpointercapture=()=>drag=null;
-  canvas.ondblclick=()=>{position.value='free';position.onchange()};
+  canvas.ondblclick=home;
   canvas.onwheel=e=>{
-    e.preventDefault();
-    if(cam.mode==='ego')free();
-    cam.zoom=clamp(cam.zoom*Math.exp(e.deltaY*.0011),.4,2.1);
+    e.preventDefault();mobile();
+    cam.zoom=clamp(cam.zoom*Math.exp(e.deltaY*.0011),.2,cam.mode==='top'?1.7:2.9);
   };
   canvas.onkeydown=e=>{
     if(!e.key.startsWith('Arrow'))return;
-    e.preventDefault();free();
-    cam.yaw+=e.key==='ArrowLeft'?-.21:e.key==='ArrowRight'?.21:0;
-    cam.tilt=clamp(cam.tilt+(e.key==='ArrowUp'?.16:e.key==='ArrowDown'?-.16:0),-.064,1.569);
+    e.preventDefault();
+    orbit(e.key==='ArrowLeft'?-.13:e.key==='ArrowRight'?.13:0,e.key==='ArrowUp'?.12:e.key==='ArrowDown'?-.12:0);
   };
+  function drive(dt){
+    if(!held.size||!cover.hidden)return;
+    const right=held.has('KeyD')-held.has('KeyA'),forward=held.has('KeyW')-held.has('KeyS');
+    const lift=held.has('KeyR')-held.has('KeyF');
+    const step=clamp(cam.height*.68,2,14)*Math.max(0,Math.min(.06,dt))/Math.max(1,Math.hypot(right,lift,forward));
+    moveLabCamera(cam,step*right,0,step*forward,step*lift);
+  }
+  window.addEventListener('keyup',e=>held.delete(e.code));
+  window.addEventListener('blur',()=>held.clear());
+  document.addEventListener('visibilitychange',()=>held.clear());
   function exit(){
     const url=new URL(location.href);url.searchParams.delete('klasse');url.hash='';
     history.replaceState(null,'',url);location.reload();
@@ -43185,7 +43381,7 @@ function spellLab(before,audio){
   if(!before)$('.analysis').hidden=true;
   const modal=on=>{
     if(working)return;
-    cover.hidden=!on;last=count=elapsed=0;
+    held.clear();cover.hidden=!on;last=count=elapsed=0;
     for(const node of host.querySelectorAll('header,.viewport,footer'))node.inert=on;
     if(on){sound?.clear();$('.measure').focus()}else $('.analysis').focus();
   };
@@ -43217,9 +43413,14 @@ function spellLab(before,audio){
       return;
     }
     if(!cover.hidden)return;
+    if(e.code==='Digit0'){e.preventDefault();home();return}
+    if(['KeyW','KeyA','KeyS','KeyD','KeyR','KeyF'].includes(e.code)&&e.target?.tagName!=='SELECT'){
+      e.preventDefault();e.stopImmediatePropagation();mobile();held.add(e.code);return;
+    }
     const fn={KeyQ:play,KeyP:button.onclick,KeyV:$('.areas').onclick}[e.code];
     if(fn){e.stopImmediatePropagation();e.preventDefault();fn()}
   },true);
+  const velocity={};
   function hud(){
     const elapsed=test.time,length=test.duration;
     const f=test.fields.find(f=>f.id===0);
@@ -43227,7 +43428,17 @@ function spellLab(before,audio){
       f&&f.age<f.travel+f.active?'Wirkung':'Ausklang';
     $('.phase').textContent=phase;
     $('.damage').textContent=test.damage+' Schaden'+(f?.kit==='aegis'?'   ·   '+f.capacity+' / 5 Abwehr':'');
-    $('.range').textContent=areas&&f?number(f.radius,2)+' m Radius':'';
+    let info=areas&&f?number(f.radius,2)+' m Radius':'';
+    if(f&&(areas||cam.mode==='follow')){
+      const vortex=kit==='ronin',pull=kit==='flux',shield=kit==='aegis';
+      const clock=f.age-(vortex?f.travel:0),duration=pull||vortex?f.active:f.travel;
+      if(clock>=0&&clock<duration){
+        const dist=pull ? .83*f.radius:shield?f.radius:Math.hypot(f.end[0]-f.from[0],vortex?0:f.end[1]-f.from[1],f.end[2]-f.from[2]);
+        spellEase(kit,clock/duration,velocity);
+        info+=(info?' · ':'')+(pull?'Sog ':shield?'Kuppel ':'')+number(dist*velocity.speed/duration)+' m/s';
+      }
+    }
+    $('.range').textContent=info;
     $('.time').textContent=number(Math.min(elapsed,length))+' / '+number(length)+' s';
     timeline.value=Math.min(1000,Math.round(elapsed*1000/length));
     for(let i=0;i<bars.length;i++){
@@ -43259,6 +43470,7 @@ function spellLab(before,audio){
     const density=Math.min(window.devicePixelRatio||1,2,1920/Math.max(1,w),1080/Math.max(1,h));
     const rw=Math.max(1,Math.round(w*density)),rh=Math.max(1,Math.round(h*density));
     if(canvas.width!==rw||canvas.height!==rh)renderer.setSize(rw,rh,false);
+    drive(step);
     const local=lab.look(test,cam,rw/rh);
     lab.stage(test,local,dt,areas);
     lab.paint(arc,test,local,dt);
@@ -43275,7 +43487,7 @@ function spellLab(before,audio){
   requestAnimationFrame(tick);
 }
 
-return {labEncounter,spellPreview,spellLab};
+return {labEncounter,moveLabCamera,spellPreview,spellLab};
 })();
 
 // --- range.js ---
@@ -43548,6 +43760,7 @@ const {createTrainingRun,openTraining}=(()=>{
 
 
 
+
 const V=T.Vector3,cap=(v,a,b)=>Math.max(a,Math.min(v,b)),num=n=>Number(n).toFixed(1).replace('.',',');
 const configs={lane:'Schießbahnen',group:'Gruppenziele',air:'Drohnen',boss:'Schweres Ziel',defense:'Verteidigung'};
 const modes={still:'Stillstehend',hover:'Schweben',patrol:'Patrouille',evade:'Ausweichen',attack:'Aktiver Angriff'};
@@ -43594,7 +43807,7 @@ function overlays(scene){
       if(options.paths){
         const [x,y,z]=f.from,[X,Y,Z]=f.end;
         for(let i=0;i<23;i++){
-          const a=i/23,b=a+.024;
+          const a=spellEase(f.kit,i/23),b=spellEase(f.kit,(i+.64)/23);
           line(x+(X-x)*a,y-.32+(Y-y+.32)*a,z+(Z-z)*a,x+(X-x)*b,y-.32+(Y-y+.32)*b,z+(Z-z)*b);
         }
       }
@@ -53738,7 +53951,7 @@ async function checkGPU(old,latest){
     // Reset Three.js state per pass while reusing the canvas and driver
     // context. ABBA order limits first-run bias.
     for(const [pass,n] of [0,1,1,0].entries()){
-      out.textContent='Durchlauf '+(pass+1)+' / 4   ·   Version '+(38+n);
+      out.textContent='Durchlauf '+(pass+1)+' / 4   ·   Version '+(38+2*n);
       await next();
       renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
       renderer.setSize(1280,720,false);
@@ -53774,7 +53987,7 @@ async function checkGPU(old,latest){
       body.innerHTML=results.map((rows,i)=>{
         if(!rows.length)return '';
         const avg=k=>mean(rows.map(r=>r[k])),p95=rows.map(r=>r.dt).sort((a,b)=>a-b)[Math.ceil(rows.length*.95)-1];
-        return '<tr><th>V'+(38+i)+'</th>'+[ms(avg('dt')),ms(p95),...['calls','tri','g','tex'].map(k=>int(avg(k)))].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+        return '<tr><th>V'+(38+2*i)+'</th>'+[ms(avg('dt')),ms(p95),...['calls','tri','g','tex'].map(k=>int(avg(k)))].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
       }).join('');
     }
     out.textContent='Fertig   ·   144 Messbilder pro Version';
