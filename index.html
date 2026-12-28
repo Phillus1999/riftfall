@@ -6490,11 +6490,11 @@ function bladePath(boxes,p,yaw,pitch,duck,range) {
   return {x,y,z,dx,dy,dz,sx,sz,flat,duck,distance};
 }
 
-function createMovement({ boxes, onJump, onLand, factory=false }) {
+function createMovement({ boxes, onJump, onLand }) {
   const p = { x: 0, y: 0, z: 0 }, v = { x: 0, y: 0, z: 0 };
   const lower = {}, raised = {};
   let height, eye, stairLag, radius = RADIUS;
-  let jumpHeld=false,jumpBuffer=0;
+  let jumpBuffer=0;
   const player = {
     position: p, velocity: v, speed: 0, grounded: false, crouched: false, landings: 0,
     eyeHeight: 1.62, reset, update, launch, clearJump, setTank, displace, followBlade,
@@ -6553,7 +6553,7 @@ function createMovement({ boxes, onJump, onLand, factory=false }) {
   }
 
   function clearJump(){
-    jumpHeld=false;jumpBuffer=0;
+    jumpBuffer=0;
   }
 
   function launch(vy = JUMP) {
@@ -6701,29 +6701,15 @@ function createMovement({ boxes, onJump, onLand, factory=false }) {
     dt = Math.min(dt, .25);
     const ticks = Math.ceil(dt / MAX_TICK);
     dt /= ticks;
-    if(factory){
-      // Grounded loadout. Approach a target velocity vector, so turning
-      // through 90° can't stack strafe speed on top of a forward sprint.
-      const target=(player.crouched?3.2:Math.hypot(s*6.1,f*(f<0?5.4:6.9))/len)*runScale*(slowed?.5:1);
-      const pressed=keys.has('Space');
-      // The input edge survives a full down/up pair between two frames.
-      // Feed the existing single buffer before substeps, never each tick.
-      if(jumpPressed||(pressed&&!jumpHeld))jumpBuffer=.115;
-      jumpHeld=pressed;
-      for(let i=0;i<ticks;i++){
-        if(player.grounded&&jumpBuffer>0){launch(Math.sqrt(2*GRAVITY*1.02));jumpBuffer=0}
-        jumpBuffer=Math.max(0,jumpBuffer-dt);
-        const dx=wx*target-v.x,dz=wz*target-v.z;
-        const acceleration=player.grounded?(s||f?29:36):(s||f?6.6:.85);
-        const k=Math.min(1,dt*acceleration/Math.max(.00001,Math.hypot(dx,dz)));
-        v.x+=k*dx;v.z+=k*dz;
-        move(dt);
-      }
-      return player;
-    }
+    // A short tap can arrive between rendered frames. Keep that input
+    // buffered without changing held-key bunnyhops or the PvP physics.
+    if(jumpPressed)jumpBuffer=.115;
     for (let i = 0; i < ticks; i++) {
       // Jump before applying ground friction to preserve bunnyhop momentum.
-      if (player.grounded && keys.has('Space')) launch();
+      if (player.grounded && (keys.has('Space') || jumpBuffer>0)) {
+        launch();jumpBuffer=0;
+      }
+      jumpBuffer=Math.max(0,jumpBuffer-dt);
       if (player.grounded && player.speed > 0) {
         const drag = Math.max(3.2, player.speed) * 7.4 * dt;
         const keep = Math.max(0, 1 - drag / player.speed);
@@ -31691,7 +31677,7 @@ function createMatch({settings,ui,sfx,onEnd,best=0,arenaId='canyon',easy=false,s
   const stats={best,score:0,kills:0,enemies:0,hp:100,armor:50,weapon:null,speed:0,pickup:'',countdown:0,
     get combatTime(){return previousAttempts+(this.raid?.elapsed??0)}};
   resetRaidVitality(stats,isRaidMap(arena.id)&&easy);
-  const player=createMovement({boxes:arena.boxes,factory:arena.factory,onJump:()=>sound('jump',.67),onLand:v=>{if(v>2.9)sound('land',Math.min(1,v/11))}});
+  const player=createMovement({boxes:arena.boxes,onJump:()=>sound('jump',.67),onLand:v=>{if(v>2.9)sound('land',Math.min(1,v/11))}});
   const kitFx=createKitFx(scene,camera,player);
   const spells=[],soloWorld={spells},spellAudio=spellSound(sfx),guide=spellGuide(scene);
   let spellSerial=0;
@@ -32762,7 +32748,7 @@ const closeButton = `<button class="rf-square" type="button" data-action="close"
 const keys = [
  ['Bewegen', 'W', 'A', 'S', 'D'], ['Umsehen', 'Maus'], ['Feuern', 'Linksklick'],
  ['Anvisieren', 'Rechtsklick'], ['Nachladen', 'R'], ['Waffe aufnehmen', 'E'],
- ['Granate werfen', 'G'], ['Charakterfähigkeit', 'Q'], ['Springen', 'Leertaste'], ['Ducken', 'Shift'],
+ ['Granate werfen', 'G'], ['Charakterfähigkeit', 'Q'], ['Springen · halten für Bunnyhops', 'Leertaste'], ['Ducken', 'Shift'],
  ['Spielmenü', 'Esc', 'P']
 ];
 const bindings=rows=>'<div class="rf-bindings">'+rows.map(([label,...values])=>`<div><span>${label}</span>${values.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')+'</div>';
@@ -52208,7 +52194,7 @@ function createTrainingRun({settings={},sfx={},chosen,layer,notice=()=>{}}={}){
   camera.rotation.order='YXZ';
   const sound=sfx.sound||(()=>{}),arena=buildRange(scene),{boxes}=arena;
   const lighting=illuminate(scene,arena,{quality:2,shadows:true,...settings}),drawTargets=targetPool(scene);
-  const player=createMovement({boxes,factory:true,onJump:()=>sound('jump',.65),onLand:()=>sound('land',.45)});
+  const player=createMovement({boxes,onJump:()=>sound('jump',.65),onLand:()=>sound('land',.45)});
   const me={id:0,active:true,pveKit:cfg.hero,life:1,hp:100,eye:1.62,armor:50,castLeft:0,pveCd:0,pveTime:0,shieldTime:0,allyShield:0};
   const players=[me],fields=[],world={spells:fields},pose={dormant:true,phase:1,body:{hp:0,maxHp:3500},units:[],hounds:[],rushers:[],spells:fields};
   const swarm=createSwarm(arena,1,undefined,true,pose);pose.units=swarm.units;
@@ -52723,7 +52709,7 @@ ${controls([['ammo','Unbegrenzte Munition'],['immortal','Unbegrenzt leben'],['ra
 <details><summary>Anzeige &amp; Trefferflächen</summary>
 ${controls([['radii','Wirkungsradien'],['paths','Flugbahnen'],['hitboxes','Trefferflächen'],['labels','Lebensbalken'],['numbers','Schadenszahlen'],['meter','Schadensmeter']])}
 </details>
-<details><summary>Steuerung</summary><p>WASD zum Bewegen, Leertaste zum Springen und Umschalt zum Ducken. Halte die rechte Maustaste zum Zielen. Links schießt du. Alternativ mit Pfeiltasten zielen und mit X feuern.</p>
+<details><summary>Steuerung</summary><p>WASD zum Bewegen, Leertaste zum Springen (halten für Bunnyhops) und Umschalt zum Ducken. Halte die rechte Maustaste zum Zielen. Links schießt du. Alternativ mit Pfeiltasten zielen und mit X feuern.</p>
 <p>Q wirkt den Zauber, V zeigt den Wirkbereich. F heilt dich, R lädt nach. Wähle mit 1–7 eine Waffe oder nimm sie mit E am Ständer hinter der Startlinie. T öffnet das Menü.</p></details>
 </aside>
 <aside class="score" aria-label="Schadensmeter"><div class="eyebrow">Schadensmeter</div><dl>${table}</dl><button class="clear">Messwerte löschen</button></aside>
